@@ -7435,64 +7435,145 @@ void drawMedalBadge(int x, int y, int i) {
   gfx->print(medalLabel(i));
 }
 
-// pagina 0: perfil (retrato grande, identidad, racha, vinculo, baya)
+// pagina 0: perfil. Fork: a summary page. The nickname in the title pill
+// (tap it to rename; the pencil says so), the species and its types under it,
+// the creature in a window tinted by its first type, then labelled rows that
+// say what each thing is: the care streak, the bond (with what it is for, the
+// next egg's luck), the favourite food as the feed menu draws it, its nature
+// and its age.
+#define PF_WIN_Y 108
+#define PF_WIN_H 106
+#define PF_ROWS_Y 222
+#define PF_ROW_H 24
+#define PF_ROWS 6
+#define PF_W 300
+
+static void pfFlame(int x, int y) {   // a small flame, 14 x 18, top-left at x, y
+  gfx->fillCircle(x + 7, y + 12, 6, UI_BAR_BAD);
+  gfx->fillTriangle(x + 1, y + 12, x + 13, y + 12, x + 7, y, UI_BAR_BAD);
+  gfx->fillCircle(x + 7, y + 13, 3, UI_BAR_WARN);
+  gfx->fillTriangle(x + 4, y + 13, x + 10, y + 13, x + 7, y + 6, UI_BAR_WARN);
+}
+static void pfHeart(int x, int y, uint16_t c) {   // 14 x 12
+  gfx->fillCircle(x + 3, y + 3, 3, c);
+  gfx->fillCircle(x + 10, y + 3, 3, c);
+  gfx->fillTriangle(x, y + 4, x + 13, y + 4, x + 7, y + 11, c);
+}
+
 void renderCardProfile() {
   const DexEntry &d = DEX_TBL[pet.speciesId];
   const char *nm = pet.nick[0] ? pet.nick : d.name;
-  char head[26];
-  snprintf(head, sizeof(head), T(S_NAME_FMT), pet.shiny ? "*" : "", nm, pet.level());
-  gfx->setTextColor(d.accent);
-  // auto-encoge: a tamano 3 los nombres largos no caben en la franja estrecha de
-  // arriba de la pantalla redonda, asi que se cortaban por el borde
-  int hlen = strlen(head);
-  int hts = (hlen <= 11) ? 3 : 2;
-  gfx->setTextSize(hts);
-  gfx->setCursor(CX - hlen * (hts == 3 ? 9 : 6), hts == 3 ? 34 : 40);
-  gfx->print(head);
-  if (pet.nick[0]) {  // especie real bajo el apodo
-    gfx->setTextColor(UI_INK_SOFT);
-    gfx->setTextSize(2);
-    gfx->setCursor(CX - (strlen(d.name) + 2) * 6, 64);
-    gfx->printf("(%s)", d.name);
+
+  // the title pill: the name, a level chip, and a pencil (tap: rename)
+  {
+    const int x = CX - TITLE_PILL_W / 2;
+    gfx->fillRoundRect(x, TITLE_PILL_Y, TITLE_PILL_W, TITLE_PILL_H, TITLE_PILL_H / 2, UI_WHITE);
+    gfx->drawRoundRect(x, TITLE_PILL_Y, TITLE_PILL_W, TITLE_PILL_H, TITLE_PILL_H / 2, UI_INK);
+    gfx->drawRoundRect(x + 1, TITLE_PILL_Y + 1, TITLE_PILL_W - 2, TITLE_PILL_H - 2, TITLE_PILL_H / 2 - 1, UI_INK);
+    char lv[8];
+    snprintf(lv, sizeof(lv), "Lv%u", (unsigned)pet.level());
+    const int lw = uiTextWidth(UIT_TINY, lv) + 12;
+    const int lx = x + TITLE_PILL_W - 22 - lw, ly = TITLE_PILL_Y + (TITLE_PILL_H - 22) / 2;
+    gfx->fillRoundRect(lx, ly, lw, 22, 8, UI_INK);
+    uiDrawTextCenter(lx + lw / 2, ly, 22, lw, UIT_TINY, UIT_MICRO, lv, UI_WHITE);
+    char head[24];
+    snprintf(head, sizeof(head), "%s%s", pet.shiny ? "*" : "", nm);
+    uiDrawTextCenter(x + 24 + (lx - 8 - (x + 24)) / 2, TITLE_PILL_Y, TITLE_PILL_H, lx - 8 - (x + 24),
+                     UIT_MID, UIT_SMALL, head, pet.shiny ? UI_BAR_WARN : UI_INK);
+    // the pencil, at the pill's left end
+    const int px = x + 16, py = TITLE_PILL_Y + TITLE_PILL_H / 2;
+    for (int k = -1; k <= 1; k++) gfx->drawLine(px - 2 + k, py + 6, px + 6 + k, py - 6, UI_INK_SOFT);
+    gfx->fillTriangle(px - 4, py + 9, px - 1, py + 5, px + 1, py + 8, UI_INK_SOFT);
   }
 
-  // retrato grande animado
-  if (pmd.loaded) drawPmdAct(PMD_IDLE, CX, 206, millis(), true, false, 4);
+  // the species (when it has a nickname) and its types
+  {
+    const char *sp = pet.nick[0] ? d.name : "";
+    const int spw = sp[0] ? uiTextWidth(UIT_TINY, sp) + 10 : 0;
+    const int t1w = uiTextWidth(UIT_MICRO, typeName(d.type1)) + 12;
+    const int t2w = d.type2 != T_NONE ? uiTextWidth(UIT_MICRO, typeName(d.type2)) + 12 : 0;
+    const int total = spw + (t1w < 42 ? 42 : t1w) + (t2w ? (t2w < 42 ? 42 : t2w) + 6 : 0);
+    int x = CX - total / 2;
+    const int y = TITLE_PILL_Y + TITLE_PILL_H + 6;
+    if (sp[0]) { uiDrawTextLeft(x, y - 1, 19, spw, UIT_TINY, UIT_MICRO, sp, UI_INK_SOFT); x += spw; }
+    x += drawTypeChip(x, y, d.type1) + 6;
+    if (d.type2 != T_NONE) drawTypeChip(x, y, d.type2);
+  }
 
-  // racha con llama
-  int sx = 138, sy = 224;
-  gfx->fillTriangle(sx + 8, sy, sx + 1, sy + 18, sx + 15, sy + 18, UI_BAR_BAD);
-  gfx->fillTriangle(sx + 8, sy + 7, sx + 4, sy + 18, sx + 12, sy + 18, UI_BAR_WARN);
-  char rl[30];
-  snprintf(rl, sizeof(rl), T(S_STREAK_FMT), pet.streak, pet.bestStreak);
-  uiDrawTextLeft(sx + 24, sy, 20, 260, UIT_SMALL, UIT_TINY, rl, UI_INK);
+  // the creature, in a window tinted by its first type, on a little shadow
+  {
+    const int ww = 236, wx = CX - ww / 2;
+    const uint16_t tint = lerp565(typeColor(d.type1), UI_WHITE, 4, 5);
+    gfx->fillRoundRect(wx, PF_WIN_Y, ww, PF_WIN_H, 16, tint);
+    gfx->drawRoundRect(wx, PF_WIN_Y, ww, PF_WIN_H, 16, UI_INK);
+    const int gy = PF_WIN_Y + PF_WIN_H - 14;
+    const uint16_t sh = lerp565(typeColor(d.type1), UI_INK, 1, 3);
+    for (int k = -6; k <= 6; k++) {
+      const int w = (int)(52 * sqrtf(1.0f - (k * k) / 49.0f));
+      gfx->drawFastHLine(CX - w, gy + k / 2, 2 * w, lerp565(tint, sh, 1, 2));
+    }
+    if (pmd.loaded) drawPmdAct(PMD_IDLE, CX, gy + 2, millis(), true, false, 3);
+  }
 
-  drawCardStat(258, T(S_VIN), pet.bond, 100, C565(0xd4, 0x52, 0x7e), IV_NONE);
-
-  const char *berry = !pet.berryKnown ? T(S_BERRY_UNK)
-                      : pet.lovesBerry(0) ? T(S_BERRY_RED)
-                      : pet.lovesBerry(1) ? T(S_BERRY_BLUE)
-                                          : T(S_BERRY_GREEN);
-  char info[40];
-  snprintf(info, sizeof(info), T(S_INFO_FMT), berry,
-           (unsigned long)(pet.realAgeMin / 1440));   // REAL days, at any speed
-  gfx->setTextColor(UI_INK);
-  gfx->setTextSize(2);
-  gfx->setCursor(CX - strlen(info) * 6, 296);
-  gfx->print(info);
-
-  // Its temperament, beside the berry it likes -- the other thing about this
-  // individual that is true from the moment it hatches and never changes. Derived
-  // from the IVs, so it costs the save nothing; see Pet::personality().
-  gfx->setTextColor(DEX_TBL[pet.speciesId].accent);
-  gfx->setTextSize(2);
-  gfx->setCursor(CX - (int)strlen(personalityName()) * 6, 320);
-  gfx->print(personalityName());
-
-  gfx->setTextColor(UI_INK_SOFT);
-  gfx->setTextSize(1);
-  gfx->setCursor(CX - strlen(T(S_RENAME_HINT)) * 3, 346);
-  gfx->print(T(S_RENAME_HINT));
+  // the rows: label on the left, what it is on the right
+  const int rx = CX - PF_W / 2;
+  gfx->fillRoundRect(rx, PF_ROWS_Y - 4, PF_W, PF_ROWS * PF_ROW_H + 8, 14, UI_WHITE);
+  gfx->drawRoundRect(rx, PF_ROWS_Y - 4, PF_W, PF_ROWS * PF_ROW_H + 8, 14, UI_INK);
+  static const StrId LABEL[PF_ROWS] = { S_PF_STREAK, S_VIN, S_PF_EGG, S_PF_FOOD, S_PF_NATURE, S_PF_AGE };
+  for (int r = 0; r < PF_ROWS; r++) {
+    const int y = PF_ROWS_Y + r * PF_ROW_H;
+    if (r) gfx->drawFastHLine(rx + 12, y, PF_W - 24, UI_TRACK);
+    uiDrawTextLeft(rx + 14, y, PF_ROW_H, 120, UIT_TINY, UIT_MICRO, T(LABEL[r]), UI_INK_SOFT);
+    const int vr = rx + PF_W - 14;   // values end here
+    char v[32];
+    switch (r) {
+      case 0: {   // care streak: a flame, the days, and the best
+        snprintf(v, sizeof(v), T(S_PF_DAYS_FMT), (unsigned)pet.streak);
+        char bst[16];
+        snprintf(bst, sizeof(bst), T(S_PF_BEST_FMT), (unsigned)pet.bestStreak);
+        const int bw = uiTextWidth(UIT_MICRO, bst);
+        uiDrawTextRight(vr, y, PF_ROW_H, 80, UIT_MICRO, UIT_MICRO, bst, UI_INK_SOFT);
+        const int vw = uiTextWidth(UIT_SMALL, v);
+        uiDrawTextRight(vr - bw - 8, y, PF_ROW_H, 100, UIT_SMALL, UIT_TINY, v, UI_INK);
+        pfFlame(vr - bw - 8 - vw - 20, y + 3);
+        break;
+      }
+      case 1: {   // bond: a heart, a bar, the number
+        const uint16_t pink = C565(0xd4, 0x52, 0x7e);
+        snprintf(v, sizeof(v), "%u", (unsigned)pet.bond);
+        uiDrawTextRight(vr, y, PF_ROW_H, 40, UIT_SMALL, UIT_TINY, v, UI_INK);
+        const int bw = 96, bx = vr - 40 - bw;
+        gfx->fillRoundRect(bx, y + 9, bw, 8, 4, UI_TRACK);
+        const int fw = bw * (pet.bond > 100 ? 100 : pet.bond) / 100;
+        if (fw > 3) gfx->fillRoundRect(bx, y + 9, fw, 8, 4, pink);
+        pfHeart(bx - 20, y + 7, pink);
+        break;
+      }
+      case 2:     // what the streak and bond are for: the next egg's luck
+        snprintf(v, sizeof(v), T(S_PF_EGG_FMT), (unsigned)pet.careBonus());
+        uiDrawTextRight(vr, y, PF_ROW_H, 170, UIT_SMALL, UIT_TINY, v, UI_INK);
+        break;
+      case 3: {   // the favourite food, drawn as the feed menu draws it
+        if (!pet.berryKnown) {
+          uiDrawTextRight(vr, y, PF_ROW_H, 150, UIT_SMALL, UIT_TINY, "???", UI_INK_SOFT);
+        } else {
+          static const ItemKey FAV[3] = { IT_SWEETAPPLE, IT_ORANBERRY, IT_LUMBERRY };
+          const ItemKey k = FAV[pet.lovesBerry(0) ? 0 : pet.lovesBerry(1) ? 1 : 2];
+          const int nw = uiTextWidth(UIT_SMALL, itemEntry(k).name);
+          uiDrawTextRight(vr, y, PF_ROW_H, 150, UIT_SMALL, UIT_TINY, itemEntry(k).name, UI_INK);
+          drawItemIcon(k, vr - (nw < 150 ? nw : 150) - 16, y + PF_ROW_H / 2, 1);
+        }
+        break;
+      }
+      case 4:     // its nature, in the species' colour
+        uiDrawTextRight(vr, y, PF_ROW_H, 170, UIT_SMALL, UIT_TINY, personalityName(), d.accent);
+        break;
+      default:    // REAL days, at any speed
+        snprintf(v, sizeof(v), T(S_PF_DAYS_FMT), (unsigned)(pet.realAgeMin / 1440));
+        uiDrawTextRight(vr, y, PF_ROW_H, 170, UIT_SMALL, UIT_TINY, v, UI_INK);
+        break;
+    }
+  }
 }
 
 // pagina 1: combate (4 barras + boton de entrenar)
