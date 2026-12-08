@@ -70,6 +70,12 @@ eperdeme; features live on their own branches and are merged in from there.
   care action better than the free button, and they drop from wild wins, gym
   wins, step goals and Adventure trips. The free feed and clean buttons stay.
   `care_test` pins them.
+- **PWR button pages**: with the screen on, a click goes to the next page on
+  the swipe row (Player, Medals, Party, Bag, pet, Explore, Adventure, Gyms,
+  Dex) and wraps back to the start. A double-click turns the screen off, and a
+  click wakes it. Anywhere off the row (a game, a fight, a menu, or a card or
+  popup open on a page) a click does nothing. Holding it still powers off.
+  `swipe_test` pins this.
 - **Console commands**
   - `FLIP`, `FLIP 0`, `FLIP 1`: toggle or set the display flip (saved).
   - `TLOG`, `TLOG 0`, `TLOG 1`: print every touch gesture as it resolves

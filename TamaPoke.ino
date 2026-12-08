@@ -335,6 +335,7 @@ int8_t galleryViewAt(int16_t x, int16_t y);
 int16_t galleryDetail = 0;  // dex en vista detalle, 0 = rejilla
 
 bool screenOff = false;       // pulsacion corta del boton PWR
+PwrClicks gPwrClicks;         // fork: single click pages, double turns the screen off
 // Cached from nvsLowOnSpace(), refreshed at boot and on the HEALTH heartbeat
 // rather than every frame -- nvs_get_stats() is not free, and drawSaveWarning()
 // runs on every render. See nvsinfo.cpp: a full partition is erased WHOLE on
@@ -1733,15 +1734,13 @@ void loop() {
   // El PMU late sus interrupciones: se leen TODAS de una vez (pwrPoll) y los
   // accesores de abajo consumen lo que vio. Ver rtcbat.cpp: dos sondeos
   // independientes se borrarian los bits el uno al otro.
+  // Fork: every 60 ms, not 250, so the two clicks of a double-click arrive as
+  // two short-press interrupts rather than one latched bit.
   static uint32_t lastPwr = 0;
-  if (now - lastPwr > 250) {
+  if (now - lastPwr > 60) {
     lastPwr = now;
     pwrPoll();
-    if (pwrShortPressed()) {
-      screenOff = !screenOff;
-      pet.setScreenOff(screenOff);   // asleep only if it is also night
-      if (!screenOff) lastInteract = now;
-    }
+    pwrButton(pwrClassify(gPwrClicks, now, pwrShortPressed()), now);
     // The hold is on its way to the AXP2101's own power-off, and the firmware
     // gets no second warning. Flush NOW, ignoring the dim/off gate below: that
     // gate exists so a ~1 s flash write is never visible mid-animation, and a
@@ -5026,6 +5025,42 @@ RTC_NOINIT_ATTR uint32_t gCrumbHeap;
 
 
 // Which screen is on the panel RIGHT NOW, in the same order render() tests.
+// Fork (ryanstiltz): the PWR button. With the screen on, a click goes to the
+// next page on the swipe row, wrapping from the last back to the first; with it
+// off, a click wakes it. A double-click turns the screen off (the job a single
+// click used to do), putting back the page the first click moved to. Off the
+// row -- a game, a fight, a menu, a sheet or popup on top of a page -- a click
+// does nothing, so a stray press cannot quit anything.
+int uiTileCount() { return TILE_COUNT; }   // for the tests
+static int8_t gPwrPrevTile = -1;   // where the last click came from, for a double
+static bool pwrSheetOpen() {
+  return galleryDetail || partyDetail || partyPick || bagInfo != ITEM_NONE ||
+         feedMenuUntil || confirmUntil || choiceKind || pet.ceremony;
+}
+void pwrButton(uint8_t act, uint32_t now) {
+  if (act == PWR_SINGLE) {
+    if (screenOff) {
+      screenOff = false;
+      pet.setScreenOff(false);
+      lastInteract = now;
+      gPwrClicks.armed = false;   // a wake is not half of a double-click
+      gPwrPrevTile = -1;
+      return;
+    }
+    lastInteract = now;
+    gPwrPrevTile = -1;
+    const int t = uiTileIndex();
+    if (t < 0 || pwrSheetOpen()) return;
+    gPwrPrevTile = (int8_t)t;
+    uiTileGo((t + 1) % TILE_COUNT);
+  } else if (act == PWR_DOUBLE) {
+    if (gPwrPrevTile >= 0) uiTileGo(gPwrPrevTile);
+    gPwrPrevTile = -1;
+    screenOff = true;
+    pet.setScreenOff(true);   // asleep only if it is also night
+  }
+}
+
 uint8_t uiCurrentScreen() {
   if (transferMode()) return SCR_TRANSFER;
   if (pet.awaitingStarter()) return starterRegionDone ? SCR_STARTER : SCR_REGION;

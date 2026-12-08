@@ -9,6 +9,7 @@
 #include "Arduino_GFX_Library.h"
 #include "Preferences.h"
 #include "pet.h"
+#include "power.h"
 #include "moves.h"
 #include "party.h"
 #include "items.h"
@@ -622,6 +623,49 @@ int main(){
     cardPage = 0; cardOpen = true;
     checkRimChromeOnly("card", 374);
     cardOpen = false;
+  }
+
+  // Fork: the PWR button. A click goes to the next page on the swipe row and
+  // wraps; off the row it does nothing; with the screen off it only wakes it;
+  // a double-click puts the page back and turns the screen off.
+  {
+    extern bool screenOff, laneOpen;
+    void pwrButton(uint8_t act, uint32_t now);
+    int uiTileCount();
+    void startLanesGame();
+    void leaveForkGame();
+    clearAll(); screenOff = false;
+    const int home = uiTileIndex();
+    pwrButton(PWR_SINGLE, 1000);
+    const bool next = uiTileIndex() == home + 1;
+    for (int i = 0; i < uiTileCount() - 1; i++) pwrButton(PWR_SINGLE, 5000 + i * 1000);
+    const bool wrapped = uiTileIndex() == home;     // all the way round, back home
+    if (!next || !wrapped) { printf("FAIL  pwr        a click does not step and wrap the row (%d%d)\n", next, wrapped); bad++; }
+    else printf("PASS  %-10s a click steps to the next page and wraps round\n", "pwr");
+
+    pwrButton(PWR_SINGLE, 20000);                   // to the next page...
+    pwrButton(PWR_DOUBLE, 20200);                   // ...then a double
+    if (!screenOff || uiTileIndex() != home) { printf("FAIL  pwr        double-click should restore the page and turn off\n"); bad++; }
+    else printf("PASS  %-10s a double-click turns the screen off on the page it started from\n", "pwr");
+    pwrButton(PWR_SINGLE, 30000);
+    if (screenOff || uiTileIndex() != home) { printf("FAIL  pwr        a click with the screen off should only wake it\n"); bad++; }
+    else printf("PASS  %-10s with the screen off, a click only wakes it\n", "pwr");
+
+    pet.energy = 100; pet.sleeping = false;
+    startLanesGame();
+    pwrButton(PWR_SINGLE, 40000);
+    if (!laneOpen) { printf("FAIL  pwr        a click quit a minigame\n"); bad++; }
+    else printf("PASS  %-10s a click in a minigame does nothing\n", "pwr");
+    leaveForkGame();
+    clearAll();
+
+    PwrClicks c;
+    const bool cls = pwrClassify(c, 0, false) == PWR_NONE && pwrClassify(c, 100, true) == PWR_SINGLE &&
+                     pwrClassify(c, 100 + PWR_DOUBLE_MS, true) == PWR_DOUBLE &&
+                     pwrClassify(c, 2000, true) == PWR_SINGLE &&
+                     pwrClassify(c, 2000 + PWR_DOUBLE_MS + 1, true) == PWR_SINGLE;
+    if (!cls) { printf("FAIL  pwr        click classifier\n"); bad++; }
+    else printf("PASS  %-10s two clicks within %u ms are a double, slower ones are two singles\n", "pwr", PWR_DOUBLE_MS);
   }
 
   printf("%s\n", bad?"FAILURES":"every paged screen pages");
