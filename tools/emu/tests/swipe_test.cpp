@@ -33,7 +33,7 @@ extern const char *const SCREEN_NAME[];
 extern Pet pet;
 extern bool cardOpen, galleryOpen, clockOpen, kbOpen, menuOpen, partyOpen, partyPick;
 extern bool trainOpen, movePickOpen, battleOpen, gymOpen, playerOpen, medalsOpen, boxOpen, pickOpen;
-extern bool exploreOpen;
+extern bool exploreOpen, advOpen;
 extern bool btlWild;
 extern uint8_t medalsPage, cardPage, gymPage, playerPage, movePickPage, boxPage, pickPage, partyDetail;
 extern uint8_t galleryPage; extern bool galleryDirty; extern uint8_t galleryDetail;
@@ -63,7 +63,7 @@ static void clearAll(){
   gymPick=galleryPick=false;
   cardOpen=galleryOpen=clockOpen=kbOpen=menuOpen=partyOpen=partyPick=false;
   trainOpen=movePickOpen=battleOpen=gymOpen=playerOpen=medalsOpen=boxOpen=pickOpen=false;
-  exploreOpen=false;
+  exploreOpen=advOpen=false;
   bagOpen=false;
   partyDetail=0; boxSel=boxSwapFrom=0; boxJumpOpen=false;
 }
@@ -281,7 +281,13 @@ int main(){
     } else printf("PASS  %-10s starts a wild battle from its primary action\n", "explore");
     clearAll();
     onSwipe(-1);
-    onSwipe(-1);                       // Gyms follows Explore
+    onSwipe(-1);                       // fork: Adventure follows Explore
+    if (!advOpen) { printf("FAIL  adventure  does not follow Explore\n"); bad++; }
+    else printf("PASS  %-10s follows Explore\n", "adventure");
+    clearAll();
+    onSwipe(-1);
+    onSwipe(-1);
+    onSwipe(-1);                       // and Gyms follows Adventure
     if (!gymOpen || !gymPick) { printf("FAIL  gyms       does not open on the region chooser\n"); bad++; }
     else printf("PASS  %-10s opens on the region chooser\n", "gyms");
     // and a swipe DOWN out of a ladder returns to it -- one step of depth, not

@@ -39,6 +39,18 @@ eperdeme; features live on their own branches and are merged in from there.
     game gives about +7, with the same 18-point session cap and IV ceiling
     (`joy_test` pins this). The new records are in a v7 player checkpoint
     (92 bytes). `StrId` is now 16-bit, because the string table passed 255 entries.
+- **Adventure** (branch `adventure`, on top of `minigames`): a screen on the
+  swipe row right of Explore. Pick a destination (Coast, Forest, Volcano,
+  Mountain, Snowfield) and 15 / 30 / 60 minutes for 12 / 20 / 32 energy; the
+  pet goes off, the main screen shows where it is and the countdown, and it
+  comes back with an item from the bag's own list (the coast heals, the forest
+  has balls, each training ground leans toward one vitamin, more so on long
+  trips). Walking 250 / 500 / 1,000 steps while it is away adds a second find.
+  The second rim page is a journal: today's steps, the daily step goals and
+  trips taken. The idea and the numbers follow johanvanhelden/TamaPoke (MIT);
+  the code, destinations and finds are this fork's. The trip lives in a v8
+  player checkpoint (108 bytes); older saves load with no trip. `adventure_test`
+  pins the rules and `powerloss_test` loads an upstream v6 save.
 - **Console commands**
   - `FLIP`, `FLIP 0`, `FLIP 1`: toggle or set the display flip (saved).
   - `TLOG`, `TLOG 0`, `TLOG 1`: print every touch gesture as it resolves

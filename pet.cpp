@@ -189,8 +189,10 @@ static constexpr size_t PLAYER_FIXED_V3 = 50;   // v3: + calmToday (44), reserve
 static constexpr size_t PLAYER_FIXED_V4 = 52;   // v4: + quizHi at offset 50
 static constexpr size_t PLAYER_FIXED_V5 = 60;   // v5: + tunes (52), listenMin (54), res (55), listenDay (56)
 static constexpr size_t PLAYER_FIXED_V6 = 72;   // v6: + stepCount (60), stepDay (64), stepClaim (68), res (69..71)
-static constexpr size_t PLAYER_FIXED = 92;      // v7 (fork): + tiltHi (72), laneHi (74), rhyHi (76), braceHi (78),
+static constexpr size_t PLAYER_FIXED_V7 = 92;   // v7 (fork): + tiltHi (72), laneHi (74), rhyHi (76), braceHi (78),
                                                 //   sumoHi (80), strikeHi (82), catchHi (84), balHi (86), res (88..91)
+static constexpr size_t PLAYER_FIXED = 108;     // v8 (fork): + advEnd (92), advSite (96), advMinutes (97),
+                                                //   advFind (98), advBonus (99), advSteps (100), advTrips (102), res (104..107)
 static constexpr size_t PLAYER_CAP = 1024;   // 512 before the four origin dexes
 static constexpr size_t PLAYER_DEX_BYTES = (DEX_COUNT + 7) / 8;
 // DERIVED from the tables, never restated: CLAUDE.md § "sizeof(PartyMon) is
@@ -254,6 +256,13 @@ bool Pet::savePlayerSnapshot() {
   ckptWr16(buf + 84, catchHi);                    // v7
   ckptWr16(buf + 86, balHi);                      // v7
   buf[69] = buf[70] = buf[71] = 0;                // v6, reserved
+  ckptWr32(buf + 92, advEnd);                     // v8
+  buf[96] = advSite;                              // v8
+  buf[97] = advMinutes;                           // v8
+  buf[98] = advFind;                              // v8
+  buf[99] = advBonus;                             // v8
+  ckptWr16(buf + 100, advSteps);                  // v8
+  ckptWr16(buf + 102, advTrips);                  // v8
 
   CkptCursor cur{ buf, PLAYER_FIXED, PLAYER_CAP - CKPT_CRC };
   cur.put(dexReg, sizeof(dexReg));
@@ -364,7 +373,7 @@ bool Pet::loadPlayerSnapshot() {
     stepDay = ckptRd32(buf + 64);
     stepClaim = buf[68] & (uint8_t)((1u << STEP_MS_COUNT) - 1);
   }
-  if (fixed >= PLAYER_FIXED) {
+  if (fixed >= PLAYER_FIXED_V7) {
     tiltHi = ckptRd16(buf + 72);
     laneHi = ckptRd16(buf + 74);
     rhyHi = ckptRd16(buf + 76);
@@ -373,6 +382,18 @@ bool Pet::loadPlayerSnapshot() {
     strikeHi = ckptRd16(buf + 82);
     catchHi = ckptRd16(buf + 84);
     balHi = ckptRd16(buf + 86);
+  }
+  if (fixed >= PLAYER_FIXED) {
+    advEnd = ckptRd32(buf + 92);
+    advSite = buf[96];
+    advMinutes = buf[97];
+    advFind = buf[98];
+    advBonus = buf[99];
+    advSteps = ckptRd16(buf + 100);
+    advTrips = ckptRd16(buf + 102);
+    // a damaged or foreign trip is dropped, not drawn with a bad index
+    if (advEnd && (advSite >= ADV_SITE_COUNT || advDurIndex(advMinutes) < 0 || !itemValid(advFind))) advEnd = 0;
+    if (!advEnd) { advSite = ADV_SITE_NONE; advMinutes = 0; advFind = advBonus = ITEM_NONE; advSteps = 0; }
   }
 
   CkptCursor cur{ buf, fixed, body };
@@ -440,6 +461,8 @@ void Pet::begin() {
   stepClaim = 0;
   tiltHi = laneHi = rhyHi = 0;
   braceHi = sumoHi = strikeHi = catchHi = balHi = 0;
+  advEnd = 0; advSite = ADV_SITE_NONE; advMinutes = 0;
+  advFind = advBonus = ITEM_NONE; advSteps = 0; advTrips = 0;
   stepsUnsaved = 0;
   stepToastUntil = 0;
   stepToastSteps = 0;
@@ -759,6 +782,10 @@ void Pet::addSteps(uint32_t n) {
   }
   stepCount += n;
   if (stepCount > STEP_MAX) stepCount = STEP_MAX;
+  if (advActive(lastSeenEpoch)) {   // the walk bonus: steps taken while the pet is away
+    uint32_t a = (uint32_t)advSteps + n, goal = advStepGoal(advMinutes);
+    advSteps = (uint16_t)(a > goal ? goal : a);
+  }
   stepsUnsaved += (uint16_t)(n > 65535u ? 65535u : n);
   if (stepsUnsaved >= 20) {
     stepsUnsaved = 0;
@@ -2663,4 +2690,52 @@ void Pet::load() {
   // incidentally triggers one would see an incomplete record. Create it now,
   // once, so the checkpoint is authoritative the moment begin() returns.
   if (!petCkptLoaded || !playerCkptLoaded) save();
+}
+
+// ---------- Adventure (fork) ----------
+
+uint8_t Pet::advCanStart(uint8_t minutes, uint32_t now) const {
+  if (advEnd) return ADV_AWAY;
+  if (!now) return ADV_NO_CLOCK;
+  if (isEgg() || sleeping || ceremony != CER_NONE || evolving()) return ADV_BUSY;
+  uint8_t cost = advEnergyCost(minutes);
+  if (cost == 0xFF || energy < cost) return ADV_TIRED;
+  return ADV_OK;
+}
+
+bool Pet::advStart(uint8_t site, uint8_t minutes, uint32_t now, uint16_t roll, uint16_t bonusRoll) {
+  if (site >= ADV_SITE_COUNT || advCanStart(minutes, now) != ADV_OK) return false;
+  ItemKey find = advRollFind(site, minutes, roll);
+  if (find == ITEM_NONE) return false;
+  energy -= advEnergyCost(minutes);
+  advEnd = now + (uint32_t)minutes * 60UL;
+  advSite = site;
+  advMinutes = minutes;
+  advFind = find;
+  advBonus = advRollFind(site, minutes, bonusRoll);
+  advSteps = 0;
+  save();
+  return true;
+}
+
+void Pet::advTick(uint32_t now) {
+  if (!advEnd || !now || !advActive(now)) return;
+  uint32_t span = (uint32_t)advMinutes * 60UL;
+  if (advEnd - now > span) { advEnd = now + span; pendingSave = true; }
+}
+
+uint8_t Pet::advClaim(uint32_t now, ItemKey out[2]) {
+  if (!advReady(now)) return 0;
+  uint8_t n = 0;
+  if (itemValid(advFind)) out[n++] = advFind;
+  if (advBonusEarned() && itemValid(advBonus)) out[n++] = advBonus;
+  advEnd = 0;
+  advSite = ADV_SITE_NONE;
+  advMinutes = 0;
+  advFind = advBonus = ITEM_NONE;
+  advSteps = 0;
+  if (advTrips < 65535) advTrips++;
+  joy = joy + 8 > 100 ? 100 : joy + 8;   // it had a good time
+  save();
+  return n;
 }

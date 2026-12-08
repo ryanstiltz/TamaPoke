@@ -282,6 +282,104 @@ static const char *const SPR_MG_LOG_3[32] = {
 #define SPR_MG_LOG_FRAMES 4
 static const char *const *const SPR_MG_LOG[4] = { SPR_MG_LOG_0, SPR_MG_LOG_1, SPR_MG_LOG_2, SPR_MG_LOG_3 };
 
+// Adventure: the chest at the end of the route
+static const char *const SPR_MG_CHEST[16] = {
+  "................",
+  "................",
+  "....kkkkkkkk....",
+  "...kccccccccck..",
+  "..kcCCCCCCCCCck.",
+  "..kccccccccccck.",
+  "..kkkkkkffkkkkk.",
+  "..kcCcccfYcccck.",
+  "..kcCcccffcCcck.",
+  "..kcCccckkcCcck.",
+  "..kcCcccccccCck.",
+  "..kcCCCCCCCCCck.",
+  "..kkkkkkkkkkkkk.",
+  "................",
+  "................",
+  "................",
+};
+
+// Adventure: potion icon
+static const char *const SPR_MG_POTION[16] = {
+  "................",
+  "......kkkk......",
+  "......kSSk......",
+  ".....kkkkkk.....",
+  ".....kssssk.....",
+  "....kllllllk....",
+  "...kllwllllLk...",
+  "...klwlllllLk...",
+  "...kllllllLLk...",
+  "...kPPPPPPPPk...",
+  "...kPwwPPPPPk...",
+  "...kPPPPPPPPk...",
+  "...kllllllLLk...",
+  "....kLLLLLLk....",
+  ".....kkkkkk.....",
+  "................",
+};
+
+// Adventure: vitamin icons, Attack / Defence / Speed
+static const char *const SPR_MG_VIT_0[16] = {
+  "................",
+  ".....kkkkkk.....",
+  ".....kSSSSk.....",
+  ".....kkkkkk.....",
+  "....kwwwwwwk....",
+  "...kwwwwwwwsk...",
+  "...krrrrrrrrRk..",
+  "...krwwrrrrrRk..",
+  "...krrrrrrrrRk..",
+  "...krrrrrrrrRk..",
+  "...krRRRRRRRRk..",
+  "...kwwwwwwwssk..",
+  "...kwwwwwwwssk..",
+  "....kssssssk....",
+  ".....kkkkkk.....",
+  "................",
+};
+static const char *const SPR_MG_VIT_1[16] = {
+  "................",
+  ".....kkkkkk.....",
+  ".....kSSSSk.....",
+  ".....kkkkkk.....",
+  "....kwwwwwwk....",
+  "...kwwwwwwwsk...",
+  "...kBBBBBBBBNk..",
+  "...kBwwBBBBBNk..",
+  "...kBBBBBBBBNk..",
+  "...kBBBBBBBBNk..",
+  "...kBNNNNNNNNk..",
+  "...kwwwwwwwssk..",
+  "...kwwwwwwwssk..",
+  "....kssssssk....",
+  ".....kkkkkk.....",
+  "................",
+};
+static const char *const SPR_MG_VIT_2[16] = {
+  "................",
+  ".....kkkkkk.....",
+  ".....kSSSSk.....",
+  ".....kkkkkk.....",
+  "....kwwwwwwk....",
+  "...kwwwwwwwsk...",
+  "...kffffffffYk..",
+  "...kfwwfffffYk..",
+  "...kffffffffYk..",
+  "...kffffffffYk..",
+  "...kfYYYYYYYYk..",
+  "...kwwwwwwwssk..",
+  "...kwwwwwwwssk..",
+  "....kssssssk....",
+  ".....kkkkkk.....",
+  "................",
+};
+#define SPR_MG_VIT_FRAMES 3
+static const char *const *const SPR_MG_VIT[3] = { SPR_MG_VIT_0, SPR_MG_VIT_1, SPR_MG_VIT_2 };
+
 #define MG_BG_W 156
 enum : uint8_t { MG_BG_QUARRY, MG_BG_RING, MG_BG_HALL, MG_BG_ORCHARD, MG_BG_RIVER, MG_BG_COUNT };
 struct MgBack { const uint16_t *pal; const uint8_t *idx; };

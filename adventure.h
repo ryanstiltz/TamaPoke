@@ -1,0 +1,97 @@
+#pragma once
+#include <stdint.h>
+#include "items.h"
+
+// Adventure: send the pet on a timed trip to one of the scenery biomes; it comes
+// back with something from the bag's own item list, and an extra find if you
+// walked enough steps while it was away. The idea and the 15 / 30 / 60 minute,
+// 12 / 20 / 32 energy, 250 / 500 / 1,000 step numbers follow johanvanhelden's
+// TamaPoke (MIT); the destinations and finds are this fork's own.
+//
+// Pure tables and rolls (no hardware), so tests can pin them. The trip state
+// lives on Pet; drawing and touch are in the sketch.
+
+enum : uint8_t {
+  ADV_SITE_COAST = 0,
+  ADV_SITE_FOREST,
+  ADV_SITE_VOLCANO,
+  ADV_SITE_MOUNTAIN,
+  ADV_SITE_SNOW,
+  ADV_SITE_COUNT,
+  ADV_SITE_NONE = 0xFF,
+};
+
+#define ADV_DUR_COUNT 3
+static const uint8_t ADV_MINUTES[ADV_DUR_COUNT] = { 15, 30, 60 };
+static const uint8_t ADV_ENERGY[ADV_DUR_COUNT] = { 12, 20, 32 };
+static const uint16_t ADV_STEP_GOAL[ADV_DUR_COUNT] = { 250, 500, 1000 };
+
+inline int8_t advDurIndex(uint8_t minutes) {
+  for (uint8_t i = 0; i < ADV_DUR_COUNT; i++)
+    if (ADV_MINUTES[i] == minutes) return (int8_t)i;
+  return -1;
+}
+inline uint8_t advEnergyCost(uint8_t minutes) {
+  int8_t i = advDurIndex(minutes);
+  return i < 0 ? 0xFF : ADV_ENERGY[i];
+}
+inline uint16_t advStepGoal(uint8_t minutes) {
+  int8_t i = advDurIndex(minutes);
+  return i < 0 ? 0 : ADV_STEP_GOAL[i];
+}
+
+// One possible find: the item, its weight, and the shortest trip it turns up on.
+// Longer trips add the rarer rows, so they are worth more without a separate rule.
+struct AdvFind { ItemKey item; uint8_t weight; uint8_t minMinutes; };
+#define ADV_FINDS_MAX 6
+
+// Scenery ids, the sketch's Biome enum values (static_assert'ed there).
+enum : uint8_t { ADV_BIOME_BEACH = 1, ADV_BIOME_FOREST = 2, ADV_BIOME_VOLCANO = 3,
+                 ADV_BIOME_MOUNTAIN = 4, ADV_BIOME_SNOW = 5 };
+
+struct AdvSite {
+  uint8_t biome;
+  uint8_t findCount;
+  AdvFind finds[ADV_FINDS_MAX];
+  ItemKey icon[3];   // MAY FIND on the hub, one per kind of picture; ITEM_NONE ends it
+};
+
+// Coast heals, the forest is for balls, and the three training grounds each
+// lean toward one vitamin, more so on longer trips.
+static const AdvSite ADV_SITES[ADV_SITE_COUNT] = {
+  { ADV_BIOME_BEACH, 5, { { IT_POTION, 40, 15 }, { IT_SUPERPOTION, 30, 15 }, { IT_FULLHEAL, 20, 15 },
+                          { IT_HYPERPOTION, 25, 30 }, { IT_GREATBALL, 10, 15 } },
+    { IT_POTION, IT_GREATBALL, ITEM_NONE } },
+  { ADV_BIOME_FOREST, 6, { { IT_POKEBALL, 40, 15 }, { IT_GREATBALL, 30, 15 }, { IT_POTION, 15, 15 },
+                           { IT_ULTRABALL, 20, 30 }, { IT_ULTRABALL, 15, 60 }, { IT_MASTERBALL, 1, 60 } },
+    { IT_POKEBALL, IT_POTION, ITEM_NONE } },
+  { ADV_BIOME_VOLCANO, 6, { { IT_PROTEIN, 15, 15 }, { IT_POTION, 40, 15 }, { IT_FULLHEAL, 25, 15 },
+                            { IT_PROTEIN, 35, 30 }, { IT_SUPERPOTION, 15, 30 }, { IT_PROTEIN, 60, 60 } },
+    { IT_PROTEIN, IT_POTION, ITEM_NONE } },
+  { ADV_BIOME_MOUNTAIN, 6, { { IT_IRON, 15, 15 }, { IT_POTION, 40, 15 }, { IT_FULLHEAL, 25, 15 },
+                             { IT_IRON, 35, 30 }, { IT_SUPERPOTION, 15, 30 }, { IT_IRON, 60, 60 } },
+    { IT_IRON, IT_POTION, ITEM_NONE } },
+  { ADV_BIOME_SNOW, 6, { { IT_CARBOS, 15, 15 }, { IT_POTION, 40, 15 }, { IT_FULLHEAL, 25, 15 },
+                         { IT_CARBOS, 35, 30 }, { IT_SUPERPOTION, 15, 30 }, { IT_CARBOS, 60, 60 } },
+    { IT_CARBOS, IT_POTION, ITEM_NONE } },
+};
+
+// The find for a roll (any 16-bit random number) on a trip of these minutes.
+inline ItemKey advRollFind(uint8_t site, uint8_t minutes, uint16_t roll) {
+  if (site >= ADV_SITE_COUNT || advDurIndex(minutes) < 0) return ITEM_NONE;
+  const AdvSite &s = ADV_SITES[site];
+  uint16_t total = 0;
+  for (uint8_t i = 0; i < s.findCount; i++)
+    if (s.finds[i].minMinutes <= minutes) total += s.finds[i].weight;
+  if (!total) return ITEM_NONE;
+  uint16_t r = roll % total;
+  for (uint8_t i = 0; i < s.findCount; i++) {
+    if (s.finds[i].minMinutes > minutes) continue;
+    if (r < s.finds[i].weight) return s.finds[i].item;
+    r -= s.finds[i].weight;
+  }
+  return ITEM_NONE;
+}
+
+// Why a trip cannot start (ADV_OK when it can).
+enum : uint8_t { ADV_OK = 0, ADV_NO_CLOCK, ADV_BUSY, ADV_TIRED, ADV_AWAY };

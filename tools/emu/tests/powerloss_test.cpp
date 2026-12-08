@@ -278,6 +278,41 @@ int main() {
     }
   }
 
+  // fork: the save an upstream (v6, 72-byte) firmware wrote -- what a board
+  // already in use has -- loads into this one with every v6 field kept, and
+  // the fork's records and Adventure starting empty. Then it saves as v8.
+  {
+    nvs().clear();
+    Pet p; p.begin(); p.dbgHatchAs(6, false);
+    p.memoHi = 12; p.quizHi = 40; p.tunes = 0x15; p.badgesX[0] = 0x24;
+    p.lastSeenEpoch = 20000UL * 86400UL;
+    p.setStepsToday(4321);
+    p.dexReg[(25 - 1) >> 3] |= 1 << ((25 - 1) & 7);
+    p.saveNow();
+    const char *slot = newerSlot("plyA", "plyB");
+    std::vector<uint8_t> v6 = slotBytes(slot);
+    if (v6.size() > 108 && v6[19] == 108) {
+      v6.erase(v6.begin() + 72, v6.begin() + 108);
+      v6[19] = 72;
+      uint16_t total = (uint16_t)v6.size();
+      memcpy(v6.data() + 6, &total, 2);
+      reseal(v6);
+      nvs()[slot] = v6;
+      nvs().erase(std::string(slot) == "plyA" ? "plyB" : "plyA");
+      Pet up; up.begin();
+      ck(up.memoHi == 12 && up.quizHi == 40 && (up.tunes & 0x15) == 0x15 && up.stepCount == 4321,
+         "a v6 save keeps its records, songs and steps under the fork firmware");
+      ck(up.badgesX[0] == 0x24 && up.isRegistered(25), "and its badges and Pokedex");
+      ck(up.tiltHi == 0 && up.balHi == 0 && !up.advOnTrip() && up.advTrips == 0,
+         "with the fork's records and Adventure starting empty");
+      up.saveNow();
+      std::vector<uint8_t> again = slotBytes(newerSlot("plyA", "plyB"));
+      ck(again.size() > 108 && again[19] == 108, "and its next save is a v8 checkpoint");
+      Pet back; back.begin();
+      ck(back.memoHi == 12 && back.isRegistered(25) && back.stepCount == 4321, "which reads back the same");
+    } else ck(false, "could not build a v6 checkpoint");
+  }
+
   // A v3 player checkpoint has the passive-bond fields but no quiz record.
   // Construct it from a checkpoint the firmware wrote, retaining its arrays.
   {
@@ -300,10 +335,10 @@ int main() {
 
     const char *slot = newerSlot("plyA", "plyB");
     std::vector<uint8_t> v3 = slotBytes(slot);
-    // fork: 92, not 72 -- v7 appends the records of the fork's nine games
-    ck(v3.size() > 92 && v3[19] == 92, "the current player checkpoint has the appended quiz, jukebox, step and fork-record fields");
-    if (v3.size() > 92 && v3[19] == 92) {
-      v3.erase(v3.begin() + 50, v3.begin() + 92);
+    // fork: 108, not 72 -- v7 appends the fork's game records, v8 the Adventure
+    ck(v3.size() > 108 && v3[19] == 108, "the current player checkpoint has the appended quiz, jukebox, step and fork fields");
+    if (v3.size() > 108 && v3[19] == 108) {
+      v3.erase(v3.begin() + 50, v3.begin() + 108);
       v3[19] = 50;
       const uint16_t version = 3;
       memcpy(v3.data() + 4, &version, 2);

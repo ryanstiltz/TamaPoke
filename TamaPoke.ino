@@ -506,7 +506,7 @@ enum : uint8_t {
   SCR_STARTER = 0, SCR_REGION, SCR_GALLERY, SCR_DEXPICK, SCR_MOVEPICK, SCR_BOX,
   SCR_PARTY, SCR_KEYBOARD, SCR_CARD, SCR_PLAYER, SCR_CLOCK, SCR_GYM, SCR_GYMPICK,
   SCR_EXPLORE, SCR_LAN, SCR_PICK, SCR_BATTLE, SCR_WIN, SCR_LEARN, SCR_TRAIN, SCR_MENU,
-  SCR_BAGSCR, SCR_GAME, SCR_JUKEBOX, SCR_MAIN, SCR_TRANSFER, SCR_MEDALS, SCR_EVOPICK, SCR_COUNT
+  SCR_BAGSCR, SCR_GAME, SCR_JUKEBOX, SCR_MAIN, SCR_TRANSFER, SCR_MEDALS, SCR_EVOPICK, SCR_ADVENTURE, SCR_COUNT
 };
 extern const char *const SCREEN_NAME[SCR_COUNT];   // const is internal linkage in C++
 
@@ -545,6 +545,10 @@ void drawSaveWarning();
 // touch handler that reach them. arduino-cli does not always auto-prototype,
 // and the emulator's generated proto.h would hide that -- see the note above.
 void renderBag();
+void renderAdventure();
+void advTap(int x, int y);
+void advLoopTick();
+uint32_t advNow();
 void bagTap(int16_t x, int16_t y);
 uint8_t bagPages();
 uint8_t btlBagPages();   // the battle bag, paged by the rim like every other list
@@ -621,7 +625,7 @@ const char *const SCREEN_NAME[SCR_COUNT] = {
   "starter", "region", "gallery", "dexpick", "movepick", "box",
   "party", "keyboard", "card", "player", "clock", "gym", "gympick",
   "explore", "lan", "pick", "battle", "win", "learn", "train", "menu",
-  "bag", "minigame", "jukebox", "main", "transfer", "medals", "evopick"
+  "bag", "minigame", "jukebox", "main", "transfer", "medals", "evopick", "adventure"
 };
 
 // Badge art for a region, or nullptr when that region has none yet.
@@ -898,6 +902,17 @@ uint8_t btlFoeAt = 0;
 // ---------------------------------------------------------------------------
 // The bag, and wild encounters.
 bool exploreOpen = false;
+// Adventure (fork): the screen's state; the trip itself is on Pet.
+bool advOpen = false;
+uint8_t advPage = 0;          // 0 plan (or the trip), 1 journal
+#define ADV_PAGES 2
+uint8_t advPickSite = 0;
+uint8_t advPickDur = 1;       // 30 minutes
+StrId advMsg = S_ADV_BUSY;
+uint64_t advMsgUntil = 0;
+ItemKey advGot[2] = {};
+uint8_t advGotN = 0;
+uint64_t advGotUntil = 0;
 bool exploreHard = false;
 uint8_t exploreRegion = 0xFF;
 #define EXPLORE_REGION_X 78
@@ -1210,7 +1225,7 @@ void uiArc(int cx, int cy, int r, int a0, int a1, int w, uint16_t col) {
 
 // The gesture model. Its tables and handlers live down beside uiCurrentScreen(),
 // but handleTouch() and onSwipe() sit ~1000 lines above them.
-#define TILE_COUNT 7   // PLAYER . MEDALS . PARTY . [PET] . EXPLORE . GYM . DEX
+#define TILE_COUNT 8   // PLAYER . MEDALS . PARTY . [PET] . EXPLORE . ADVENTURE . GYM . DEX
 #define TILE_PET 3
 #define RIM_R0 186     // a drag starting outside this radius pages, not swipes
 #define RIM_STEP 20    // degrees of arc per page
@@ -1782,6 +1797,7 @@ void loop() {
     uint32_t e = rtcEpoch();
     if (e) pet.lastSeenEpoch = e;
   }
+  advLoopTick();
 
   // latido de salud cada 5 min (para el soak test; se descarta si no hay monitor)
   static uint32_t lastHealth = 0;
@@ -2493,6 +2509,7 @@ void onSwipeV(int dir) {
   }
 
   if (exploreOpen) { if (back) uiTileGo(TILE_PET); return; }
+  if (advOpen) { if (back) uiTileGo(TILE_PET); return; }
 
   // The two multi-region tiles are two levels deep: chooser, then ladder/grid.
   // DOWN walks back out of them one step at a time; UP keeps the region
@@ -3022,6 +3039,10 @@ void onTap(int16_t x, int16_t y) {
     battleTap(x, y);
     return;
   }
+  if (advOpen) {
+    advTap(x, y);
+    return;
+  }
   if (exploreOpen) {
     int8_t regionStep = exploreRegionHit(x, y);
     if (regionStep) {
@@ -3425,6 +3446,8 @@ static uint8_t speciesBiome(int16_t dex) {
 
 static uint8_t sceneBiome() {
   if (gBiomeOverride >= 0) return (uint8_t)gBiomeOverride;
+  // away on an Adventure: the scenery is wherever it went
+  if (pet.advSite < ADV_SITE_COUNT && pet.advActive(advNow())) return ADV_SITES[pet.advSite].biome;
   return pet.isEgg() ? BIOME_MEADOW : speciesBiome(pet.speciesId);
 }
 
@@ -5013,6 +5036,7 @@ uint8_t uiCurrentScreen() {
   if (pickOpen) return SCR_PICK;
   if (lanOpen) return SCR_LAN;
   if (exploreOpen) return SCR_EXPLORE;
+  if (advOpen) return SCR_ADVENTURE;
   if (gymOpen) return gymPick ? SCR_GYMPICK : SCR_GYM;
   if (pet.hasLearnOffer()) return SCR_LEARN;
   if (gameOpen || sackOpen || spdOpen || memoOpen || forkGameOpen()) return SCR_GAME;
@@ -5052,7 +5076,7 @@ struct TileDef { uint8_t scr, alt; };
 static const TileDef TILE[TILE_COUNT] = {
   { SCR_PLAYER, SCR_PLAYER }, { SCR_MEDALS, SCR_MEDALS }, { SCR_PARTY, SCR_PARTY },
   { SCR_MAIN, SCR_MAIN },
-  { SCR_EXPLORE, SCR_EXPLORE }, { SCR_GYM, SCR_GYMPICK },
+  { SCR_EXPLORE, SCR_EXPLORE }, { SCR_ADVENTURE, SCR_ADVENTURE }, { SCR_GYM, SCR_GYMPICK },
   { SCR_GALLERY, SCR_DEXPICK },
 };
 
@@ -5069,6 +5093,7 @@ void uiTileGo(int i) {
   if (i < 0) i = 0;
   if (i >= TILE_COUNT) i = TILE_COUNT - 1;
   exploreOpen = gymOpen = partyOpen = galleryOpen = playerOpen = medalsOpen = false;
+  advOpen = false;
   boxOpen = false;
   boxJumpOpen = false;
   boxDetail = partyDetail = 0;
@@ -5079,6 +5104,7 @@ void uiTileGo(int i) {
     // to be built, reachable, and completely invisible.
     case SCR_GYM: gymOpen = true; gymPick = true; gymPage = 0; rpickPage = 0; break;
     case SCR_EXPLORE: exploreOpen = true; break;
+    case SCR_ADVENTURE: advOpen = true; advPage = 0; advGotUntil = advMsgUntil = 0; break;
     case SCR_PARTY: partyOpen = true; break;
     case SCR_GALLERY:
       galleryOpen = true; galleryPick = true; galleryPage = 0; rpickPage = 0;
@@ -5107,6 +5133,7 @@ static uint8_t *uiRimTarget(uint8_t *pages) {
     case SCR_GALLERY: p = &galleryPage; n = galleryPages(); break;
     case SCR_PLAYER:  p = &playerPage;  n = PLAYER_PAGES; break;
     case SCR_MEDALS:  p = &medalsPage;  n = MEDALS_PAGES; break;
+    case SCR_ADVENTURE: p = &advPage; n = ADV_PAGES; break;
     case SCR_BOX:
       if (!boxJumpOpen) { p = &boxPage; n = BOX_SLOTS / BOX_PER_PAGE; }
       break;
@@ -5323,6 +5350,305 @@ void renderExplore() {
   gfx->flush();
 }
 
+// ===========================================================================
+// Adventure (fork). The trip rules are in adventure.h and on Pet; this is the
+// screen: a stop on the tile axis right of Explore with two rim pages, PLAN
+// (the TRIP instead while the pet is away or back) and JOURNAL. Drawn in the
+// same cards as Explore, over the destination's own scenery.
+// ===========================================================================
+static_assert(ADV_BIOME_BEACH == BIOME_BEACH && ADV_BIOME_FOREST == BIOME_FOREST &&
+              ADV_BIOME_VOLCANO == BIOME_VOLCANO && ADV_BIOME_MOUNTAIN == BIOME_MOUNTAIN &&
+              ADV_BIOME_SNOW == BIOME_SNOW, "adventure.h biome ids follow enum Biome");
+
+#define ADV_CARD_X 78
+#define ADV_CARD_W 310
+#define ADV_DEST_Y 96
+#define ADV_DEST_H 64
+#define ADV_FIND_Y 170
+#define ADV_FIND_H 46
+#define ADV_DUR_Y 226
+#define ADV_DUR_H 66
+#define ADV_DUR_X0 73
+#define ADV_DUR_W 100
+#define ADV_DUR_GAP 10
+#define ADV_GO_Y 304
+#define ADV_GO_H 64
+
+static const StrId ADV_NAME[ADV_SITE_COUNT] = { S_ADV_COAST, S_ADV_FOREST, S_ADV_VOLCANO, S_ADV_MOUNTAIN, S_ADV_SNOW };
+
+// Seconds since 1970, to the second for the countdown; 0 without a clock.
+uint32_t advNow() {
+  uint32_t e = rtcEpoch();
+  return e ? e : pet.lastSeenEpoch;
+}
+
+// A bag item's picture: balls the Poke Ball icon, vitamins by stat, the rest a potion.
+static void advItemIcon(ItemKey k, int x, int y, int s) {
+  const ItemEntry &e = itemEntry(k);
+  if (e.category == IC_BALL) drawMap(SPR_ICON_PLAY, 16, x, y, s, false);
+  else if (e.category == IC_TRAIN) drawMap(SPR_MG_VIT[e.param < 3 ? e.param : 0], 16, x, y, s, false);
+  else drawMap(SPR_MG_POTION, 16, x, y, s, false);
+}
+
+static void advCard(int x, int y, int w, int h, uint16_t fill, uint16_t edge) {
+  gfx->fillRoundRect(x, y, w, h, 14, fill);
+  gfx->drawRoundRect(x, y, w, h, 14, edge);
+}
+
+static void advText(const char *s, int cx, int y, int size, uint16_t col) {
+  gfx->setTextSize(size);
+  gfx->setTextColor(col);
+  gfx->setCursor(cx - (int)strlen(s) * 3 * size, y);
+  gfx->print(s);
+}
+
+static void advTitle(const char *s) {
+  advCard(ADV_CARD_X, 28, ADV_CARD_W, 54, UI_BG_DAY, UI_INK);
+  advText(s, CX, 44, strlen(s) <= 14 ? 3 : 2, UI_INK);
+}
+
+static void advOverlays() {
+  if (deadlinePending(advGotUntil) && advGotN) {
+    int h = 70 + advGotN * 48;
+    int y = CY - h / 2;
+    advCard(66, y, 334, h, UI_WHITE, UI_INK);
+    advText(T(S_ADV_BACK), CX, y + 18, 2, UI_INK);
+    for (uint8_t i = 0; i < advGotN; i++) {
+      int ry = y + 50 + i * 48;
+      advItemIcon(advGot[i], 100, ry, 2);
+      gfx->setTextSize(2);
+      gfx->setTextColor(UI_INK);
+      gfx->setCursor(144, ry + 10);
+      gfx->print(itemEntry(advGot[i]).name);
+    }
+    if (advGotN > 1) advText(T(S_ADV_BONUS_OK), CX, y + h - 22, 1, UI_INK_SOFT);
+  } else if (deadlinePending(advMsgUntil)) {
+    advCard(66, CY - 26, 334, 52, UI_WHITE, UI_INK);
+    advText(T(advMsg), CX, CY - 7, 2, UI_INK);
+  }
+}
+
+static void renderAdvPlan(uint32_t now) {
+  const AdvSite &site = ADV_SITES[advPickSite];
+  drawScene(site.biome, now, gNight);
+  advTitle(T(S_ADVENTURE));
+
+  advCard(ADV_CARD_X, ADV_DEST_Y, ADV_CARD_W, ADV_DEST_H, UI_BG_DAY, UI_INK);
+  gfx->setTextSize(3);
+  gfx->setTextColor(UI_INK);
+  gfx->setCursor(ADV_CARD_X + 26, ADV_DEST_Y + 21);
+  gfx->print("<");
+  gfx->setCursor(ADV_CARD_X + ADV_CARD_W - 44, ADV_DEST_Y + 21);
+  gfx->print(">");
+  advText(T(ADV_NAME[advPickSite]), CX, ADV_DEST_Y + 21, 3, UI_INK);
+
+  advCard(113, ADV_FIND_Y, 240, ADV_FIND_H, UI_BG_DAY, UI_INK);
+  gfx->setTextSize(1);
+  gfx->setTextColor(UI_INK_SOFT);
+  gfx->setCursor(126, ADV_FIND_Y + 19);
+  gfx->print(T(S_ADV_MAY_FIND));
+  for (int i = 0; i < 3 && site.icon[i] != ITEM_NONE; i++) advItemIcon(site.icon[i], 232 + i * 44, ADV_FIND_Y + 7, 2);
+
+  for (int i = 0; i < ADV_DUR_COUNT; i++) {
+    int x = ADV_DUR_X0 + i * (ADV_DUR_W + ADV_DUR_GAP);
+    bool sel = i == advPickDur;
+    bool afford = pet.energy >= ADV_ENERGY[i];
+    advCard(x, ADV_DUR_Y, ADV_DUR_W, ADV_DUR_H, sel ? UI_BAR_OK : UI_BG_DAY, UI_INK);
+    if (sel) gfx->drawRoundRect(x + 2, ADV_DUR_Y + 2, ADV_DUR_W - 4, ADV_DUR_H - 4, 12, UI_WHITE);
+    char b[16];
+    snprintf(b, sizeof(b), T(S_ADV_MIN_FMT), (unsigned)ADV_MINUTES[i]);
+    advText(b, x + ADV_DUR_W / 2, ADV_DUR_Y + 14, 2, sel ? UI_WHITE : UI_INK);
+    snprintf(b, sizeof(b), T(S_ADV_ENE_FMT), (unsigned)ADV_ENERGY[i]);
+    advText(b, x + ADV_DUR_W / 2, ADV_DUR_Y + 42, 1, sel ? UI_WHITE : afford ? UI_INK_SOFT : UI_BAR_BAD);
+  }
+
+  bool live = pet.advCanStart(ADV_MINUTES[advPickDur], now) == ADV_OK;
+  advCard(ADV_CARD_X, ADV_GO_Y, ADV_CARD_W, ADV_GO_H, live ? UI_BAR_OK : UI_TRACK, live ? UI_INK : UI_INK_SOFT);
+  advText(T(S_ADV_GO), CX, ADV_GO_Y + 21, 3, live ? UI_WHITE : UI_INK_SOFT);
+
+  char w[40];
+  if (gStepCounterEnabled)
+    snprintf(w, sizeof(w), T(S_ADV_WALK_FMT), 0u, (unsigned)ADV_STEP_GOAL[advPickDur]);
+  else
+    snprintf(w, sizeof(w), "%s", T(S_ADV_STEPS_OFF));
+  int ww = (int)strlen(w) * 12 + 28;
+  advCard(CX - ww / 2, 378, ww, 30, UI_BG_DAY, UI_INK);
+  advText(w, CX, 386, 2, UI_INK);
+}
+
+static void renderAdvTrip(uint32_t now) {
+  const uint8_t s = pet.advSite < ADV_SITE_COUNT ? pet.advSite : 0;
+  const bool ready = pet.advReady(now);
+  drawScene(ADV_SITES[s].biome, millis(), gNight);
+  advTitle(T(ADV_NAME[s]));
+
+  // the countdown, or the news that it is back
+  advCard(113, 92, 240, 70, UI_BG_DAY, UI_INK);
+  if (ready) {
+    advText(T(S_ADV_BACK), CX, 119, 2, UI_INK);
+  } else {
+    uint32_t left = pet.advLeft(now);
+    char b[12];
+    snprintf(b, sizeof(b), "%02u:%02u", (unsigned)(left / 60), (unsigned)(left % 60));
+    advText(b, CX, 108, 5, UI_INK);
+  }
+
+  // the route: from the ball to the chest, the walked part filled in
+  advCard(70, 172, 326, 56, UI_BG_DAY, UI_INK);
+  drawMap(SPR_ICON_PLAY, 16, 80, 184, 2, false);
+  drawMap(SPR_MG_CHEST, 16, 354, 182, 2, false);
+  uint32_t span = (uint32_t)pet.advMinutes * 60UL;
+  uint32_t gone = ready || !span ? span : span - pet.advLeft(now);
+  const int dots = 15;
+  int lit = span ? (int)((uint64_t)gone * dots / span) : dots;
+  for (int i = 0; i < dots; i++) {
+    int x = 124 + i * 15;
+    int y = 200 + (int)(5.0f * sinf(i * 0.9f));
+    if (i < lit) gfx->fillCircle(x, y, 3, UI_BAR_OK);
+    else gfx->fillCircle(x, y, 2, UI_INK_SOFT);
+  }
+
+  // the walk bonus
+  uint16_t goal = advStepGoal(pet.advMinutes);
+  advCard(98, 238, 270, 34, UI_BG_DAY, UI_INK);
+  if (goal) {
+    int fw = (int)((uint32_t)266 * (pet.advSteps > goal ? goal : pet.advSteps) / goal);
+    if (fw > 0) gfx->fillRoundRect(100, 240, fw, 30, 12, pet.advBonusEarned() ? UI_BAR_OK : UI_TRACK);
+  }
+  char w[40];
+  if (gStepCounterEnabled || pet.advSteps)
+    snprintf(w, sizeof(w), T(S_ADV_WALK_FMT), (unsigned)pet.advSteps, (unsigned)goal);
+  else
+    snprintf(w, sizeof(w), "%s", T(S_ADV_STEPS_OFF));
+  advText(w, CX, 248, 2, UI_INK);
+
+  if (ready) {
+    advCard(ADV_CARD_X, ADV_GO_Y, ADV_CARD_W, ADV_GO_H, UI_BAR_OK, UI_INK);
+    drawMap(SPR_MG_CHEST, 16, ADV_CARD_X + 24, ADV_GO_Y + 8, 3, false);
+    advText(T(S_ADV_CLAIM), CX + 20, ADV_GO_Y + 21, 3, UI_WHITE);
+  } else {
+    // the pet out exploring, pacing the ground of the place it went
+    uint32_t t = millis();
+    float ph = (t % 9000) / 9000.0f * 6.2832f;
+    int x = CX + (int)(95.0f * sinf(ph));
+    drawGamePet(x, 408, cosf(ph) >= 0 ? PMD_WALKR : PMD_WALKL, 3);
+    advText(T(S_ADV_EXPLORING), CX, 296, 2, UI_INK);
+  }
+}
+
+static void renderAdvJournal() {
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  advText(T(S_ADV_JOURNAL), CX, 40, 3, UI_INK);
+
+  char b[24];
+  advCard(70, 80, 158, 70, UI_WHITE, UI_INK);
+  advText(T(S_ADV_TODAY), 149, 92, 2, UI_INK_SOFT);
+  snprintf(b, sizeof(b), "%lu", (unsigned long)pet.stepsToday());
+  advText(b, 149, 116, 3, UI_INK);
+  advCard(238, 80, 158, 70, UI_WHITE, UI_INK);
+  advText(T(S_ADV_TRIPS), 317, 92, 2, UI_INK_SOFT);
+  snprintf(b, sizeof(b), "%u", (unsigned)pet.advTrips);
+  advText(b, 317, 116, 3, UI_INK);
+
+  advText(T(S_ADV_DAILY), CX, 166, 2, UI_INK);
+  uint32_t today = pet.stepsToday();
+  for (uint8_t i = 0; i < STEP_MS_COUNT; i++) {
+    int y = 192 + i * 52;
+    bool done = (pet.stepClaim >> i) & 1 || today >= STEP_MS[i];
+    advCard(76, y, 314, 44, UI_WHITE, done ? UI_BAR_OK : UI_INK);
+    uint32_t got = today > STEP_MS[i] ? STEP_MS[i] : today;
+    int fw = (int)((uint32_t)310 * got / STEP_MS[i]);
+    if (fw > 24) gfx->fillRoundRect(78, y + 2, fw, 40, 12, done ? 0xCF39 : UI_TRACK);
+    snprintf(b, sizeof(b), "%u", (unsigned)STEP_MS[i]);
+    gfx->setTextSize(2);
+    gfx->setTextColor(UI_INK);
+    gfx->setCursor(96, y + 15);
+    gfx->print(b);
+    if (done) {
+      gfx->fillCircle(358, y + 22, 13, UI_BAR_OK);
+      gfx->drawLine(351, y + 22, 356, y + 28, UI_WHITE);
+      gfx->drawLine(352, y + 22, 357, y + 28, UI_WHITE);
+      gfx->drawLine(356, y + 28, 366, y + 15, UI_WHITE);
+      gfx->drawLine(357, y + 28, 367, y + 15, UI_WHITE);
+    } else {
+      snprintf(b, sizeof(b), "%lu/%u", (unsigned long)got, (unsigned)STEP_MS[i]);
+      gfx->setCursor(374 - (int)strlen(b) * 12, y + 15);
+      gfx->print(b);
+    }
+  }
+  if (!gStepCounterEnabled) advText(T(S_ADV_STEPS_OFF), CX, 356, 2, UI_BAR_BAD);
+}
+
+void renderAdventure() {
+  int h = sceneHour();
+  gNight = pet.sleeping || h < 6 || h >= 20;
+  uint32_t now = advNow();
+  if (advPage >= ADV_PAGES) advPage = 0;
+  if (advPage == 1) renderAdvJournal();
+  else if (pet.advOnTrip()) renderAdvTrip(now);
+  else renderAdvPlan(now);
+  advOverlays();
+  uiChrome();
+  gfx->flush();
+}
+
+static bool advIn(int x, int y, int rx, int ry, int rw, int rh) {
+  return x >= rx - 6 && x <= rx + rw + 6 && y >= ry - 6 && y <= ry + rh + 6;
+}
+
+void advTap(int x, int y) {
+  if (deadlinePending(advGotUntil)) { advGotUntil = 0; sfxPlay(SFX_TAP); return; }
+  if (advPage != 0) return;
+  uint32_t now = advNow();
+  if (pet.advOnTrip()) {
+    if (pet.advReady(now) && advIn(x, y, ADV_CARD_X, ADV_GO_Y, ADV_CARD_W, ADV_GO_H)) {
+      ItemKey got[2];
+      advGotN = pet.advClaim(now, got);
+      for (uint8_t i = 0; i < advGotN; i++) { advGot[i] = got[i]; bag.add(got[i]); }
+      advGotUntil = deadlineIn(4000);
+      sfxPlay(SFX_MEDAL);
+    }
+    return;
+  }
+  if (advIn(x, y, ADV_CARD_X, ADV_DEST_Y, ADV_CARD_W, ADV_DEST_H)) {
+    advPickSite = (uint8_t)((advPickSite + (x < CX ? ADV_SITE_COUNT - 1 : 1)) % ADV_SITE_COUNT);
+    sfxPlay(SFX_TAP);
+    return;
+  }
+  for (int i = 0; i < ADV_DUR_COUNT; i++) {
+    int cx = ADV_DUR_X0 + i * (ADV_DUR_W + ADV_DUR_GAP);
+    if (x >= cx - 4 && x <= cx + ADV_DUR_W + 4 && y >= ADV_DUR_Y - 4 && y <= ADV_DUR_Y + ADV_DUR_H + 4) {
+      advPickDur = (uint8_t)i;
+      sfxPlay(SFX_TAP);
+      return;
+    }
+  }
+  if (advIn(x, y, ADV_CARD_X, ADV_GO_Y, ADV_CARD_W, ADV_GO_H)) {
+    uint8_t minutes = ADV_MINUTES[advPickDur];
+    uint8_t why = pet.advCanStart(minutes, now);
+    if (why == ADV_OK &&
+        pet.advStart(advPickSite, minutes, now, (uint16_t)random(0, 65536), (uint16_t)random(0, 65536))) {
+      sfxPlay(SFX_BYE);
+      return;
+    }
+    advMsg = why == ADV_TIRED ? S_ADV_TIRED : why == ADV_NO_CLOCK ? S_ADV_NO_CLOCK : S_ADV_BUSY;
+    advMsgUntil = deadlineIn(2200);
+    sfxPlay(SFX_DENY);
+  }
+}
+
+// The loop's half: a clock set backwards cannot stretch a trip, and the pet
+// coming home makes a sound wherever you are.
+void advLoopTick() {
+  static bool wasAway = false;
+  uint32_t now = advNow();
+  pet.advTick(now);
+  bool away = pet.advActive(now);
+  if (wasAway && !away && pet.advOnTrip()) sfxPlay(SFX_MEDAL);
+  wasAway = away;
+}
+
 static void crumbDrop() {
   gCrumbMagic = CRUMB_MAGIC;
   gCrumbScreen = uiCurrentScreen();
@@ -5468,6 +5794,10 @@ void render() {
   }
   if (exploreOpen) {
     renderExplore();
+    return;
+  }
+  if (advOpen) {
+    renderAdventure();
     return;
   }
   if (gymOpen) {
@@ -13007,6 +13337,14 @@ const char *statusMsg() {
     else
       snprintf(stepBuf, sizeof(stepBuf), T(S_STEP_GOAL_FMT), pet.stepToastSteps);
     return stepBuf;
+  }
+  if (pet.advOnTrip()) {
+    uint32_t an = advNow();
+    if (pet.advReady(an)) return T(S_ADV_BACK);
+    static char advBuf[40];
+    uint32_t l = pet.advLeft(an);
+    snprintf(advBuf, sizeof(advBuf), T(S_ADV_AWAY_FMT), (unsigned)(l / 60), (unsigned)(l % 60));
+    return advBuf;
   }
   if (pet.showHeart()) return T(S_LIKES);
   if (pet.fullness < 25) return T(S_HUNGRY);

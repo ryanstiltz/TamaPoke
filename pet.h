@@ -9,6 +9,7 @@
 #include "music_ids.h"
 #include "steps.h"
 #include "items.h"
+#include "adventure.h"
 
 // 1 tick = 1 minuto de juego. Baja este valor para probar mas rapido
 // (p. ej. 5000UL = las estadisticas caen 12x mas rapido).
@@ -391,6 +392,26 @@ public:
   uint8_t trainCatch(uint16_t score);    // SPE: catch what falls, dodge hazards
   uint8_t trainBalance(uint16_t score);  // DEF: stay on the rolling log
   uint16_t braceHi = 0, sumoHi = 0, strikeHi = 0, catchHi = 0, balHi = 0;
+
+  // Adventure (fork): one trip at a time. advEnd 0 = no trip; once the clock
+  // passes it the pet is back and the finds wait to be claimed. Both finds are
+  // rolled at the start, so reopening the screen or rebooting cannot reroll.
+  uint32_t advEnd = 0;
+  uint8_t advSite = ADV_SITE_NONE;
+  uint8_t advMinutes = 0;
+  ItemKey advFind = ITEM_NONE;
+  ItemKey advBonus = ITEM_NONE;   // earned by walking advStepGoal() during the trip
+  uint16_t advSteps = 0;
+  uint16_t advTrips = 0;          // trips claimed, ever
+  bool advOnTrip() const { return advEnd != 0; }
+  bool advActive(uint32_t now) const { return advEnd && now && now < advEnd; }
+  bool advReady(uint32_t now) const { return advEnd && now && now >= advEnd; }
+  uint32_t advLeft(uint32_t now) const { return advActive(now) ? advEnd - now : 0; }
+  bool advBonusEarned() const { return advSteps >= advStepGoal(advMinutes) && advStepGoal(advMinutes); }
+  uint8_t advCanStart(uint8_t minutes, uint32_t now) const;
+  bool advStart(uint8_t site, uint8_t minutes, uint32_t now, uint16_t roll, uint16_t bonusRoll);
+  uint8_t advClaim(uint32_t now, ItemKey out[2]);   // the finds (1 or 2); 0 if not back yet
+  void advTick(uint32_t now);                       // a clock set backwards cannot stretch a trip
 
   // stats de combate: base real de gen 1 + nivel + IV + entrenamiento
   uint16_t atkStat() const;

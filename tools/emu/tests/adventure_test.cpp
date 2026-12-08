@@ -1,0 +1,103 @@
+// Adventure (fork): the trip rules in adventure.h and on Pet. What matters is
+// that a trip costs what the hub says, comes back with a real bag item, that
+// the walk bonus only counts steps taken while away, and that neither a reboot
+// nor a clock set backwards can reroll or stretch a trip.
+#include "Arduino.h"
+#include "Preferences.h"
+#include "pet.h"
+#include "party.h"
+#include <cstdio>
+#ifndef TAMA_NATIVE_TEST
+uint32_t g_seed=11; FakeSerial Serial; FakeESP ESP; FakeWire Wire;
+volatile int g_touchX=0,g_touchY=0; volatile bool g_touchDown=false; bool wasPressed=false;
+uint32_t millis(){return 0;} void FakeESP::restart(){exit(0);}
+int FakeSerial::available(){return 0;} String FakeSerial::readStringUntil(char){return String("");}
+void sfxPlay(uint8_t){}
+#endif
+static int bad=0;
+static void ck(bool ok,const char*w){printf("%s  %s\n",ok?"PASS":"FAIL",w); if(!ok)bad++;}
+
+static const uint32_t NOW = 1765000000u;
+
+int main(){
+  // --- the tables: every roll is a real item, and long trips add the rare rows
+  {
+    bool allValid = true, masterShort = false, masterLong = false;
+    for (uint8_t s = 0; s < ADV_SITE_COUNT; s++)
+      for (uint8_t d = 0; d < ADV_DUR_COUNT; d++)
+        for (uint32_t r = 0; r < 65536; r += 7) {
+          ItemKey k = advRollFind(s, ADV_MINUTES[d], (uint16_t)r);
+          if (!itemValid(k)) allValid = false;
+          if (k == IT_MASTERBALL) (ADV_MINUTES[d] < 60 ? masterShort : masterLong) = true;
+        }
+    ck(allValid, "every site, length and roll gives a real bag item");
+    ck(!masterShort && masterLong, "the Master Ball only turns up on hour-long forest trips");
+    int p15 = 0, p60 = 0;
+    for (uint32_t r = 0; r < 65536; r++) {
+      p15 += advRollFind(ADV_SITE_VOLCANO, 15, (uint16_t)r) == IT_PROTEIN;
+      p60 += advRollFind(ADV_SITE_VOLCANO, 60, (uint16_t)r) == IT_PROTEIN;
+    }
+    printf("  volcano Protein: 15 min %d%%, 60 min %d%%\n", p15 * 100 / 65536, p60 * 100 / 65536);
+    ck(p60 > p15 * 2, "longer trips to a training ground bring its vitamin far more often");
+    ck(advRollFind(ADV_SITE_COUNT, 30, 5) == ITEM_NONE && advRollFind(0, 20, 5) == ITEM_NONE,
+       "an unknown site or trip length finds nothing");
+    ck(advEnergyCost(15) == 12 && advEnergyCost(30) == 20 && advEnergyCost(60) == 32, "energy 12 / 20 / 32");
+    ck(advStepGoal(15) == 250 && advStepGoal(30) == 500 && advStepGoal(60) == 1000, "walk goals 250 / 500 / 1000");
+  }
+
+  // --- who can go
+  {
+    Pet p; p.begin(); p.dbgHatchAs(25, false); p.sleeping = false; p.energy = 25;
+    ck(p.advCanStart(30, 0) == ADV_NO_CLOCK, "no trip without a clock");
+    ck(p.advCanStart(60, NOW) == ADV_TIRED, "an hour needs 32 energy");
+    ck(p.advCanStart(30, NOW) == ADV_OK, "half an hour on 25 energy is fine");
+    p.sleeping = true;
+    ck(p.advCanStart(30, NOW) == ADV_BUSY, "not while asleep");
+    Pet e; e.begin(); e.dbgHatchAs(25, false); e.speciesId = -1; e.sleeping = false; e.energy = 90;
+    ck(e.isEgg() && e.advCanStart(15, NOW) == ADV_BUSY, "an egg stays home");
+  }
+
+  // --- a trip, start to chest
+  {
+    Pet p; p.begin(); p.dbgHatchAs(25, false); p.sleeping = false; p.energy = 50;
+    p.lastSeenEpoch = NOW;
+    ck(p.advStart(ADV_SITE_COAST, 30, NOW, 100, 200), "it sets off");
+    ck(p.energy == 30, "and pays its 20 energy");
+    ck(p.advEnd == NOW + 1800 && p.advActive(NOW + 60) && !p.advReady(NOW + 60), "for exactly 30 minutes");
+    ck(itemValid(p.advFind) && itemValid(p.advBonus), "both finds are rolled at the start");
+    ck(p.advCanStart(15, NOW) == ADV_AWAY, "one trip at a time");
+    ItemKey out[2];
+    ck(p.advClaim(NOW + 60, out) == 0 && p.advOnTrip(), "nothing to open before it is back");
+
+    p.lastSeenEpoch = NOW + 300;
+    p.addSteps(320);
+    p.addSteps(400);
+    ck(p.advSteps == 500, "steps while away count toward the bonus, capped at the goal");
+    ck(p.advBonusEarned(), "500 steps earns the half-hour bonus");
+
+    p.advTick(NOW - 86400);   // the clock jumps back a day
+    ck(p.advEnd <= NOW - 86400 + 1800, "a clock set backwards cannot stretch the trip");
+    p.advEnd = NOW + 1800;
+
+    p.lastSeenEpoch = NOW + 1900;
+    uint16_t before = p.advSteps;
+    p.addSteps(50);
+    ck(p.advSteps == before, "steps after it is back do not count");
+    ItemKey f = p.advFind, b = p.advBonus;
+    uint8_t n = p.advClaim(NOW + 1900, out);
+    ck(n == 2 && out[0] == f && out[1] == b, "it brings the find and the walk bonus");
+    ck(!p.advOnTrip() && p.advTrips == 1 && p.advFind == ITEM_NONE, "and the trip is done and counted");
+  }
+
+  // --- no bonus without the walk
+  {
+    Pet p; p.begin(); p.dbgHatchAs(25, false); p.sleeping = false; p.energy = 90;
+    p.advStart(ADV_SITE_FOREST, 15, NOW, 1, 2);
+    p.lastSeenEpoch = NOW + 60;
+    p.addSteps(249);
+    ItemKey out[2];
+    ck(p.advClaim(NOW + 900, out) == 1, "249 of 250 steps: just the one find");
+  }
+  printf(bad ? "FAILURES: %d\n" : "all good\n", bad);
+  return bad ? 1 : 0;
+}

@@ -210,6 +210,31 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_SUMO_ROUND_FMT, // "ROUND %u"
   S_SUMO_VS_FMT,    // "vs %s", the opponent
   S_SUMO_OUT,       // a sumo round is decided
+  // Adventure (fork)
+  S_ADVENTURE,
+  S_ADV_COAST,
+  S_ADV_FOREST,
+  S_ADV_VOLCANO,
+  S_ADV_MOUNTAIN,
+  S_ADV_SNOW,
+  S_ADV_MAY_FIND,
+  S_ADV_GO,
+  S_ADV_MIN_FMT,
+  S_ADV_ENE_FMT,
+  S_ADV_WALK_FMT,
+  S_ADV_AWAY_FMT,
+  S_ADV_BACK,
+  S_ADV_CLAIM,
+  S_ADV_JOURNAL,
+  S_ADV_TODAY,
+  S_ADV_TRIPS,
+  S_ADV_TIRED,
+  S_ADV_BUSY,
+  S_ADV_NO_CLOCK,
+  S_ADV_STEPS_OFF,
+  S_ADV_BONUS_OK,
+  S_ADV_DAILY,
+  S_ADV_EXPLORING,
   STR_COUNT
 };
 

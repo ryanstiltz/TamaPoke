@@ -117,6 +117,9 @@ uint8_t currentExploreRegion();
 bool startWildBattle(uint8_t region, bool hard);
 void onTap(int16_t x, int16_t y);   // the first-boot shots tap their way in
 extern bool exploreOpen, gymOpen, playerOpen, medalsOpen;
+extern bool advOpen;
+extern uint8_t advPage, advPickSite, advPickDur;
+uint32_t advNow();
 extern bool galleryDirty;
 extern uint8_t galleryRegion;
 extern uint8_t gymRegion;
@@ -318,6 +321,23 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     usleep((screen[4] == '_' ? atoi(screen + 5) : 0) * 1000);
   }
   else if (!strcmp(screen, "explore")) exploreOpen = true;
+  // Adventure: the plan page, a trip under way (walked part of the bonus),
+  // the pet back with its chest, and the journal.
+  else if (!strcmp(screen, "adventure")) { advOpen = true; advPickSite = 2; advPickDur = 1; }
+  else if (!strcmp(screen, "advtrip") || !strcmp(screen, "advready")) {
+    pet.energy = 90;
+    pet.advStart(ADV_SITE_COAST, 30, advNow(), 1234, 77);
+    if (!strcmp(screen, "advready")) { pet.advEnd = advNow() - 1; pet.advSteps = 500; }
+    else { pet.advEnd = advNow() + 14 * 60 + 58; pet.advSteps = 180; }
+    advOpen = true;
+  }
+  else if (!strcmp(screen, "advjournal")) {
+    pet.setStepsToday(3120); pet.advTrips = 4; advOpen = true; advPage = 1;
+  }
+  else if (!strcmp(screen, "advmain")) {   // the main screen while it is away
+    pet.energy = 90;
+    pet.advStart(ADV_SITE_VOLCANO, 60, advNow(), 9, 9);
+  }
   else if (!strcmp(screen, "gyms")) { gymOpen = true; }
   else if (!strcmp(screen, "gympick")) { gymOpen = true; gymPick = true; }
   else if (!strcmp(screen, "dexpick")) {
