@@ -77,6 +77,49 @@ int main(){
     }
   }
 
+  // --- fork: the four extra trainers are scaled to the bag. A usual bag
+  // session (28 hits) is worth 7; a usual session of each new game must be too.
+  // Then: the right stat, the per-session cap of 18, and the IV ceiling.
+  {
+    struct Case { const char *name; uint8_t stat; uint16_t usual, huge; };
+    const Case cs[] = {
+      { "bag (ATK)",      0, 28, 200 },
+      { "tilt (ATK)",     0, 14, 200 },
+      { "lanes (SPE)",    2, 21, 200 },
+      { "rhythm (SPE)",   2, 28, 200 },
+      { "memory (DEF)",   1,  7, 200 },
+    };
+    auto run = [](Pet &p, int i, uint16_t s) -> uint8_t {
+      switch (i) {
+        case 0: return p.trainStrength(s);
+        case 1: return p.trainTilt(s);
+        case 2: return p.trainLanes(s);
+        case 3: return p.trainRhythm(s);
+        default: return p.trainMemory(s);
+      }
+    };
+    for (int i = 0; i < 5; i++) {
+      Pet p; p.begin(); p.dbgHatchAs(25, false);
+      p.ivAtk = p.ivDef = p.ivSpe = p.ivHp = 31;
+      p.trAtk = p.trDef = p.trSpe = 0;
+      const uint8_t g = run(p, i, cs[i].usual);
+      const uint8_t *tr = cs[i].stat == 0 ? &p.trAtk : cs[i].stat == 1 ? &p.trDef : &p.trSpe;
+      const uint8_t other = (uint8_t)(p.trAtk + p.trDef + p.trSpe - *tr);
+      const uint8_t g2 = run(p, i, cs[i].huge);
+      printf("  %-14s usual %3u -> +%u, huge session -> +%u\n", cs[i].name, cs[i].usual, g, g2);
+      if (g != 7) { printf("FAIL: %s usual session is not worth 7\n", cs[i].name); bad = 1; }
+      if (other) { printf("FAIL: %s trained the wrong stat\n", cs[i].name); bad = 1; }
+      if (g2 > 18) { printf("FAIL: %s broke the per-session cap\n", cs[i].name); bad = 1; }
+      // a poor individual stops at its own ceiling
+      Pet q; q.begin(); q.dbgHatchAs(25, false);
+      q.ivAtk = q.ivDef = q.ivSpe = q.ivHp = 0;
+      uint8_t *qt = cs[i].stat == 0 ? &q.trAtk : cs[i].stat == 1 ? &q.trDef : &q.trSpe;
+      *qt = Pet::trMaxFor(0) - 2;
+      run(q, i, cs[i].huge);
+      if (*qt != Pet::trMaxFor(0)) { printf("FAIL: %s crossed or missed the IV ceiling\n", cs[i].name); bad = 1; }
+    }
+  }
+
   printf("%s\n", bad ? "FAILURES" : "all good");
   return bad;
 }

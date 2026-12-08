@@ -147,6 +147,13 @@ void startSpeedGame();
 void startMemoGame();
 void startGame();
 void startSack();
+void startTiltGame();
+void startLanesGame();
+void startRhythmGame();
+void startMemoryGame();
+extern bool gGameTouch;
+extern int16_t gGameTX, gGameTY;
+int g_shotMs = 0;   // --ms: let a shot run this long before capturing (games)
 void setup();
 void loop();
 void render();
@@ -398,6 +405,13 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   else if (!strcmp(screen, "quiz")) { startMemoGame(); }
   else if (!strcmp(screen, "ball")) { startGame(); }     // ball rally (DEF)
   else if (!strcmp(screen, "bag")) { startSack(); }      // training bag (ATK)
+  // the fork's four; pass --ms to see them mid-game rather than on frame one
+  else if (!strcmp(screen, "tilt")) {                     // a finger held up-right steers
+    startTiltGame(); gGameTouch = true; gGameTX = 330; gGameTY = 170;
+  }
+  else if (!strcmp(screen, "lanes")) { startLanesGame(); }
+  else if (!strcmp(screen, "rhythm")) { startRhythmGame(); }
+  else if (!strcmp(screen, "memory")) { startMemoryGame(); }
   else if (!strcmp(screen, "avatars")) {
     pet.renameTrainer("DYLAN");
     playerOpen = true;
@@ -436,6 +450,10 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     return 1;
   }
   render();
+  for (uint32_t t0 = millis(); g_shotMs > 0 && millis() - t0 < (uint32_t)g_shotMs;) {
+    SDL_Delay(40);
+    render();
+  }
   writePPM(out);
   return 0;
 }
@@ -455,6 +473,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--demo") && i + 1 < argc) demo = argv[++i];
     else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
     else if (!strcmp(argv[i], "--out") && i + 1 < argc) shotOut = argv[++i];
+    else if (!strcmp(argv[i], "--ms") && i + 1 < argc) g_shotMs = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--lvl") && i + 1 < argc) shotLvl = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--iv") && i + 1 < argc) shotIv = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--dex") && i + 1 < argc) shotDex = atoi(argv[++i]);

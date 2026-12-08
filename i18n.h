@@ -9,7 +9,7 @@ enum Lang : uint8_t { LANG_ES = 0, LANG_EN, LANG_FR, LANG_DE, LANG_IT, LANG_PT, 
 extern Lang gLang;  // idioma activo (definido en i18n.cpp)
 
 // IDs de cadena. El orden debe coincidir con la tabla STRINGS de i18n.cpp.
-enum StrId : uint8_t {
+enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   // estado del bicho (statusMsg)
   S_EVOLVING, S_EATING, S_LIKES, S_HUNGRY, S_NEEDS_BATH,
   S_EXHAUSTED, S_SAD, S_CHUBBY, S_IS_SHINY, S_HAPPY,
@@ -195,6 +195,15 @@ enum StrId : uint8_t {
   S_STEP_ON,        // GAME page: step counter enabled toggle
   S_STEP_OFF,       // GAME page: step counter disabled toggle
   S_STEP_GOAL_FMT,  // status toast when a step milestone pays
+  // Fork (ryanstiltz): the training grid's game names and the new games' text.
+  S_TG_BAG, S_TG_TILT, S_TG_REACT, S_TG_LANES, S_TG_RHYTHM, S_TG_BALL, S_TG_MEMORY,
+  S_DEF_GAIN_FMT,   // "DEF +%u" after a defence trainer
+  S_SEQ_WATCH,      // memory game: the sequence is being shown
+  S_SEQ_GO,         // memory game: repeat it
+  S_TILT_HINT,      // tilt game
+  S_LANE_HINT,      // lanes game
+  S_RHY_HINT,       // rhythm game
+  S_RHY_PERFECT, S_RHY_GOOD, S_RHY_MISS,
   STR_COUNT
 };
 

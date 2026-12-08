@@ -52,9 +52,9 @@ int uiButtonHitR();
 int uiQuizOpts();
 void quizOptRect(int i, int *x, int *y, int *w, int *h);
 int quizOptAt(int16_t x, int16_t y);
+void uiTrainTileRect(int i, int *x, int *y, int *w, int *h);
 int uiTrainRows();
 int uiTrainRowH();
-int uiTrainRowTop(int i);
 int uiTrainPanelTop();
 int uiTrainPanelBot();
 int uiTrainPanelHalfW();
@@ -529,15 +529,23 @@ int main(){
     // The training menu grew a fourth row, so its pitch was retuned. The rows must
     // not overlap each other and must stay inside the panel that draws them.
     int overlap = 0, outside = 0;
+    // Fork: the training panel is a grid, so overlap is rectangle against
+    // rectangle, and "inside" is all four sides, not just top and bottom.
+    const int pl = 233 - uiTrainPanelHalfW(), pr = 233 + uiTrainPanelHalfW();
     for (int i = 0; i < uiTrainRows(); i++) {
-      const int top = uiTrainRowTop(i), bot = top + uiTrainRowH();
-      if (i && top < uiTrainRowTop(i - 1) + uiTrainRowH()) overlap++;
-      if (top < uiTrainPanelTop() || bot > uiTrainPanelBot()) outside++;
+      int x, y, w, h;
+      uiTrainTileRect(i, &x, &y, &w, &h);
+      if (h < 44) overlap++;   // still a full tap target
+      for (int j = 0; j < i; j++) {
+        int x2, y2, w2, h2;
+        uiTrainTileRect(j, &x2, &y2, &w2, &h2);
+        if (x < x2 + w2 && x2 < x + w && y < y2 + h2 && y2 < y + h) overlap++;
+      }
+      if (y < uiTrainPanelTop() || y + h > uiTrainPanelBot() || x < pl || x + w > pr) outside++;
     }
-    printf("      training rows: %d, panel %d..%d, last ends %d\n",
-           uiTrainRows(), uiTrainPanelTop(), uiTrainPanelBot(),
-           uiTrainRowTop(uiTrainRows() - 1) + uiTrainRowH());
-    ck(overlap == 0, "no two training rows overlap");
+    printf("      training buttons: %d, panel %d..%d\n",
+           uiTrainRows(), uiTrainPanelTop(), uiTrainPanelBot());
+    ck(overlap == 0, "no two training buttons overlap, and each is a full tap target");
     ck(outside == 0, "and every one of them is inside its own panel");
     // Every corner of the panel must be on the glass -- the first attempt at
     // fitting a fourth row made it 332 tall and hung the bottom pair off the bezel.

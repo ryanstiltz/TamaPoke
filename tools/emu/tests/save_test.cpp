@@ -85,6 +85,7 @@ int main(){
   pet.badges = 0x00BF; pet.badgesHard = 0x000A;
   pet.streak = 12; pet.bestStreak = 19; pet.totalMedals = 41;
   pet.gameHi = 33; pet.strHi = 21; pet.spdHi = 9;
+  pet.tiltHi = 17; pet.laneHi = 26; pet.rhyHi = 44; pet.memoHi = 11;   // fork: v7 records
   pet.bond = 77; pet.careMistakes = 2; pet.weight = 55;
   pet.dexReg[0] = 0x5A; pet.dexReg[9] = 0xC3; pet.dexShinyReg[3] = 0x11;
   for (int i=0;i<PARTY_SLOTS;i++){ PartyMon m; m.dex=20+i*7; m.level=40+i;
@@ -218,6 +219,7 @@ int main(){
   ck(p2.badges==0x00BF && p2.badgesHard==0x000A, "both badge ladders");
   ck(p2.streak==12 && p2.bestStreak==19 && p2.totalMedals==41, "streak and medals");
   ck(p2.gameHi==33 && p2.strHi==21 && p2.spdHi==9, "every minigame record");
+  ck(p2.tiltHi==17 && p2.laneHi==26 && p2.rhyHi==44 && p2.memoHi==11, "and the fork's four (v7 checkpoint)");
   ck(p2.bond==77 && p2.careMistakes==2 && p2.weight==55, "bond, mistakes, weight");
   // A superset, not an equality: begin() re-registers the LIVE species on every
   // load (pet.cpp:1011, seeding the dex for saves older than it existed), so

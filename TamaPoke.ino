@@ -666,6 +666,11 @@ int16_t spdX = 0, spdY = 0;
 uint16_t spdHits = 0, spdMisses = 0;
 uint8_t spdGain = 0;
 bool spdNewHi = false;
+// Fork (ryanstiltz): the four extra training games -- see "the four, as one".
+bool tiltOpen = false, laneOpen = false, rhyOpen = false, seqOpen = false;
+bool gGameTouch = false;            // a finger is down while one of them is open
+int16_t gGameTX = 0, gGameTY = 0;   // and where it is
+inline bool forkGameOpen() { return tiltOpen || laneOpen || rhyOpen || seqOpen; }
 
 bool gymOpen = false;
 bool gymHard = false;   // which ladder the list is showing
@@ -1020,14 +1025,24 @@ static inline bool btlCellHit(int i, int16_t x, int16_t y) {
 #define TRAIN_H 326
 #define TRAIN_ROW_H UI_TAP_MIN
 #define TRAIN_ROW_GAP 10
-#define TRAIN_ROW_Y(i) (TRAIN_Y + 46 + (i) * (TRAIN_ROW_H + TRAIN_ROW_GAP))
-// FOUR, and referred to by name: the tap handler used to compare `i` against
-// literals, which is how removing an icon once silently made BATH the wake button.
-#define TRAIN_ROWS 4
-#define TRAIN_ROW_ATK 0
-#define TRAIN_ROW_SPE 1
-#define TRAIN_ROW_DEF 2
-#define TRAIN_ROW_MEMO 3
+// Fork (ryanstiltz): eight games no longer fit as eight rows, so the panel is a
+// grid. One group per stat -- a label and its progress bar, then that stat's
+// games as buttons side by side -- and the quiz, which trains nothing, last.
+// Buttons are still UI_TAP_MIN tall. Group pitch 66: label 16, gap 2, button
+// 44, gap 4; the last group ends at y 380, clear of the hint at 382 and of the
+// panel's bottom at 404. Games are referred to by name, never by index.
+enum TrainGame : uint8_t {
+  TG_BAG, TG_TILT,                 // ATK
+  TG_REACT, TG_LANES, TG_RHYTHM,   // SPE
+  TG_BALL, TG_MEMORY,              // DEF
+  TG_QUIZ,                         // joy
+  TG_COUNT
+};
+#define TRAIN_GROUPS 4
+#define TRAIN_GRP_Y(g) (TRAIN_Y + 42 + (g) * 66)
+#define TRAIN_LBL_H 16
+#define TRAIN_TILE_GAP 8
+#define TRAIN_ROWS TG_COUNT
 
 // Settings page 2's rows. See the essay above renderClockOptions().
 #define SET_ROWS 5
@@ -1565,7 +1580,8 @@ void setup() {
 // link and apply training, so those keep the old, slower behaviour.
 bool transferMode() {
   return sdTransferAt && millis() - sdTransferAt < SD_TRANSFER_IDLE_MS &&
-         !battleOpen && !lan.live() && !gameOpen && !sackOpen && !spdOpen && !memoOpen;
+         !battleOpen && !lan.live() && !gameOpen && !sackOpen && !spdOpen && !memoOpen &&
+         !forkGameOpen();
 }
 
 // carga/descarga el sprite de SD cuando cambia la especie
@@ -1697,9 +1713,14 @@ void loop() {
   }
 
   static StepDetector stepper;
-  if (gStepCounterEnabled) {
+  if (gStepCounterEnabled || tiltOpen) {
     float ax, ay, az;
-    if (imuReadAccel(ax, ay, az)) pet.addSteps(stepper.feed(ax, ay, az, now));
+    if (imuReadAccel(ax, ay, az)) {
+      if (tiltOpen) tiltFeedAccel(ax, ay, now);
+      if (gStepCounterEnabled) pet.addSteps(stepper.feed(ax, ay, az, now));
+    }
+  }
+  if (gStepCounterEnabled) {
     uint8_t stepMs = pet.claimSteps(bagStepDrop);
     if (stepMs && !screenOff && !pet.sleeping)
       sfxPlay(stepMs >= STEP_MS_COUNT ? SFX_MEDAL : SFX_HEART);
@@ -1783,7 +1804,7 @@ void loop() {
   pc.idleMs = idleSince(now, lastInteract);
   pc.screenOff = screenOff;
   pc.sleeping = pet.sleeping;
-  pc.gameOpen = gameOpen || sackOpen || spdOpen || memoOpen || battleOpen;
+  pc.gameOpen = gameOpen || sackOpen || spdOpen || memoOpen || forkGameOpen() || battleOpen;
   pc.usb = usbPresent();
   pc.charging = batCharging();
   pc.batPct = batPercent();
@@ -2325,6 +2346,19 @@ void handleTouch() {
     wasPressed = pressed;
     return;
   }
+  // The fork's games take the press too: rhythm is judged on the moment of the
+  // tap, and tilt steers from a finger that is held. The top band leaves.
+  if (forkGameOpen()) {
+    gGameTouch = pressed;
+    if (pressed) { gGameTX = x; gGameTY = y; }
+    if (pressed && !wasPressed) {
+      lastInteract = millis();
+      if (y < 72) leaveForkGame();
+      else forkGameTap(x, y);
+    }
+    wasPressed = pressed;
+    return;
+  }
 
   if (pressed && !wasPressed) {  // empieza el gesto
     if (gTouchLog) Serial.printf("T down %d,%d dim=%d off=%d\n", x, y, dimStage, screenOff);
@@ -2431,6 +2465,7 @@ void onSwipeV(int dir) {
   if (sackOpen) { leaveSack(); return; }
   if (spdOpen)  { leaveSpeed(); return; }
   if (memoOpen) { leaveMemo(); return; }
+  if (forkGameOpen()) { leaveForkGame(); return; }
   if (jukeOpen) { if (back) jukeOpen = false; return; }
   if (kbOpen || pet.ceremony) return;
   if (clockOpen) {
@@ -2916,6 +2951,7 @@ void onSwipe(int dir) {
   if (gameOpen) { leaveGame(); return; }   // swipe out, keeping what you earned
   if (spdOpen) { leaveSpeed(); return; }
   if (memoOpen) { leaveMemo(); return; }
+  if (forkGameOpen()) { leaveForkGame(); return; }
   if (jukeOpen) { jukeSwipe(dir); return; }
   if (kbOpen) return;
   if (clockOpen) {
@@ -3097,17 +3133,19 @@ void onTap(int16_t x, int16_t y) {
     bool inPanel = (x >= TRAIN_X && x <= TRAIN_X + TRAIN_W &&
                     y >= TRAIN_Y && y <= TRAIN_Y + TRAIN_H);
     if (!inPanel) { trainOpen = false; return; }   // tap outside = back to the pet
-    for (int i = 0; i < TRAIN_ROWS; i++) {
-      int ry = TRAIN_ROW_Y(i);
-      if (x < TRAIN_X + 18 || x > TRAIN_X + TRAIN_W - 18) continue;
-      if (y < ry || y > ry + TRAIN_ROW_H) continue;
-      sfxPlay(SFX_TAP);
-      trainOpen = false;
-      if (i == TRAIN_ROW_ATK) startSack();
-      else if (i == TRAIN_ROW_SPE) startSpeedGame();
-      else if (i == TRAIN_ROW_DEF) startGame();   // the ball game trains DEF
-      else startMemoGame();                       // and this one trains neither
-      return;
+    const int g = trainTileAt(x, y);
+    if (g < 0) return;
+    sfxPlay(SFX_TAP);
+    trainOpen = false;
+    switch (g) {
+      case TG_BAG:    startSack(); break;
+      case TG_TILT:   startTiltGame(); break;
+      case TG_REACT:  startSpeedGame(); break;
+      case TG_LANES:  startLanesGame(); break;
+      case TG_RHYTHM: startRhythmGame(); break;
+      case TG_BALL:   startGame(); break;        // the ball game trains DEF
+      case TG_MEMORY: startMemoryGame(); break;
+      default:        startMemoGame(); break;    // the type quiz trains nothing
     }
     return;
   }
@@ -4954,7 +4992,7 @@ uint8_t uiCurrentScreen() {
   if (exploreOpen) return SCR_EXPLORE;
   if (gymOpen) return gymPick ? SCR_GYMPICK : SCR_GYM;
   if (pet.hasLearnOffer()) return SCR_LEARN;
-  if (gameOpen || sackOpen || spdOpen || memoOpen) return SCR_GAME;
+  if (gameOpen || sackOpen || spdOpen || memoOpen || forkGameOpen()) return SCR_GAME;
   if (trainOpen) return SCR_TRAIN;
   if (jukeOpen) return SCR_JUKEBOX;
   if (menuOpen) return SCR_MENU;
@@ -5366,6 +5404,10 @@ void render() {
   }
   if (spdOpen) {
     renderSpeed();
+    return;
+  }
+  if (forkGameOpen()) {
+    renderForkGame();
     return;
   }
   if (memoOpen) {
@@ -6023,7 +6065,7 @@ int uiBrightDefault() { return BRIGHT_DEFAULT; }
 // then drifts from it.
 int uiTrainRows() { return TRAIN_ROWS; }
 int uiTrainRowH() { return TRAIN_ROW_H; }
-int uiTrainRowTop(int i) { return TRAIN_ROW_Y(i); }
+void uiTrainTileRect(int i, int *x, int *y, int *w, int *h) { trainTileRect(i, x, y, w, h); }
 int uiTrainPanelTop() { return TRAIN_Y; }
 int uiTrainPanelBot() { return TRAIN_Y + TRAIN_H; }
 int uiTrainPanelHalfW() { return TRAIN_W / 2; }
@@ -8406,6 +8448,712 @@ void renderSpeed() {
   gfx->flush();
 }
 
+// ===========================================================================
+// Fork (ryanstiltz): four more training games -- TILT (ATK), LANES and RHYTHM
+// (SPE), MEMORY (DEF). Drawn only with this firmware's own art: the habitat
+// scene, the creature's sprite, the Poke Ball, berry and candy icons, and
+// primitives. Rewards and their scaling live in pet.cpp (trainTilt & co).
+//
+// Touch reaches these on the PRESS, not on release (see handleTouch), the way
+// the bag does: rhythm needs the moment of the tap and tilt needs to know a
+// finger is being held. A tap in the top band (y < 72) leaves, keeping what was
+// earned, exactly as it does in the bag.
+// ===========================================================================
+
+// The creature standing in a minigame, the same way the ball game draws it:
+// its PMD animation if it has one, the classic sprite if not.
+void drawGamePet(int x, int ground, uint8_t act, uint8_t maxS) {
+  if (pmd.loaded) {
+    if (!pmd.has(act)) act = PMD_IDLE;
+    drawPmdAct(act, x, ground, millis(), true, false, maxS);
+  } else if (mon.loaded) {
+    int s = (mon.h * 2 > 130) ? 1 : 2;
+    int w = mon.w * s, h = mon.h * s;
+    uint16_t fm = mon.frameMs ? mon.frameMs : 100;
+    uint16_t fi = (millis() / fm) % mon.frames;
+    const uint8_t *fr = mon.data + (uint32_t)fi * mon.w * mon.h;
+    int px = x - w / 2, py = ground - h;
+    for (int r = 0; r < mon.h; r++) {
+      const uint8_t *row = fr + r * mon.w;
+      forRuns(mon.w, [&](int c) { return indexedKey(row[c], false); },
+              [&](int c0, int len, int k) { gfx->fillRect(px + c0 * s, py + r * s, len * s, s, mon.pal[k]); });
+    }
+  }
+}
+
+static uint16_t forkInk() {
+  return (sceneHour() < 6 || sceneHour() >= 20) ? UI_INK_NIGHT : UI_INK;
+}
+
+// The shared results card: score, what the stat gained, and the record. Laid
+// out exactly like the bag's and the reaction test's so all the games read the
+// same. Returns false once the card has been shown long enough (the caller then
+// closes its game).
+static bool forkResultCard(uint64_t overUntil, uint16_t score, StrId gainFmt,
+                           uint8_t gain, uint16_t gainCol, bool newHi, uint16_t hi) {
+  if (!deadlinePending(overUntil)) return false;
+  const uint16_t ink = forkInk();
+  char b[28];
+  snprintf(b, sizeof(b), T(S_SCORE_FMT), score);
+  gfx->setTextColor(ink);
+  gfx->setTextSize(3);
+  gfx->setCursor(CX - strlen(b) * 9, 156);
+  gfx->print(b);
+  snprintf(b, sizeof(b), T(gainFmt), gain);
+  gfx->setTextColor(gainCol);
+  gfx->setTextSize(3);
+  gfx->setCursor(CX - strlen(b) * 9, 210);
+  gfx->print(b);
+  gfx->setTextSize(2);
+  if (newHi && score > 0) {
+    gfx->setTextColor(UI_BAR_WARN);
+    gfx->setCursor(CX - strlen(T(S_NEW_RECORD)) * 6, 256);
+    gfx->print(T(S_NEW_RECORD));
+  } else {
+    snprintf(b, sizeof(b), T(S_RECORD_FMT), hi);
+    gfx->setTextColor(ink);
+    gfx->setCursor(CX - strlen(b) * 6, 256);
+    gfx->print(b);
+  }
+  return true;
+}
+
+// Score at the top and a time bar under it, as in the other games.
+static void forkHud(uint16_t score, uint64_t until, uint32_t totalMs) {
+  const uint16_t ink = forkInk();
+  char b[8];
+  snprintf(b, sizeof(b), "%u", score);
+  gfx->setTextColor(ink);
+  gfx->setTextSize(4);
+  gfx->setCursor(CX - strlen(b) * 12, 26);
+  gfx->print(b);
+  if (!totalMs) return;
+  uint32_t left = deadlineLeft(until);
+  int bw = 200, fw = (int)((uint64_t)bw * left / totalMs);
+  gfx->fillRoundRect(CX - bw / 2, 66, bw, 10, 4, UI_TRACK);
+  if (fw > 2) gfx->fillRoundRect(CX - bw / 2, 66, fw, 10, 4, left < 5000 ? UI_BAR_WARN : UI_BAR_OK);
+}
+
+static void forkHint(StrId s, int y) {
+  gfx->setTextColor(forkInk());
+  gfx->setTextSize(2);
+  gfx->setCursor(CX - (int)strlen(T(s)) * 6, y);
+  gfx->print(T(s));
+}
+
+#define DEF_GAIN_COL C565(0x4c, 0xa8, 0xe0)
+
+// ---------- TILT (trains ATTACK) ----------
+// Roll the Poke Ball around a round plate and into the berries. Tilting the
+// device steers it; with no accelerometer (or in the emulator) a held finger
+// pulls the ball toward it instead. The first moment of a session takes the
+// resting pose as level, since nobody holds a watch perfectly flat.
+#define TILT_MS 20000UL
+#define TILT_PCX CX
+#define TILT_PCY 258
+#define TILT_PR 158            // plate radius
+#define TILT_BR 16             // ball radius (the 16x16 icon at 2x)
+#define TILT_TR 24             // berry radius (at 3x)
+#define TILT_CAL_MS 400
+
+uint64_t tiltUntil = 0, tiltOverUntil = 0;
+uint16_t tiltScore = 0;
+uint8_t tiltGain = 0;
+bool tiltNewHi = false;
+float tiltBX, tiltBY, tiltVX, tiltVY;
+int16_t tiltTX, tiltTY;
+uint8_t tiltBerry = 0;          // which berry icon is out
+uint32_t tiltStartMs = 0, tiltLastMs = 0, tiltAccAt = 0;
+float tiltCalX = 0, tiltCalY = 0, tiltAccX = 0, tiltAccY = 0;
+uint16_t tiltCalN = 0;
+uint32_t tiltPopAt = 0;
+int16_t tiltPopX = 0, tiltPopY = 0;
+
+// Called from the main loop with every accelerometer sample while TILT is open.
+// Board frame -> screen frame: the sensor sits rotated 90 degrees on this board,
+// so screen-right is -ay and screen-down is +ax; a flipped display turns both.
+void tiltFeedAccel(float ax, float ay, uint32_t now) {
+  float sx = -ay, sy = ax;
+  if (FLIP_SUPPORTED && gFlip180) { sx = -sx; sy = -sy; }
+  if (now - tiltStartMs < TILT_CAL_MS) {
+    tiltCalX += sx; tiltCalY += sy; tiltCalN++;
+    return;
+  }
+  const float n = tiltCalN ? (float)tiltCalN : 1.0f;
+  tiltAccX = sx - tiltCalX / n;
+  tiltAccY = sy - tiltCalY / n;
+  tiltAccAt = now;
+}
+
+static void tiltPlaceBerry() {
+  for (int tries = 0; tries < 20; tries++) {
+    float a = random(360) * 0.01745329f;
+    int r = random(TILT_PR - TILT_TR - 6);
+    int x = TILT_PCX + (int)(cosf(a) * r), y = TILT_PCY + (int)(sinf(a) * r);
+    int dx = x - (int)tiltBX, dy = y - (int)tiltBY;
+    if (dx * dx + dy * dy >= 95 * 95) { tiltTX = x; tiltTY = y; break; }
+  }
+  tiltBerry = (uint8_t)random(2);
+}
+
+void startTiltGame() {
+  if (pet.isEgg() || pet.sleeping || pet.ceremony) return;
+  tiltOpen = true;
+  tiltUntil = deadlineIn(TILT_MS);
+  tiltOverUntil = 0;
+  tiltScore = 0; tiltGain = 0; tiltNewHi = false;
+  tiltBX = TILT_PCX; tiltBY = TILT_PCY; tiltVX = tiltVY = 0;
+  tiltStartMs = tiltLastMs = millis();
+  tiltCalX = tiltCalY = tiltAccX = tiltAccY = 0; tiltCalN = 0; tiltAccAt = 0;
+  tiltPopAt = 0;
+  tiltPlaceBerry();
+  if (!gStepCounterEnabled) imuSetEnabled(true);   // the step setting may have it off
+}
+
+static void tiltFinish() {
+  if (tiltOverUntil) return;
+  tiltNewHi = tiltScore > pet.tiltHi;
+  tiltGain = pet.trainTilt(tiltScore);
+  sfxPlay(tiltNewHi && tiltScore ? SFX_MEDAL : SFX_PLAY);
+  tiltOverUntil = deadlineIn(3500);
+  if (!gStepCounterEnabled) imuSetEnabled(false);
+}
+
+void renderTilt() {
+  drawGameScene();
+  if (tiltOverUntil) {
+    if (!forkResultCard(tiltOverUntil, tiltScore, S_STR_GAIN_FMT, tiltGain, UI_BAR_BAD, tiltNewHi, pet.tiltHi))
+      tiltOpen = false;
+    gfx->flush();
+    return;
+  }
+  if (!deadlinePending(tiltUntil)) { tiltFinish(); gfx->flush(); return; }
+
+  const uint32_t now = millis();
+  float dt = (now - tiltLastMs) / 1000.0f;
+  tiltLastMs = now;
+  if (dt > 0.06f) dt = 0.06f;
+  // Steering: a fresh accelerometer sample wins; otherwise a held finger pulls.
+  float ax = 0, ay = 0;
+  const bool imuLive = tiltAccAt && now - tiltAccAt < 300;
+  if (imuLive) {
+    ax = tiltAccX * 1100.0f;
+    ay = tiltAccY * 1100.0f;
+  } else if (gGameTouch) {
+    float dx = gGameTX - tiltBX, dy = gGameTY - tiltBY;
+    float d = sqrtf(dx * dx + dy * dy);
+    if (d > 6) { ax = dx / d * 650.0f; ay = dy / d * 650.0f; }
+  }
+  tiltVX = (tiltVX + ax * dt) * 0.985f;
+  tiltVY = (tiltVY + ay * dt) * 0.985f;
+  float sp = sqrtf(tiltVX * tiltVX + tiltVY * tiltVY);
+  if (sp > 430) { tiltVX *= 430 / sp; tiltVY *= 430 / sp; }
+  tiltBX += tiltVX * dt;
+  tiltBY += tiltVY * dt;
+  // The plate's rim: put the ball back on it and bounce off, losing half.
+  float rx = tiltBX - TILT_PCX, ry = tiltBY - TILT_PCY;
+  float rd = sqrtf(rx * rx + ry * ry);
+  const float lim = TILT_PR - TILT_BR - 4;
+  if (rd > lim) {
+    float nx = rx / rd, ny = ry / rd;
+    tiltBX = TILT_PCX + nx * lim;
+    tiltBY = TILT_PCY + ny * lim;
+    float vn = tiltVX * nx + tiltVY * ny;
+    if (vn > 0) { tiltVX -= 1.5f * vn * nx; tiltVY -= 1.5f * vn * ny; }
+  }
+  // Into a berry?
+  float bx = tiltBX - tiltTX, by = tiltBY - tiltTY;
+  if (bx * bx + by * by < (TILT_BR + TILT_TR - 6) * (TILT_BR + TILT_TR - 6)) {
+    tiltScore++;
+    sfxPlay(SFX_PLAY);
+    tiltPopAt = now; tiltPopX = tiltTX; tiltPopY = tiltTY;
+    tiltPlaceBerry();
+  }
+
+  // the plate
+  const uint16_t ink = forkInk();
+  gfx->fillCircle(TILT_PCX, TILT_PCY, TILT_PR, C565(0xe9, 0xdf, 0xc4));
+  gfx->drawCircle(TILT_PCX, TILT_PCY, TILT_PR, ink);
+  gfx->drawCircle(TILT_PCX, TILT_PCY, TILT_PR - 1, ink);
+  gfx->drawCircle(TILT_PCX, TILT_PCY, TILT_PR - 40, C565(0xd6, 0xca, 0xa8));
+  gfx->drawCircle(TILT_PCX, TILT_PCY, TILT_PR - 90, C565(0xd6, 0xca, 0xa8));
+  // the berry, and a ring where the last one was eaten
+  drawMap(tiltBerry ? SPR_ICON_BERRY_G : SPR_ICON_BERRY_B, 16, tiltTX - 24, tiltTY - 24, 3, false);
+  if (tiltPopAt && now - tiltPopAt < 260) {
+    int r = 18 + (int)((now - tiltPopAt) / 6);
+    gfx->drawCircle(tiltPopX, tiltPopY, r, C565(0xff, 0xe7, 0x9f));
+  }
+  // the ball, with a shadow so it reads as rolling on the plate
+  gfx->fillCircle((int)tiltBX + 3, (int)tiltBY + 5, TILT_BR - 2, C565(0xc9, 0xbd, 0x9c));
+  drawMap(SPR_ICON_PLAY, 16, (int)tiltBX - TILT_BR, (int)tiltBY - TILT_BR, 2, false);
+
+  forkHud(tiltScore, tiltUntil, TILT_MS);
+  if (now - tiltStartMs < 2500) forkHint(S_TILT_HINT, 84);
+  gfx->flush();
+}
+
+// ---------- LANES (trains SPEED) ----------
+// Rocks fall down three lanes; tap left or right of the creature to step a lane
+// over. A row of rocks dodged is a point, a berry caught is two, three hits and
+// the run is over. It speeds up as it goes, which is what makes it speed.
+#define LANE_MS 25000UL
+#define LANE_ROWS 8
+#define LANE_DX 92             // lane spacing
+#define LANE_TOP 92            // where rows appear
+#define LANE_PET_Y 394         // the creature's feet
+#define LANE_HIT_Y 330         // a row this low has reached the creature
+#define LANE_LIVES 3
+
+struct LaneRow { int16_t y; uint8_t rocks; int8_t berry; bool live; bool scored; };
+uint64_t laneUntil = 0, laneOverUntil = 0;
+LaneRow laneRow[LANE_ROWS];
+uint16_t laneScore = 0;
+uint8_t laneGain = 0, laneLives = 0, laneCur = 1;
+bool laneNewHi = false;
+float lanePetX = CX;
+uint32_t laneStartMs = 0, laneLastMs = 0, laneNextAt = 0, laneHurtAt = 0;
+float laneFrac[LANE_ROWS];      // sub-pixel fall, so slow frames do not lose speed
+
+static int laneX(int i) { return CX + (i - 1) * LANE_DX; }
+
+void startLanesGame() {
+  if (pet.isEgg() || pet.sleeping || pet.ceremony) return;
+  laneOpen = true;
+  laneUntil = deadlineIn(LANE_MS);
+  laneOverUntil = 0;
+  laneScore = 0; laneGain = 0; laneNewHi = false;
+  laneLives = LANE_LIVES; laneCur = 1; lanePetX = laneX(1);
+  for (int i = 0; i < LANE_ROWS; i++) { laneRow[i].live = false; laneFrac[i] = 0; }
+  laneStartMs = laneLastMs = millis();
+  laneNextAt = laneStartMs + 900;
+  laneHurtAt = 0;
+}
+
+static void laneFinish() {
+  if (laneOverUntil) return;
+  laneNewHi = laneScore > pet.laneHi;
+  laneGain = pet.trainLanes(laneScore);
+  sfxPlay(laneNewHi && laneScore ? SFX_MEDAL : SFX_PLAY);
+  laneOverUntil = deadlineIn(3500);
+}
+
+void laneTap(int16_t x, int16_t) {
+  if (laneOverUntil) return;
+  if (x < (int)lanePetX && laneCur > 0) { laneCur--; sfxPlay(SFX_TAP); }
+  else if (x >= (int)lanePetX && laneCur < 2) { laneCur++; sfxPlay(SFX_TAP); }
+}
+
+static void laneDrawRock(int x, int y) {
+  const uint16_t rock = C565(0x8a, 0x84, 0x7c), dark = C565(0x5e, 0x58, 0x52);
+  gfx->fillRoundRect(x - 30, y - 22, 60, 44, 16, rock);
+  gfx->fillRoundRect(x - 16, y - 18, 22, 10, 5, C565(0xae, 0xa8, 0x9e));
+  gfx->drawRoundRect(x - 30, y - 22, 60, 44, 16, dark);
+  gfx->drawLine(x + 4, y + 2, x + 14, y + 12, dark);
+}
+
+void renderLanes() {
+  drawGameScene();
+  if (laneOverUntil) {
+    if (!forkResultCard(laneOverUntil, laneScore, S_SPD_GAIN_FMT, laneGain, UI_BAR_WARN, laneNewHi, pet.laneHi))
+      laneOpen = false;
+    gfx->flush();
+    return;
+  }
+  if (!deadlinePending(laneUntil) || laneLives == 0) { laneFinish(); gfx->flush(); return; }
+
+  const uint32_t now = millis();
+  const uint32_t el = now - laneStartMs;
+  float dt = (now - laneLastMs) / 1000.0f;
+  laneLastMs = now;
+  if (dt > 0.06f) dt = 0.06f;
+  const float speed = 170.0f + el * 0.0065f;               // 170 -> ~330 px/s
+  const uint32_t gap = el < 20000 ? 1000 - el / 40 : 500;   // 1.0 s -> 0.5 s between rows
+
+  if (now >= laneNextAt) {
+    laneNextAt = now + gap;
+    for (int i = 0; i < LANE_ROWS; i++) {
+      if (laneRow[i].live) continue;
+      LaneRow &r = laneRow[i];
+      // One rock early on, sometimes two later -- never all three.
+      uint8_t a = (uint8_t)random(3);
+      r.rocks = (uint8_t)(1u << a);
+      if (el > 8000 && random(100) < 40) r.rocks |= (uint8_t)(1u << ((a + 1 + random(2)) % 3));
+      r.berry = -1;
+      if (random(100) < 30) {
+        for (uint8_t b = 0; b < 3; b++) if (!(r.rocks & (1u << b))) { r.berry = b; if (random(2)) break; }
+      }
+      r.y = LANE_TOP; laneFrac[i] = 0; r.live = true; r.scored = false;
+      break;
+    }
+  }
+
+  float target = laneX(laneCur);
+  lanePetX += (target - lanePetX) * (dt * 14.0f > 1 ? 1 : dt * 14.0f);
+
+  for (int i = 0; i < LANE_ROWS; i++) {
+    LaneRow &r = laneRow[i];
+    if (!r.live) continue;
+    laneFrac[i] += speed * dt;
+    int step = (int)laneFrac[i];
+    laneFrac[i] -= step;
+    r.y += step;
+    if (!r.scored && r.y >= LANE_HIT_Y) {
+      r.scored = true;
+      if (r.rocks & (1u << laneCur)) {
+        laneLives--;
+        laneHurtAt = now;
+        sfxPlay(SFX_DENY);
+        r.rocks &= (uint8_t)~(1u << laneCur);   // that rock is spent
+      } else {
+        laneScore++;
+      }
+      if (r.berry == (int8_t)laneCur) { laneScore += 2; r.berry = -1; sfxPlay(SFX_EAT); }
+    }
+    if (r.y > 430) r.live = false;
+  }
+
+  // lanes, as dashed lines down the sky
+  for (int k = 0; k < 2; k++) {
+    int x = CX - LANE_DX / 2 + k * LANE_DX;
+    for (int y = LANE_TOP + 14 + (int)((el / 8) % 24); y < 376; y += 24)
+      gfx->fillRect(x - 1, y, 3, 12, C565(0xff, 0xff, 0xff));
+  }
+  for (int i = 0; i < LANE_ROWS; i++) {
+    const LaneRow &r = laneRow[i];
+    if (!r.live) continue;
+    for (int b = 0; b < 3; b++) if (r.rocks & (1u << b)) laneDrawRock(laneX(b), r.y);
+    if (r.berry >= 0) drawMap(SPR_ICON_BERRY_B, 16, laneX(r.berry) - 24, r.y - 24, 3, false);
+  }
+  // the creature, blinking for a moment after a hit
+  bool blink = laneHurtAt && now - laneHurtAt < 700 && ((now / 90) & 1);
+  if (!blink) {
+    uint8_t act = (target > lanePetX + 4) ? PMD_WALKR : (target < lanePetX - 4) ? PMD_WALKL : PMD_IDLE;
+    drawGamePet((int)lanePetX, LANE_PET_Y, act, 2);
+  }
+
+  forkHud(laneScore, laneUntil, LANE_MS);
+  for (int i = 0; i < LANE_LIVES; i++) {
+    if (i < laneLives) gfx->fillCircle(CX - 28 + i * 28, 90, 6, UI_BAR_BAD);
+    else gfx->drawCircle(CX - 28 + i * 28, 90, 6, UI_TRACK);
+  }
+  if (el < 2500) forkHint(S_LANE_HINT, 110);
+  gfx->flush();
+}
+
+// ---------- RHYTHM (trains SPEED) ----------
+// A ring closes in on the target; tap anywhere as it lands. Within 70 ms is
+// PERFECT (2), within 150 ms GOOD (1). 28 notes: steady beats, then a run of
+// off-beats, then quicker ones. The creature hops on every note.
+#define RHY_NOTES 28
+#define RHY_LEAD 1800          // ms before the first note lands
+#define RHY_APPROACH 1200      // how long a ring takes to close
+#define RHY_PERFECT_MS 70
+#define RHY_GOOD_MS 150
+#define RHY_CY 236
+#define RHY_R 46
+
+uint64_t rhyOverUntil = 0;
+uint16_t rhyAt[RHY_NOTES];      // when each note lands, ms after the start
+uint8_t rhyJudged[RHY_NOTES];   // 0 pending, 1 miss, 2 good, 3 perfect
+uint16_t rhyScore = 0;
+uint8_t rhyGain = 0, rhyCombo = 0;
+bool rhyNewHi = false;
+uint32_t rhyStartMs = 0, rhyFlashAt = 0;
+uint8_t rhyFlash = 0;           // the last judgement, for the text under the target
+
+void startRhythmGame() {
+  if (pet.isEgg() || pet.sleeping || pet.ceremony) return;
+  rhyOpen = true;
+  rhyOverUntil = 0;
+  rhyScore = 0; rhyGain = 0; rhyCombo = 0; rhyNewHi = false; rhyFlashAt = 0;
+  uint16_t t = RHY_LEAD;
+  for (int i = 0; i < RHY_NOTES; i++) {
+    rhyAt[i] = t;
+    rhyJudged[i] = 0;
+    // 100 BPM: 12 on the beat, then 8 that alternate beat and half beat, then
+    // 8 at three-quarters of a beat.
+    t += i < 12 ? 600 : i < 20 ? ((i & 1) ? 300 : 600) : 450;
+  }
+  rhyStartMs = millis();
+}
+
+static void rhyFinish() {
+  if (rhyOverUntil) return;
+  rhyNewHi = rhyScore > pet.rhyHi;
+  rhyGain = pet.trainRhythm(rhyScore);
+  sfxPlay(rhyNewHi && rhyScore ? SFX_MEDAL : SFX_PLAY);
+  rhyOverUntil = deadlineIn(3500);
+}
+
+static void rhyJudge(int i, uint8_t j, uint32_t now) {
+  rhyJudged[i] = j;
+  rhyFlash = j;
+  rhyFlashAt = now;
+  if (j >= 2) { rhyScore += j - 1; rhyCombo++; }
+  else rhyCombo = 0;
+}
+
+void rhyTap(int16_t, int16_t) {
+  if (rhyOverUntil) return;
+  const uint32_t now = millis();
+  const int32_t el = (int32_t)(now - rhyStartMs);
+  // The nearest note still waiting, if one is close enough to be what was meant.
+  int best = -1;
+  int32_t bestD = RHY_GOOD_MS + 1;
+  for (int i = 0; i < RHY_NOTES; i++) {
+    if (rhyJudged[i]) continue;
+    int32_t d = el - (int32_t)rhyAt[i];
+    if (d < 0) d = -d;
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  if (best < 0) return;   // a tap between notes costs nothing
+  if (bestD <= RHY_PERFECT_MS) { rhyJudge(best, 3, now); sfxPlay(SFX_PLAY); }
+  else { rhyJudge(best, 2, now); sfxPlay(SFX_TAP); }
+}
+
+void renderRhythm() {
+  drawGameScene();
+  if (rhyOverUntil) {
+    if (!forkResultCard(rhyOverUntil, rhyScore, S_SPD_GAIN_FMT, rhyGain, UI_BAR_WARN, rhyNewHi, pet.rhyHi))
+      rhyOpen = false;
+    gfx->flush();
+    return;
+  }
+  const uint32_t now = millis();
+  const int32_t el = (int32_t)(now - rhyStartMs);
+  for (int i = 0; i < RHY_NOTES; i++)
+    if (!rhyJudged[i] && el > (int32_t)rhyAt[i] + RHY_GOOD_MS) { rhyJudge(i, 1, now); }
+  if (rhyJudged[RHY_NOTES - 1]) { rhyFinish(); gfx->flush(); return; }
+
+  const uint16_t ink = forkInk();
+  // the target
+  gfx->fillCircle(CX, RHY_CY, RHY_R, C565(0xff, 0xf4, 0xd6));
+  gfx->drawCircle(CX, RHY_CY, RHY_R, ink);
+  gfx->drawCircle(CX, RHY_CY, RHY_R - 1, ink);
+  drawMap(SPR_ICON_PLAY, 16, CX - 24, RHY_CY - 24, 3, false);
+  // the closing rings, nearest last so it draws on top
+  for (int i = RHY_NOTES - 1; i >= 0; i--) {
+    if (rhyJudged[i]) continue;
+    int32_t until = (int32_t)rhyAt[i] - el;
+    if (until > RHY_APPROACH) continue;
+    int r = RHY_R + (int)((int32_t)150 * (until > 0 ? until : 0) / RHY_APPROACH);
+    uint16_t c = until < RHY_PERFECT_MS ? UI_BAR_OK : C565(0xd4, 0x52, 0x7e);
+    gfx->drawCircle(CX, RHY_CY, r, c);
+    gfx->drawCircle(CX, RHY_CY, r + 1, c);
+    gfx->drawCircle(CX, RHY_CY, r + 2, c);
+  }
+  // the judgement and the combo
+  if (rhyFlashAt && now - rhyFlashAt < 450) {
+    StrId s = rhyFlash == 3 ? S_RHY_PERFECT : rhyFlash == 2 ? S_RHY_GOOD : S_RHY_MISS;
+    uint16_t c = rhyFlash == 3 ? UI_BAR_OK : rhyFlash == 2 ? UI_BAR_WARN : UI_BAR_BAD;
+    gfx->setTextColor(c);
+    gfx->setTextSize(3);
+    gfx->setCursor(CX - (int)strlen(T(s)) * 9, RHY_CY + RHY_R + 14);
+    gfx->print(T(s));
+  }
+  if (rhyCombo >= 3) {
+    char b[12];
+    snprintf(b, sizeof(b), "x%u", rhyCombo);
+    gfx->setTextColor(ink);
+    gfx->setTextSize(2);
+    gfx->setCursor(CX + RHY_R + 30, RHY_CY - 8);
+    gfx->print(b);
+  }
+  // the creature hops on each note: the hop peaks as a note lands
+  int hop = 0;
+  for (int i = 0; i < RHY_NOTES; i++) {
+    int32_t d = el - (int32_t)rhyAt[i];
+    if (d >= -120 && d <= 120) { hop = 14 - (int)(d < 0 ? -d : d) * 14 / 120; break; }
+  }
+  drawGamePet(CX, 394 - hop, PMD_IDLE, 2);
+
+  // progress instead of a clock: how many notes are left
+  int done = 0;
+  for (int i = 0; i < RHY_NOTES; i++) if (rhyJudged[i]) done++;
+  forkHud(rhyScore, 0, 0);
+  int bw = 200, fw = bw * (RHY_NOTES - done) / RHY_NOTES;
+  gfx->fillRoundRect(CX - bw / 2, 66, bw, 10, 4, UI_TRACK);
+  if (fw > 2) gfx->fillRoundRect(CX - bw / 2, 66, fw, 10, 4, UI_BAR_OK);
+  if (el < RHY_LEAD) forkHint(S_RHY_HINT, 84);
+  gfx->flush();
+}
+
+// ---------- MEMORY (trains DEFENCE) ----------
+// The colour-sequence game this firmware shipped before the type quiz replaced
+// it (commit 2d920c9), brought back as a trainer. Four pads flash a sequence and
+// you repeat it; one more step each round, so the score IS the longest sequence
+// remembered. Its record is the memoHi the checkpoint still carries.
+#define SEQ_PADS 4
+#define SEQ_MAX 16
+#define SEQ_FLASH_MS 420
+#define SEQ_GAP_MS 180
+#define SEQ_R 62
+#define SEQ_RING 116
+#define SEQ_INPUT_MS 4000
+
+uint64_t seqOverUntil = 0;
+uint8_t seqSeq[SEQ_MAX];
+uint8_t seqLen = 0, seqAt = 0, seqShowAt = 0, seqBest = 0, seqGain = 0;
+bool seqShowing = false, seqGapOn = false, seqWrong = false, seqNewHi = false;
+uint32_t seqStepUntil = 0, seqDeadline = 0;
+int8_t seqLit = -1;
+
+void seqPadPos(int i, int *cx, int *cy) {
+  const float a = (-90.0f + 90.0f * (float)i) * 0.01745329f;
+  if (cx) *cx = CX + (int)(cosf(a) * SEQ_RING);
+  if (cy) *cy = CY + (int)(sinf(a) * SEQ_RING);
+}
+int seqPadAt(int16_t x, int16_t y) {
+  for (int i = 0; i < SEQ_PADS; i++) {
+    int px, py;
+    seqPadPos(i, &px, &py);
+    const int dx = x - px, dy = y - py;
+    if (dx * dx + dy * dy <= SEQ_R * SEQ_R) return i;
+  }
+  return -1;
+}
+static uint16_t seqPadColour(int i) {
+  static const uint16_t C[SEQ_PADS] = {
+    C565(0xe0, 0x5a, 0x5a), C565(0x4c, 0xa8, 0xe0),
+    C565(0x5c, 0xc0, 0x6a), C565(0xe8, 0xc0, 0x4a),
+  };
+  return C[i % SEQ_PADS];
+}
+
+static void seqNextRound() {
+  if (seqLen < SEQ_MAX) seqSeq[seqLen++] = (uint8_t)random(SEQ_PADS);
+  seqAt = 0;
+  seqShowAt = 0;
+  seqShowing = true;
+  seqGapOn = true;
+  seqLit = -1;
+  seqStepUntil = millis() + SEQ_GAP_MS * 2;
+}
+
+void startMemoryGame() {
+  if (pet.isEgg() || pet.sleeping || pet.ceremony) return;
+  seqOpen = true;
+  seqOverUntil = 0;
+  seqLen = 0; seqBest = 0; seqWrong = false; seqNewHi = false; seqGain = 0;
+  seqDeadline = 0;
+  seqNextRound();
+}
+
+static void seqFinish() {
+  if (seqOverUntil) return;
+  seqNewHi = seqBest > pet.memoHi;
+  seqGain = pet.trainMemory(seqBest);
+  sfxPlay(seqNewHi && seqBest ? SFX_MEDAL : SFX_LEVEL);
+  seqOverUntil = deadlineIn(3500);
+}
+
+void seqTap(int16_t x, int16_t y) {
+  if (seqOverUntil || seqShowing) return;
+  const int pad = seqPadAt(x, y);
+  if (pad < 0) return;
+  seqLit = pad;
+  seqStepUntil = millis() + 160;
+  if (seqSeq[seqAt] != (uint8_t)pad) {
+    seqWrong = true;
+    sfxPlay(SFX_DENY);
+    seqFinish();
+    return;
+  }
+  sfxPlay(SFX_TAP);
+  seqAt++;
+  seqDeadline = millis() + SEQ_INPUT_MS;
+  if (seqAt >= seqLen) {
+    if (seqLen > seqBest) seqBest = seqLen;
+    if (seqLen >= SEQ_MAX) { seqFinish(); return; }
+    sfxPlay(SFX_PLAY);
+    seqNextRound();
+  }
+}
+
+void renderMemory() {
+  const uint32_t now = millis();
+  drawGameScene();
+  if (seqOverUntil) {
+    if (!forkResultCard(seqOverUntil, seqBest, S_DEF_GAIN_FMT, seqGain, DEF_GAIN_COL, seqNewHi, pet.memoHi))
+      seqOpen = false;
+    gfx->flush();
+    return;
+  }
+  if (seqShowing) {
+    if ((int32_t)(now - seqStepUntil) >= 0) {
+      if (seqGapOn) {
+        if (seqShowAt >= seqLen) {
+          seqShowing = false;
+          seqLit = -1;
+          seqDeadline = now + SEQ_INPUT_MS;
+        } else {
+          seqLit = seqSeq[seqShowAt];
+          seqGapOn = false;
+          seqStepUntil = now + SEQ_FLASH_MS;
+        }
+      } else {
+        seqLit = -1;
+        seqShowAt++;
+        seqGapOn = true;
+        seqStepUntil = now + SEQ_GAP_MS;
+      }
+    }
+  } else {
+    if (seqLit >= 0 && (int32_t)(now - seqStepUntil) >= 0) seqLit = -1;
+    // Running out of patience ends the session rather than counting as wrong,
+    // so putting the device down mid-round still banks what was earned.
+    if (seqDeadline && (int32_t)(now - seqDeadline) >= 0) { seqFinish(); gfx->flush(); return; }
+  }
+
+  const uint16_t ink = forkInk();
+  for (int i = 0; i < SEQ_PADS; i++) {
+    int px, py;
+    seqPadPos(i, &px, &py);
+    const bool lit = (seqLit == i);
+    const uint16_t base = seqPadColour(i);
+    gfx->fillCircle(px, py, SEQ_R, lit ? UI_WHITE : base);
+    if (lit) gfx->fillCircle(px, py, SEQ_R - 10, base);
+    gfx->drawCircle(px, py, SEQ_R, ink);
+    gfx->drawCircle(px, py, SEQ_R - 1, ink);
+  }
+  char c[10];
+  snprintf(c, sizeof(c), "%u", seqShowing ? seqLen : seqAt);
+  gfx->setTextColor(seqWrong ? UI_BAR_BAD : ink);
+  gfx->setTextSize(4);
+  gfx->setCursor(CX - strlen(c) * 12, CY - 16);
+  gfx->print(c);
+  forkHint(seqShowing ? S_SEQ_WATCH : S_SEQ_GO, 18);
+  char rec[22];
+  snprintf(rec, sizeof(rec), T(S_REC_FMT), pet.memoHi);
+  gfx->setTextSize(1);
+  gfx->setCursor(CX - (int)strlen(rec) * 3, 40);
+  gfx->print(rec);
+  gfx->flush();
+}
+
+// ---------- the four, as one ----------
+void forkGameTap(int16_t x, int16_t y) {
+  if (tiltOpen) return;            // tilt steers from the held finger, not taps
+  if (laneOpen) laneTap(x, y);
+  else if (rhyOpen) rhyTap(x, y);
+  else if (seqOpen) seqTap(x, y);
+}
+
+// Leaving banks what was earned, as every other game does.
+void leaveForkGame() {
+  if (tiltOpen) { tiltFinish(); tiltOpen = false; }
+  if (laneOpen) { laneFinish(); laneOpen = false; }
+  if (rhyOpen) { rhyFinish(); rhyOpen = false; }
+  if (seqOpen) { seqFinish(); seqOpen = false; }
+}
+
+void renderForkGame() {
+  if (tiltOpen) renderTilt();
+  else if (laneOpen) renderLanes();
+  else if (rhyOpen) renderRhythm();
+  else if (seqOpen) renderMemory();
+}
+
 // ---------- type quiz (joy and bond, no stat) ----------
 //
 // The fourth thing to do with a creature, and deliberately NOT a fourth stat
@@ -9966,6 +10714,30 @@ static uint8_t trainPct(uint8_t cur, uint8_t cap) {
   return cap ? (uint8_t)((uint16_t)cur * 100 / cap) : 0;
 }
 
+// Which group each game sits in, and ONE answer for where its button is: the
+// draw path and the tap path both ask.
+static const uint8_t TG_GROUP[TG_COUNT] = { 0, 0, 1, 1, 1, 2, 2, 3 };
+void trainTileRect(int i, int *x, int *y, int *w, int *h) {
+  const uint8_t g = TG_GROUP[i];
+  int first = i, n = 0;
+  while (first > 0 && TG_GROUP[first - 1] == g) first--;
+  for (int k = 0; k < TG_COUNT; k++) if (TG_GROUP[k] == g) n++;
+  const int span = TRAIN_W - 36;
+  const int tw = (span - (n - 1) * TRAIN_TILE_GAP) / n;
+  if (x) *x = TRAIN_X + 18 + (i - first) * (tw + TRAIN_TILE_GAP);
+  if (y) *y = TRAIN_GRP_Y(g) + TRAIN_LBL_H + 2;
+  if (w) *w = tw;
+  if (h) *h = TRAIN_ROW_H;
+}
+int trainTileAt(int16_t x, int16_t y) {
+  for (int i = 0; i < TG_COUNT; i++) {
+    int bx, by, bw, bh;
+    trainTileRect(i, &bx, &by, &bw, &bh);
+    if (x >= bx && x < bx + bw && y >= by && y <= by + bh) return i;
+  }
+  return -1;
+}
+
 void renderTrain() {
   for (int y = 0; y < 466; y += 2)
     gfx->drawFastHLine(0, y, 466, gNight ? 0x0000 : 0x2104);
@@ -9975,39 +10747,45 @@ void renderTrain() {
 
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(2);
-  gfx->setCursor(CX - (int)strlen(T(S_TRAIN)) * 6, TRAIN_Y + 20);
+  gfx->setCursor(CX - (int)strlen(T(S_TRAIN)) * 6, TRAIN_Y + 16);
   gfx->print(T(S_TRAIN));
 
-  const char *lbl[TRAIN_ROWS] = { T(S_TR_ATK), T(S_TR_SPE), T(S_TR_DEF), T(S_MEMO) };
-  uint8_t cur[TRAIN_ROWS] = { pet.trAtk, pet.trSpe, pet.trDef, 0 };
-  uint8_t cap[TRAIN_ROWS] = { pet.trMaxAtk(), pet.trMaxSpe(), pet.trMaxDef(), 0 };
-
-  for (int i = 0; i < TRAIN_ROWS; i++) {
-    int y = TRAIN_ROW_Y(i);
-    gfx->fillRoundRect(TRAIN_X + 18, y, TRAIN_W - 36, TRAIN_ROW_H, 12, UI_BG_DAY);
-    gfx->drawRoundRect(TRAIN_X + 18, y, TRAIN_W - 36, TRAIN_ROW_H, 12, UI_INK);
-    uiDrawTextLeft(TRAIN_X + 32, y + 5, 20, TRAIN_W - 64, UIT_SMALL, UIT_TINY, lbl[i], UI_INK);
-
-    // The MEMORY row has no bar, because it trains no stat -- it pays in joy and
-    // bond. Drawing a progress bar for it would promise a ceiling to fill, and
-    // there is none; the record goes there instead, which is what it does have.
-    if (i == TRAIN_ROW_MEMO) {
-      char r[22];
-      snprintf(r, sizeof(r), T(S_REC_FMT), pet.quizHi);
-      uiDrawTextLeft(TRAIN_X + 32, y + 27, 15, TRAIN_W - 64, UIT_MICRO, UIT_MICRO, r, UI_INK_SOFT);
-      continue;
-    }
-    uint8_t pct = trainPct(cur[i], cap[i]);
-    int bx = TRAIN_X + 32, bw = TRAIN_W - 64, bh = 10, by = y + 30;
-    gfx->fillRoundRect(bx, by, bw, bh, 4, UI_TRACK);
-    int fw = (bw - 4) * pct / 100;
+  // Group headers: the stat and its progress toward the IV-capped ceiling. The
+  // quiz trains nothing, so its header says what it pays in instead of a bar.
+  const char *glbl[TRAIN_GROUPS] = { T(S_TR_ATK), T(S_TR_SPE), T(S_TR_DEF), T(S_PLUS_JOY) };
+  const uint8_t cur[3] = { pet.trAtk, pet.trSpe, pet.trDef };
+  const uint8_t cap[3] = { pet.trMaxAtk(), pet.trMaxSpe(), pet.trMaxDef() };
+  const int lx = TRAIN_X + 22, bx = TRAIN_X + 132, bw = TRAIN_W - 18 - 132;
+  for (int g = 0; g < TRAIN_GROUPS; g++) {
+    const int y = TRAIN_GRP_Y(g);
+    uiDrawTextLeft(lx, y, TRAIN_LBL_H, bx - lx - 6, UIT_TINY, UIT_MICRO, glbl[g], UI_INK_SOFT);
+    if (g == 3) continue;
+    const uint8_t pct = trainPct(cur[g], cap[g]);
+    gfx->fillRoundRect(bx, y + 4, bw, 9, 4, UI_TRACK);
+    const int fw = (bw - 4) * pct / 100;
     if (fw > 0)
-      gfx->fillRoundRect(bx + 2, by + 2, fw, bh - 4, 3, pct >= 100 ? UI_BAR_OK : UI_BAR_WARN);
+      gfx->fillRoundRect(bx + 2, y + 6, fw, 5, 2, pct >= 100 ? UI_BAR_OK : UI_BAR_WARN);
+  }
+
+  // The games, each with its record under its name.
+  const StrId name[TG_COUNT] = { S_TG_BAG, S_TG_TILT, S_TG_REACT, S_TG_LANES,
+                                 S_TG_RHYTHM, S_TG_BALL, S_TG_MEMORY, S_MEMO };
+  const uint16_t hi[TG_COUNT] = { pet.strHi, pet.tiltHi, pet.spdHi, pet.laneHi,
+                                  pet.rhyHi, pet.gameHi, pet.memoHi, pet.quizHi };
+  for (int i = 0; i < TG_COUNT; i++) {
+    int x, y, w, h;
+    trainTileRect(i, &x, &y, &w, &h);
+    gfx->fillRoundRect(x, y, w, h, 10, UI_BG_DAY);
+    gfx->drawRoundRect(x, y, w, h, 10, UI_INK);
+    uiDrawTextCenter(x + w / 2, y + 3, 22, w - 10, UIT_SMALL, UIT_MICRO, T(name[i]), UI_INK);
+    char r[16];
+    snprintf(r, sizeof(r), T(S_REC_FMT), hi[i]);
+    uiDrawTextCenter(x + w / 2, y + 26, 14, w - 10, UIT_MICRO, UIT_MICRO, r, UI_INK_SOFT);
   }
 
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(1);
-  gfx->setCursor(CX - (int)strlen(T(S_TR_DEF_HINT)) * 3, TRAIN_Y + TRAIN_H - 22);
+  gfx->setCursor(CX - (int)strlen(T(S_TR_DEF_HINT)) * 3, TRAIN_Y + TRAIN_H - 20);
   gfx->print(T(S_TR_DEF_HINT));
   gfx->flush();   // without this the panel never updates and the screen freezes
 }

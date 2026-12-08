@@ -373,6 +373,17 @@ public:
   // test SPE, the ball DEF), so a fourth would be another grind rather than
   // another thing to do. Returns the joy actually gained.
   uint8_t playQuiz(uint16_t best);
+  // Fork (ryanstiltz): four more trainers, two per stat that had one. Each is
+  // scaled against the bag, where ~28 hits -> 7 points is a usual session, so a
+  // usual session of any of them is worth about the same. Same per-session cap
+  // (18) and the same IV ceiling as the original three. Return the stat gained.
+  uint8_t trainTilt(uint16_t score);     // ATK: roll the ball into targets
+  uint8_t trainLanes(uint16_t score);    // SPE: dodge down three lanes
+  uint8_t trainRhythm(uint16_t score);   // SPE: tap on the beat
+  uint8_t trainMemory(uint16_t best);    // DEF: repeat the colour sequence (record: memoHi)
+  uint16_t tiltHi = 0;
+  uint16_t laneHi = 0;
+  uint16_t rhyHi = 0;
 
   // stats de combate: base real de gen 1 + nivel + IV + entrenamiento
   uint16_t atkStat() const;
@@ -834,6 +845,9 @@ private:
   void listenTick();     // one awake minute with a song on
   uint16_t stepsUnsaved = 0;
   void addBond(uint8_t amt);
+  // The shared body of the fork's trainers: stat 0 ATK, 1 DEF, 2 SPE.
+  uint8_t applyTraining(uint8_t stat, uint8_t gain, uint8_t energyCost,
+                        uint8_t food, int burn, uint8_t joyAdd);
   void affection(uint8_t joyGain, uint32_t heartMs, uint8_t bondGain);
   uint8_t rollIV(int bonus) const;  // una tirada 8-31 empujada por el cuidado
   void rollIVs();                   // los 4, con las garantias de legendario/shiny

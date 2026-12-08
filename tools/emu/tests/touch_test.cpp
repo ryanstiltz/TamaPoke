@@ -40,8 +40,8 @@ extern bool memoOpen;
 extern bool bagOpen, playerOpen;
 int uiMenuRowCenterY(int i);
 // The training menu's geometry, read from the firmware rather than restated here.
-int uiTrainRowTop(int i);
-int uiTrainRowH();
+void uiTrainTileRect(int i, int *x, int *y, int *w, int *h);
+extern bool tiltOpen, laneOpen, rhyOpen, seqOpen;
 int uiBagRowCenterY(int i);
 extern uint8_t movePickSlot, movePickPage;
 extern bool battleOpen, btlOver, btlWon;
@@ -168,17 +168,23 @@ int main(int argc, char **argv) {
   // of reading it, which is the shape CLAUDE.md warns about and exactly why
   // uiMenuRowCenterY() a few lines down exists at all.
   {
-    const int mid = uiTrainRowH() / 2;
+    // Fork: a grid of eight, asked for each button's rectangle in game order.
     struct Route { int row; bool *flag; const char *what; };
     const Route route[] = {
-      { 0, &sackOpen, "STRENGTH routes to the punching bag" },
-      { 1, &spdOpen,  "SPEED routes to the reaction test" },
-      { 2, &gameOpen, "DEFENCE routes to the ball game" },
-      { 3, &memoOpen, "TYPES routes to the type quiz" },
+      { 0, &sackOpen, "BAG routes to the punching bag" },
+      { 1, &tiltOpen, "TILT routes to the tilt game" },
+      { 2, &spdOpen,  "REACT routes to the reaction test" },
+      { 3, &laneOpen, "LANES routes to the lanes game" },
+      { 4, &rhyOpen,  "RHYTHM routes to the rhythm game" },
+      { 5, &gameOpen, "BALL routes to the ball game" },
+      { 6, &seqOpen,  "MEMORY routes to the memory game" },
+      { 7, &memoOpen, "TYPES routes to the type quiz" },
     };
     for (const Route &r : route) {
       if (!trainOpen) click(tbx, tby);
-      click(233, uiTrainRowTop(r.row) + mid);
+      int bx, by, bw, bh;
+      uiTrainTileRect(r.row, &bx, &by, &bw, &bh);
+      click(bx + bw / 2, by + bh / 2);
       if (!*r.flag) {
         printf("FAIL: training row %d did not start its game\n", r.row);
         return 1;

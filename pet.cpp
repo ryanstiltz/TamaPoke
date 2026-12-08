@@ -188,7 +188,8 @@ static constexpr size_t PLAYER_FIXED_V2 = 44;   // v2: + memoHi at offset 42
 static constexpr size_t PLAYER_FIXED_V3 = 50;   // v3: + calmToday (44), reserved (45), calmDay (46)
 static constexpr size_t PLAYER_FIXED_V4 = 52;   // v4: + quizHi at offset 50
 static constexpr size_t PLAYER_FIXED_V5 = 60;   // v5: + tunes (52), listenMin (54), res (55), listenDay (56)
-static constexpr size_t PLAYER_FIXED = 72;      // v6: + stepCount (60), stepDay (64), stepClaim (68), res (69..71)
+static constexpr size_t PLAYER_FIXED_V6 = 72;   // v6: + stepCount (60), stepDay (64), stepClaim (68), res (69..71)
+static constexpr size_t PLAYER_FIXED = 80;      // v7 (fork): + tiltHi (72), laneHi (74), rhyHi (76), res (78..79)
 static constexpr size_t PLAYER_CAP = 1024;   // 512 before the four origin dexes
 static constexpr size_t PLAYER_DEX_BYTES = (DEX_COUNT + 7) / 8;
 // DERIVED from the tables, never restated: CLAUDE.md § "sizeof(PartyMon) is
@@ -243,6 +244,9 @@ bool Pet::savePlayerSnapshot() {
   ckptWr32(buf + 60, stepCount);                  // v6
   ckptWr32(buf + 64, stepDay);                    // v6
   buf[68] = stepClaim;                            // v6
+  ckptWr16(buf + 72, tiltHi);                     // v7
+  ckptWr16(buf + 74, laneHi);                     // v7
+  ckptWr16(buf + 76, rhyHi);                      // v7
   buf[69] = buf[70] = buf[71] = 0;                // v6, reserved
 
   CkptCursor cur{ buf, PLAYER_FIXED, PLAYER_CAP - CKPT_CRC };
@@ -348,11 +352,16 @@ bool Pet::loadPlayerSnapshot() {
     listenDay = ckptRd32(buf + 56);
     listenMin = listenDay ? buf[54] : 0;
   }
-  if (fixed >= PLAYER_FIXED) {
+  if (fixed >= PLAYER_FIXED_V6) {
     stepCount = ckptRd32(buf + 60);
     if (stepCount > STEP_MAX) stepCount = STEP_MAX;
     stepDay = ckptRd32(buf + 64);
     stepClaim = buf[68] & (uint8_t)((1u << STEP_MS_COUNT) - 1);
+  }
+  if (fixed >= PLAYER_FIXED) {
+    tiltHi = ckptRd16(buf + 72);
+    laneHi = ckptRd16(buf + 74);
+    rhyHi = ckptRd16(buf + 76);
   }
 
   CkptCursor cur{ buf, fixed, body };
@@ -418,6 +427,7 @@ void Pet::begin() {
   stepCount = 0;
   stepDay = 0;
   stepClaim = 0;
+  tiltHi = laneHi = rhyHi = 0;
   stepsUnsaved = 0;
   stepToastUntil = 0;
   stepToastSteps = 0;
@@ -2105,6 +2115,66 @@ uint8_t Pet::playQuiz(uint16_t best) {
   registerCare();
   save();
   return gain;
+}
+
+// ---- the fork's trainers ----
+// One body for all four, so they cannot drift from each other or from the
+// contract the original three keep: nothing while an egg or a ceremony is in
+// progress, the IV ceiling is never crossed, the per-session cap is 18, the day
+// counts as care, bond scales with the session, and it saves.
+uint8_t Pet::applyTraining(uint8_t stat, uint8_t gain, uint8_t energyCost,
+                           uint8_t food, int burn, uint8_t joyAdd) {
+  if (gain > 18) gain = 18;
+  uint8_t *tr = stat == 0 ? &trAtk : stat == 1 ? &trDef : &trSpe;
+  const uint8_t cap = stat == 0 ? trMaxAtk() : stat == 1 ? trMaxDef() : trMaxSpe();
+  const uint8_t before = *tr;
+  const uint16_t v = (uint16_t)before + gain;
+  *tr = v > cap ? cap : (uint8_t)v;
+  gain = *tr - before;
+  energy = dropTo(energy, energyCost, 5);
+  fullness = dropTo(fullness, food, 5);
+  const int w = (int)weight - burn;
+  weight = w > 0 ? w : 0;
+  joy = clamp100(joy + joyAdd);
+  if (gain >= 7) heartUntil = deadlineIn(HEART_MS);   // a usual session or better
+  addBond((uint8_t)(2 + gain / 6));
+  registerCare();
+  save();
+  return gain;
+}
+
+// Scaling. The reference is the bag: hits / 4, and ~28 hits (7 points) is a
+// usual session for the person this fork is for. Each divisor below is chosen so
+// a usual session of that game also lands near 7, and a great one near 12-14.
+
+// Tilt, 20 s: ~14 targets is usual (one every ~1.4 s), so 2 targets = 1 point.
+uint8_t Pet::trainTilt(uint16_t score) {
+  if (ceremony != CER_NONE || isEgg()) return 0;
+  if (score > tiltHi) tiltHi = score;
+  return applyTraining(0, (uint8_t)min<uint16_t>(score / 2, 255), 11, 5, score / 3, 5);
+}
+
+// Lanes, 25 s and 3 lives: a row dodged is 1, a berry is 2. ~21 is usual.
+uint8_t Pet::trainLanes(uint16_t score) {
+  if (ceremony != CER_NONE || isEgg()) return 0;
+  if (score > laneHi) laneHi = score;
+  return applyTraining(2, (uint8_t)min<uint16_t>(score / 3, 255), 10, 4, score / 3, 4);
+}
+
+// Rhythm, 28 beats: PERFECT 2, GOOD 1, so 56 is flawless; ~28 is usual.
+uint8_t Pet::trainRhythm(uint16_t score) {
+  if (ceremony != CER_NONE || isEgg()) return 0;
+  if (score > rhyHi) rhyHi = score;
+  return applyTraining(2, (uint8_t)min<uint16_t>(score / 4, 255), 8, 3, score / 6, 6);
+}
+
+// Memory: the score is the longest sequence repeated. Most people top out
+// around 7-8, so the sequence length IS the points. Thinking is cheaper than
+// running: little energy, no weight burnt.
+uint8_t Pet::trainMemory(uint16_t best) {
+  if (ceremony != CER_NONE || isEgg()) return 0;
+  if (best > memoHi) memoHi = best;
+  return applyTraining(1, (uint8_t)min<uint16_t>(best, 255), 6, 2, 0, 4 + best);
 }
 
 void Pet::play() {

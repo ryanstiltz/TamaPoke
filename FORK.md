@@ -12,6 +12,19 @@ eperdeme; features live on their own branches and are merged in from there.
   circular-arrow button to the right of OK on the Settings clock page. The
   setting is kept in its own NVS namespace (`tpdisp`), so RESET GAME / `WIPE`
   does not undo it.
+- **Four more training games** (branch `minigames`), drawn only with this
+  firmware's own art. The training menu is a grid: one row per stat with its
+  progress bar, and that stat's games underneath.
+  - **Tilt** (Attack): tilt the watch to roll the Poke Ball into berries. A held
+    finger pulls the ball if the accelerometer is not available.
+  - **Lanes** (Speed): dodge falling rocks across three lanes and catch berries.
+  - **Rhythm** (Speed): tap as each closing ring lands on the target.
+  - **Memory** (Defence): the colour-sequence game from before the type quiz
+    replaced it, brought back as a trainer.
+  - Scaled to the bag, where a usual 28 hits gives +7: a usual session of any
+    game gives about +7, with the same 18-point session cap and IV ceiling
+    (`joy_test` pins this). The three new records are in a v7 player checkpoint
+    (80 bytes). `StrId` is now 16-bit, because the string table passed 255 entries.
 - **Console commands**
   - `FLIP`, `FLIP 0`, `FLIP 1`: toggle or set the display flip (saved).
   - `TLOG`, `TLOG 0`, `TLOG 1`: print every touch gesture as it resolves
@@ -40,6 +53,7 @@ shows the picture unflipped.
 ```bash
 bash tools/render_gallery.sh            # every screen -> ../renders/index.html
 bash tools/render_gallery.sh ../renders train speed quiz   # just these
+tools/emu/tamapoke-emu --shot lanes --ms 6000 --out lanes.ppm  # a game, 6 s in
 bash tools/emu/build.sh && tools/emu/tamapoke-emu --scale 2   # play it: click = touch
 ```
 
