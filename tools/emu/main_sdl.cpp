@@ -491,6 +491,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     const char *w = screen + 7;   // bagpage2 = page 2; baginfo<key> = that item's card
     if (!strncmp(screen, "bagpage", 7) && *w) bagPage = (uint8_t)(atoi(w) - 1);
     if (!strncmp(screen, "baginfo", 7)) bagInfo = (ItemKey)(*w ? atoi(w) : IT_GREATBALL);
+    if (getenv("TP_JUDGED")) pet.judged = true;   // fork: the card as a judged creature sees it
   }
   else if (!strcmp(screen, "sumo")) { startSumoGame(); }
   else if (!strncmp(screen, "fish", 4) && (!screen[4] || (screen[4] >= '0' && screen[4] <= '5'))) {

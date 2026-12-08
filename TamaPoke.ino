@@ -13054,8 +13054,12 @@ static int bagInfoLines(ItemKey k, char out[3][56]) {
       const uint8_t cap = w == TRAIN_ATK ? pet.trMaxAtk() : w == TRAIN_DEF ? pet.trMaxDef() : pet.trMaxSpe();
       snprintf(out[n++], 56, "%s training +%u", STAT[w], e.amount);
       if (pet.isEgg()) snprintf(out[n++], 56, "Not until it hatches");
-      else if (cur >= cap) snprintf(out[n++], 56, "Now %u of %u: at its limit", cur, cap);
-      else snprintf(out[n++], 56, "Now %u of %u (its IV limit)", cur, cap);
+      // The numbers give the IV away, so only a judged creature (a JUDGE LENS
+      // was used on it) shows them; otherwise just where it stands.
+      else if (pet.judged && cur >= cap) snprintf(out[n++], 56, "Now %u of %u: at its limit", cur, cap);
+      else if (pet.judged) snprintf(out[n++], 56, "Now %u of %u (its IV limit)", cur, cap);
+      else if (cur >= cap) snprintf(out[n++], 56, "IV at its limit");
+      else snprintf(out[n++], 56, "Still below its IV limit");
       break;
     }
     case IC_CARE: {
