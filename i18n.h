@@ -253,8 +253,8 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_FISH_CAST, S_FISH_CAST2, S_FISH_WAIT, S_FISH_SOON, S_FISH_HOOK,
   S_FISH_REEL, S_FISH_EASE, S_FISH_CM_FMT, S_FISH_SNAP, S_FISH_AWAY,
   S_FISH_TOTAL_FMT, S_FISH_BEST_FMT,
-  S_PF_STREAK, S_PF_EGG, S_PF_FOOD, S_PF_NATURE, S_PF_AGE,   // fork: profile rows
-  S_PF_DAYS_FMT, S_PF_BEST_FMT, S_PF_EGG_FMT,
+  S_PF_STREAK, S_PF_FOOD, S_PF_NATURE, S_PF_AGE,   // fork: profile rows
+  S_PF_DAYS_FMT, S_PF_BEST_FMT,
   STR_COUNT
 };
 

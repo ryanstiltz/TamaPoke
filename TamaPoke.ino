@@ -7436,16 +7436,15 @@ void drawMedalBadge(int x, int y, int i) {
 }
 
 // pagina 0: perfil. Fork: a summary page. The nickname in the title pill
-// (tap it to rename; the pencil says so), the species and its types under it,
-// the creature in a window tinted by its first type, then labelled rows that
-// say what each thing is: the care streak, the bond (with what it is for, the
-// next egg's luck), the favourite food as the feed menu draws it, its nature
-// and its age.
+// (tap it to rename, as the line under the rows says), the species and its
+// types under it, the creature in a window tinted by its first type, then
+// labelled rows that say what each thing is: the care streak, the bond, the
+// favourite food as the feed menu draws it, its nature and its age.
 #define PF_WIN_Y 108
 #define PF_WIN_H 106
 #define PF_ROWS_Y 222
 #define PF_ROW_H 24
-#define PF_ROWS 6
+#define PF_ROWS 5
 #define PF_W 300
 
 static void pfFlame(int x, int y) {   // a small flame, 14 x 18, top-left at x, y
@@ -7478,12 +7477,8 @@ void renderCardProfile() {
     uiDrawTextCenter(lx + lw / 2, ly, 22, lw, UIT_TINY, UIT_MICRO, lv, UI_WHITE);
     char head[24];
     snprintf(head, sizeof(head), "%s%s", pet.shiny ? "*" : "", nm);
-    uiDrawTextCenter(x + 24 + (lx - 8 - (x + 24)) / 2, TITLE_PILL_Y, TITLE_PILL_H, lx - 8 - (x + 24),
+    uiDrawTextCenter(x + 18 + (lx - 8 - (x + 18)) / 2, TITLE_PILL_Y, TITLE_PILL_H, lx - 8 - (x + 18),
                      UIT_MID, UIT_SMALL, head, pet.shiny ? UI_BAR_WARN : UI_INK);
-    // the pencil, at the pill's left end
-    const int px = x + 16, py = TITLE_PILL_Y + TITLE_PILL_H / 2;
-    for (int k = -1; k <= 1; k++) gfx->drawLine(px - 2 + k, py + 6, px + 6 + k, py - 6, UI_INK_SOFT);
-    gfx->fillTriangle(px - 4, py + 9, px - 1, py + 5, px + 1, py + 8, UI_INK_SOFT);
   }
 
   // the species (when it has a nickname) and its types
@@ -7519,7 +7514,7 @@ void renderCardProfile() {
   const int rx = CX - PF_W / 2;
   gfx->fillRoundRect(rx, PF_ROWS_Y - 4, PF_W, PF_ROWS * PF_ROW_H + 8, 14, UI_WHITE);
   gfx->drawRoundRect(rx, PF_ROWS_Y - 4, PF_W, PF_ROWS * PF_ROW_H + 8, 14, UI_INK);
-  static const StrId LABEL[PF_ROWS] = { S_PF_STREAK, S_VIN, S_PF_EGG, S_PF_FOOD, S_PF_NATURE, S_PF_AGE };
+  static const StrId LABEL[PF_ROWS] = { S_PF_STREAK, S_VIN, S_PF_FOOD, S_PF_NATURE, S_PF_AGE };
   for (int r = 0; r < PF_ROWS; r++) {
     const int y = PF_ROWS_Y + r * PF_ROW_H;
     if (r) gfx->drawFastHLine(rx + 12, y, PF_W - 24, UI_TRACK);
@@ -7549,11 +7544,7 @@ void renderCardProfile() {
         pfHeart(bx - 20, y + 7, pink);
         break;
       }
-      case 2:     // what the streak and bond are for: the next egg's luck
-        snprintf(v, sizeof(v), T(S_PF_EGG_FMT), (unsigned)pet.careBonus());
-        uiDrawTextRight(vr, y, PF_ROW_H, 170, UIT_SMALL, UIT_TINY, v, UI_INK);
-        break;
-      case 3: {   // the favourite food, drawn as the feed menu draws it
+      case 2: {   // the favourite food, drawn as the feed menu draws it
         if (!pet.berryKnown) {
           uiDrawTextRight(vr, y, PF_ROW_H, 150, UIT_SMALL, UIT_TINY, "???", UI_INK_SOFT);
         } else {
@@ -7565,7 +7556,7 @@ void renderCardProfile() {
         }
         break;
       }
-      case 4:     // its nature, in the species' colour
+      case 3:     // its nature, in the species' colour
         uiDrawTextRight(vr, y, PF_ROW_H, 170, UIT_SMALL, UIT_TINY, personalityName(), d.accent);
         break;
       default:    // REAL days, at any speed
@@ -7574,6 +7565,8 @@ void renderCardProfile() {
         break;
     }
   }
+  // how to rename it
+  uiDrawTextCenter(CX, PF_ROWS_Y + PF_ROWS * PF_ROW_H + 8, 20, 280, UIT_TINY, UIT_MICRO, T(S_RENAME_HINT), UI_INK_SOFT);
 }
 
 // pagina 1: combate (4 barras + boton de entrenar)
