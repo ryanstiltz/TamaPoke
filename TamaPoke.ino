@@ -12546,7 +12546,10 @@ void drawPartySlot(int i, const PartyMon &m) {
     return;
   }
   const uint8_t *th = thumbs.get(m.dex);
-  if (th) drawThumb(th, cx - 24, cy - 44, 1, false);
+  // Fork: centred and scaled to fill the space above the name. It used to go
+  // through drawThumb() with a 48 px box in mind, but drawThumb centres in an
+  // 80 px gallery cell, so every sprite sat ~16 px right of centre at 1x.
+  if (th) drawThumbFit(th, cx, cy + 4, 58, 46);
   const DexEntry &d = DEX_TBL[m.dex];
   const char *nm = m.nick[0] ? m.nick : d.name;
   int nmW = uiDrawTextCenter(cx - (m.shiny ? 4 : 0), cy + 5, 14, m.shiny ? 76 : 86,
@@ -12708,6 +12711,44 @@ void keyboardTap(int16_t x, int16_t y) {
 #define GAL_CELL 80
 
 // dibuja una miniatura centrada en su celda; sil=true la pinta en tinta
+// A thumbnail's opaque pixels, scaled (nearest neighbour, up to 2x) to fit
+// maxW x maxH, centred on cx with their bottom on bottomY. For the party ring,
+// where a slot is a circle and the name sits under the picture.
+void drawThumbFit(const uint8_t *b, int cx, int bottomY, int maxW, int maxH) {
+  const uint8_t w = b[0], h = b[1], n = b[2];
+  const uint8_t *pal = b + 3;
+  const uint8_t *d = pal + n * 2;
+  int x0 = w, y0 = h, x1 = -1, y1 = -1;   // the opaque box
+  for (int r = 0; r < h; r++)
+    for (int c = 0; c < w; c++)
+      if (d[r * w + c] != 0xFF) {
+        if (c < x0) x0 = c;
+        if (c > x1) x1 = c;
+        if (r < y0) y0 = r;
+        if (r > y1) y1 = r;
+      }
+  if (x1 < 0) return;
+  const int cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+  // scale in 1/256ths: as large as fits, never past 2x
+  int q = 512;
+  if (cw * q > maxW * 256) q = maxW * 256 / cw;
+  if (ch * q > maxH * 256) q = maxH * 256 / ch;
+  const int dw = cw * q / 256, dh = ch * q / 256;
+  if (dw <= 0 || dh <= 0) return;
+  const int ox = cx - dw / 2, oy = bottomY - dh;
+  for (int yy = 0; yy < dh; yy++) {
+    const uint8_t *row = d + (y0 + yy * 256 / q) * w + x0;
+    int xx = 0;
+    while (xx < dw) {
+      const uint8_t k = row[xx * 256 / q];
+      int run = 1;
+      while (xx + run < dw && row[(xx + run) * 256 / q] == k) run++;
+      if (k != 0xFF) gfx->drawFastHLine(ox + xx, oy + yy, run, (uint16_t)(pal[k * 2] | (pal[k * 2 + 1] << 8)));
+      xx += run;
+    }
+  }
+}
+
 void drawThumb(const uint8_t *b, int x, int y, int s, bool sil) {
   uint8_t w = b[0], h = b[1], n = b[2];
   const uint8_t *pal = b + 3;
