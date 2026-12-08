@@ -1073,7 +1073,7 @@ static inline bool btlCellHit(int i, int16_t x, int16_t y) {
 #define TRAIN_Y 78
 #define TRAIN_W 312
 #define TRAIN_H 326
-#define TRAIN_ROW_H UI_TAP_MIN
+#define TRAIN_ROW_H 60       // fork: three bigger rows a page (was four of UI_TAP_MIN)
 #define TRAIN_ROW_GAP 10
 uint8_t trainPage = 0;   // fork: which page, kept while the device runs
 // Fork (ryanstiltz): the menu is PAGED, one page per stat -- its name and
@@ -1083,15 +1083,18 @@ uint8_t trainPage = 0;   // fork: which page, kept while the device runs
 // horizontal swipe pages too. Rows end at y 342, and the arrows run 348..392,
 // whose outer corners sit at radius 211 of 233. Games are referred to by name,
 // never by index.
+// Fork: the punching bag, the reaction test and the ball rally are off the
+// menu (their code stays for now); each stat page has three games, as bigger
+// rows, until motion games built on the gyroscope take the free slots.
 enum TrainGame : uint8_t {
-  TG_BAG, TG_TILT, TG_SUMO, TG_STRIKE,         // page 0: ATK
-  TG_REACT, TG_LANES, TG_RHYTHM, TG_CATCH,     // page 1: SPE
-  TG_BALL, TG_MEMORY, TG_BRACE, TG_BALANCE,    // page 2: DEF
+  TG_TILT, TG_SUMO, TG_STRIKE,                 // page 0: ATK
+  TG_LANES, TG_RHYTHM, TG_CATCH,               // page 1: SPE
+  TG_MEMORY, TG_BRACE, TG_BALANCE,             // page 2: DEF
   TG_QUIZ,                                     // page 3: joy
   TG_COUNT
 };
 #define TRAIN_PAGES 4
-#define TRAIN_PER_PAGE 4
+#define TRAIN_PER_PAGE 3
 #define TRAIN_ROW_Y(i) (TRAIN_Y + 58 + (i) * (TRAIN_ROW_H + TRAIN_ROW_GAP))
 #define TRAIN_NAV_Y 348
 #define TRAIN_NAV_W 52
@@ -3228,12 +3231,9 @@ void onTap(int16_t x, int16_t y) {
     sfxPlay(SFX_TAP);
     trainOpen = false;
     switch (g) {
-      case TG_BAG:    startSack(); break;
       case TG_TILT:   startTiltGame(); break;
-      case TG_REACT:  startSpeedGame(); break;
       case TG_LANES:  startLanesGame(); break;
       case TG_RHYTHM: startRhythmGame(); break;
-      case TG_BALL:   startGame(); break;        // the ball game trains DEF
       case TG_MEMORY: startMemoryGame(); break;
       case TG_SUMO:    startSumoGame(); break;
       case TG_STRIKE:  startStrikeGame(); break;
@@ -12696,7 +12696,7 @@ static uint8_t trainPct(uint8_t cur, uint8_t cap) {
 
 // Which page each game is on, and ONE answer for where its row is: the draw
 // path and the tap path both ask.
-static const uint8_t TG_PAGE[TG_COUNT] = { 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3 };
+static const uint8_t TG_PAGE[TG_COUNT] = { 0, 0, 0, 1, 1, 1, 2, 2, 2, 3 };
 int trainPageOf(int i) { return TG_PAGE[i]; }
 void trainTileRect(int i, int *x, int *y, int *w, int *h) {
   int k = 0;
@@ -12762,22 +12762,23 @@ void renderTrain() {
   }
 
   // The page's games: name on the left, record on the right.
-  const StrId name[TG_COUNT] = { S_TG_BAG, S_TG_TILT, S_TG_SUMO, S_TG_STRIKE,
-                                 S_TG_REACT, S_TG_LANES, S_TG_RHYTHM, S_TG_CATCH,
-                                 S_TG_BALL, S_TG_MEMORY, S_TG_BRACE, S_TG_BALANCE, S_MEMO };
-  const uint16_t hi[TG_COUNT] = { pet.strHi, pet.tiltHi, pet.sumoHi, pet.strikeHi,
-                                  pet.spdHi, pet.laneHi, pet.rhyHi, pet.catchHi,
-                                  pet.gameHi, pet.memoHi, pet.braceHi, pet.balHi, pet.quizHi };
+  const StrId name[TG_COUNT] = { S_TG_TILT, S_TG_SUMO, S_TG_STRIKE,
+                                 S_TG_LANES, S_TG_RHYTHM, S_TG_CATCH,
+                                 S_TG_MEMORY, S_TG_BRACE, S_TG_BALANCE, S_MEMO };
+  const uint16_t hi[TG_COUNT] = { pet.tiltHi, pet.sumoHi, pet.strikeHi,
+                                  pet.laneHi, pet.rhyHi, pet.catchHi,
+                                  pet.memoHi, pet.braceHi, pet.balHi, pet.quizHi };
   for (int i = 0; i < TG_COUNT; i++) {
     if (TG_PAGE[i] != trainPage) continue;
     int x, y, w, h;
     trainTileRect(i, &x, &y, &w, &h);
-    gfx->fillRoundRect(x, y, w, h, 12, UI_BG_DAY);
-    gfx->drawRoundRect(x, y, w, h, 12, UI_INK);
-    uiDrawTextLeft(x + 14, y, h, w - 110, UIT_SMALL, UIT_TINY, T(name[i]), UI_INK);
+    gfx->fillRoundRect(x, y, w, h, 14, UI_BG_DAY);
+    gfx->drawRoundRect(x, y, w, h, 14, UI_INK);
+    gfx->drawRoundRect(x + 1, y + 1, w - 2, h - 2, 13, UI_INK);
+    uiDrawTextLeft(x + 18, y, h, w - 120, UIT_MID, UIT_SMALL, T(name[i]), UI_INK);
     char r[16];
     snprintf(r, sizeof(r), T(S_REC_FMT), hi[i]);
-    uiDrawTextRight(x + w - 14, y, h, 90, UIT_TINY, UIT_MICRO, r, UI_INK_SOFT);
+    uiDrawTextRight(x + w - 16, y, h, 96, UIT_SMALL, UIT_TINY, r, UI_INK_SOFT);
   }
 
   // Arrows (greyed at the ends), the page dots, and the passive-growth hint.

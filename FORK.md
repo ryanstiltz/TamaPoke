@@ -14,7 +14,10 @@ eperdeme; features live on their own branches and are merged in from there.
   does not undo it.
 - **Nine more training games** (branch `minigames`), drawn only with this
   firmware's own art. The training menu has one page per stat, with the
-  stat's progress bar and its games; page with the arrows or a sideways swipe.
+  stat's progress bar and its three games as big rows; page with the arrows or
+  a sideways swipe. The original punching bag, reaction test and ball rally
+  are off the menu (their code is still there), to make room for motion games
+  that use the gyroscope.
   - **Tilt** (Attack): tilt the watch to roll the Poke Ball into berries. A held
     finger pulls the ball if the accelerometer is not available.
   - **Lanes** (Speed): dodge falling rocks across three lanes and catch berries.
