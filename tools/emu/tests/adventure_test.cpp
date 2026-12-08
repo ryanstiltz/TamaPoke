@@ -45,6 +45,33 @@ int main(){
     ck(advStepGoal(15) == 250 && advStepGoal(30) == 500 && advStepGoal(60) == 1000, "walk goals 250 / 500 / 1000");
   }
 
+  // --- extra finds: more, and more often, the longer the trip
+  {
+    uint32_t tot[ADV_DUR_COUNT] = {}, lo[ADV_DUR_COUNT], hi[ADV_DUR_COUNT] = {};
+    bool valid = true;
+    const uint32_t N = 60000;
+    for (uint8_t d = 0; d < ADV_DUR_COUNT; d++) {
+      lo[d] = 99;
+      for (uint32_t r = 0; r < N; r++) {
+        ItemKey ex[ADV_EXTRA_MAX] = {};
+        uint8_t n = advRollExtras(ADV_SITE_FOREST, ADV_MINUTES[d], r * 2654435761u, ex);
+        for (uint8_t i = 0; i < n; i++) if (!itemValid(ex[i])) valid = false;
+        tot[d] += n; if (n < lo[d]) lo[d] = n; if (n > hi[d]) hi[d] = n;
+      }
+      printf("  extras %u min: avg %.2f, %u..%u\n", ADV_MINUTES[d], tot[d] / (double)N, lo[d], hi[d]);
+    }
+    ck(valid, "every extra find is a real bag item");
+    ck(lo[0] == 0 && hi[0] == 1 && lo[1] == 0 && hi[1] == 2 && lo[2] == 1 && hi[2] == 2,
+       "15 min: 0-1 extra, 30 min: 0-2, an hour: 1-2");
+    ck(tot[0] * 100 / N >= 30 && tot[0] * 100 / N <= 40, "a 15-minute trip brings an extra about 35% of the time");
+    ck(tot[1] * 100 / N >= 66 && tot[1] * 100 / N <= 78, "a half hour, about 0.7 extra on average");
+    ck(tot[2] * 100 / N >= 134 && tot[2] * 100 / N <= 146, "an hour, about 1.4 extra on average");
+    for (uint8_t d = 0; d < ADV_DUR_COUNT; d++)
+      ck(advExtraMin(d) == lo[d] && advExtraMax(d) == hi[d], "the cards' finds range matches the rolls");
+    ItemKey ex[ADV_EXTRA_MAX] = {};
+    ck(advRollExtras(ADV_SITE_COUNT, 60, 1, ex) == 0 && advRollExtras(0, 20, 1, ex) == 0, "no extras for a bad site or length");
+  }
+
   // --- who can go
   {
     Pet p; p.begin(); p.dbgHatchAs(25, false); p.sleeping = false; p.energy = 25;
@@ -61,12 +88,12 @@ int main(){
   {
     Pet p; p.begin(); p.dbgHatchAs(25, false); p.sleeping = false; p.energy = 50;
     p.lastSeenEpoch = NOW;
-    ck(p.advStart(ADV_SITE_COAST, 30, NOW, 100, 200), "it sets off");
+    ck(p.advStart(ADV_SITE_COAST, 30, NOW, 100, 200, 0), "it sets off");
     ck(p.energy == 30, "and pays its 20 energy");
     ck(p.advEnd == NOW + 1800 && p.advActive(NOW + 60) && !p.advReady(NOW + 60), "for exactly 30 minutes");
     ck(itemValid(p.advFind) && itemValid(p.advBonus), "both finds are rolled at the start");
     ck(p.advCanStart(15, NOW) == ADV_AWAY, "one trip at a time");
-    ItemKey out[2];
+    ItemKey out[ADV_GOT_MAX];
     ck(p.advClaim(NOW + 60, out) == 0 && p.advOnTrip(), "nothing to open before it is back");
 
     p.lastSeenEpoch = NOW + 300;
@@ -84,19 +111,33 @@ int main(){
     p.addSteps(50);
     ck(p.advSteps == before, "steps after it is back do not count");
     ItemKey f = p.advFind, b = p.advBonus;
+    p.advExtra[0] = IT_SOAP; p.advExtra[1] = IT_POTION;   // as if the roll had brought two extras
     uint8_t n = p.advClaim(NOW + 1900, out);
-    ck(n == 2 && out[0] == f && out[1] == b, "it brings the find and the walk bonus");
+    ck(n == 4 && out[0] == f && out[1] == IT_SOAP && out[2] == IT_POTION && out[3] == b,
+       "it brings the find, its extras, and the walk bonus last");
+    ck(p.advExtra[0] == ITEM_NONE && p.advExtra[1] == ITEM_NONE, "and the extras are cleared with the trip");
     ck(!p.advOnTrip() && p.advTrips == 1 && p.advFind == ITEM_NONE, "and the trip is done and counted");
   }
 
   // --- no bonus without the walk
   {
     Pet p; p.begin(); p.dbgHatchAs(25, false); p.sleeping = false; p.energy = 90;
-    p.advStart(ADV_SITE_FOREST, 15, NOW, 1, 2);
+    p.advStart(ADV_SITE_FOREST, 15, NOW, 1, 2, 0);
+    p.advExtra[0] = p.advExtra[1] = ITEM_NONE;
     p.lastSeenEpoch = NOW + 60;
     p.addSteps(249);
-    ItemKey out[2];
+    ItemKey out[ADV_GOT_MAX];
     ck(p.advClaim(NOW + 900, out) == 1, "249 of 250 steps: just the one find");
+  }
+
+  // --- an hour's trip always brings at least two
+  {
+    Pet p; p.begin(); p.dbgHatchAs(25, false); p.sleeping = false; p.energy = 90;
+    p.lastSeenEpoch = NOW;
+    ck(p.advStart(ADV_SITE_MOUNTAIN, 60, NOW, 7, 8, 12345), "an hour's trip sets off");
+    ck(itemValid(p.advExtra[0]), "with an extra find rolled at the start");
+    ItemKey out[ADV_GOT_MAX];
+    ck(p.advClaim(NOW + 3700, out) >= 2, "and comes back with two or more");
   }
   printf(bad ? "FAILURES: %d\n" : "all good\n", bad);
   return bad ? 1 : 0;

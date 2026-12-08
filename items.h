@@ -34,11 +34,11 @@ enum : uint8_t {
   IT_SWEETHEART,
   IT_SOAP,
   IT_SPONGE,
-  // Fork: used on a creature, it opens the JUDGE page on that creature's card
-  // for good (a flag on the individual, PM_JUDGED). An ordinary drop, one step
-  // down from the Master Ball: weight 4 in the shared table (wild and gym wins,
-  // step goals), as rare as a Hyper Potion; and weight 4 on an Adventure trip
-  // of 30 minutes or more to any site.
+  // Fork: used on a creature, it adds the judge's read of its IVs to that
+  // creature's Battle page for good (a flag on the individual, PM_JUDGED). An
+  // ordinary drop, one step down from the Master Ball: weight 4 in the shared
+  // table (wild and gym wins, step goals), as rare as a Hyper Potion; and on an
+  // Adventure trip of 30 minutes or more to any site.
   IT_JUDGELENS,
   ITEM_COUNT,
 };

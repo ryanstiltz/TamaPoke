@@ -263,6 +263,7 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_EXP_WIN_FMT, S_EXP_LOSE_FMT, S_EXP_UP1_FMT, S_EXP_UP2_FMT, S_EXP_DOWN1_FMT, S_EXP_DOWN2_FMT,
   S_BS_HP, S_BS_ATK, S_BS_DEF, S_BS_SPA, S_BS_SPD, S_BS_SPE, S_JDG_HINT,   // fork: battle page
   S_PF_WEIGHT,
+  S_ADV_FINDS_FMT,   // fork: "1-3 finds" on a trip length
   STR_COUNT
 };
 

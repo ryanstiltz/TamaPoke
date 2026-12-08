@@ -225,7 +225,7 @@ uint8_t nextAvailableRegion(uint8_t from);
 bool speciesShowable(int16_t d);
 
 // Fork: what Explore costs and what a result does to the pet.
-#define EXPLORE_ENERGY 6
+#define EXPLORE_ENERGY 3
 #define EXPLORE_WIN_JOY 8
 #define EXPLORE_WIN_BOND 2
 #define EXPLORE_LOSE_JOY 10
@@ -450,6 +450,7 @@ public:
   uint8_t advMinutes = 0;
   ItemKey advFind = ITEM_NONE;
   ItemKey advBonus = ITEM_NONE;   // earned by walking advStepGoal() during the trip
+  ItemKey advExtra[ADV_EXTRA_MAX] = {};   // fork: the trip's extra finds, ITEM_NONE if none
   uint16_t advSteps = 0;
   uint16_t advTrips = 0;          // trips claimed, ever
   bool advOnTrip() const { return advEnd != 0; }
@@ -458,8 +459,8 @@ public:
   uint32_t advLeft(uint32_t now) const { return advActive(now) ? advEnd - now : 0; }
   bool advBonusEarned() const { return advSteps >= advStepGoal(advMinutes) && advStepGoal(advMinutes); }
   uint8_t advCanStart(uint8_t minutes, uint32_t now) const;
-  bool advStart(uint8_t site, uint8_t minutes, uint32_t now, uint16_t roll, uint16_t bonusRoll);
-  uint8_t advClaim(uint32_t now, ItemKey out[2]);   // the finds (1 or 2); 0 if not back yet
+  bool advStart(uint8_t site, uint8_t minutes, uint32_t now, uint16_t roll, uint16_t bonusRoll, uint32_t extraRoll);
+  uint8_t advClaim(uint32_t now, ItemKey out[ADV_GOT_MAX]);   // the finds (1..4, the walk bonus last); 0 if not back yet
   void advTick(uint32_t now);                       // a clock set backwards cannot stretch a trip
 
   // stats de combate: base real de gen 1 + nivel + IV + entrenamiento

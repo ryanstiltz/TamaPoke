@@ -90,7 +90,7 @@ eperdeme; features live on their own branches and are merged in from there.
 - **JUDGE LENS**: a bag item, one step down from the
   Master Ball (weight 4, as rare as a Hyper Potion, in the shared drop table
   that wild and gym wins and step goals draw from, and weight 4 on an Adventure
-  trip of 30 minutes or more to any site, 6 on an hour's; Wide Lens sprite from pokesprite). Used on a creature it adds the judge's read of its
+  trip of 30 minutes or more to any site, 6-7 on an hour's; Wide Lens sprite from pokesprite). Used on a creature it adds the judge's read of its
   IVs to that creature's Battle page for good: its overall potential under the
   title (from the sum of its four IVs), and at every corner of the chart a
   rating word (DECENT 1-15, PRETTY GOOD 16-25, VERY GOOD 26-29, FANTASTIC 30,
@@ -109,7 +109,14 @@ eperdeme; features live on their own branches and are merged in from there.
   pet goes off, the main screen shows where it is and the countdown, and it
   comes back with an item from the bag's own list (the coast heals, the forest
   has balls, each training ground leans toward one vitamin, more so on long
-  trips). Walking 250 / 500 / 1,000 steps while it is away adds a second find.
+  trips; an hour's trip adds a Hyper Potion and an Ultra Ball). Fork: a trip
+  also brings extra finds from the same table, rolled when it sets off: 15
+  minutes 1-2 finds (35% for a second), 30 minutes 1-3 (60% for a second, then
+  20% for a third), an hour 2-3 (always a second, 40% for a third); each trip
+  length's card says so. Walking 250 / 500 / 1,000 steps while it is away adds
+  one more, the walk bonus, listed last on the chest. The extras are kept in
+  two of the v8 checkpoint's reserved bytes (104, 105), which older saves have
+  as zero, i.e. none.
   The second rim page is a journal: today's steps, the daily step goals and
   trips taken. The idea and the numbers follow johanvanhelden/TamaPoke (MIT);
   the code, destinations and finds are this fork's. The trip lives in a v8
@@ -136,7 +143,7 @@ eperdeme; features live on their own branches and are merged in from there.
   dots follow the bottom curve of the glass, with the pet's stop as a white ring.
   Explore, Adventure and the Bag gained a "tap: back" too. `swipe_test` pins the
   order, the rim run through each group, the tabs and the back taps.
-- **Explore has a cost and stakes**: starting one takes 6 energy (the button
+- **Explore has a cost and stakes**: starting one takes 3 energy (the button
   says so, and greys out with a "Too tired to explore" note below it). It always
   fights with the whole team, the pet and then the party in order, never with
   whatever the gym / link picker last chose. A win or a catch is at most +8 joy

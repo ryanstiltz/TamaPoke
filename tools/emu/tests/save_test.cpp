@@ -88,7 +88,7 @@ int main(){
   pet.tiltHi = 17; pet.laneHi = 26; pet.rhyHi = 44; pet.memoHi = 11;   // fork: v7 records
   pet.braceHi = 23; pet.sumoHi = 31; pet.strikeHi = 19; pet.catchHi = 27; pet.balHi = 25;
   pet.advEnd = 1765001800u; pet.advSite = ADV_SITE_SNOW; pet.advMinutes = 60;   // fork: v8, a trip under way
-  pet.advFind = IT_CARBOS; pet.advBonus = IT_POTION; pet.advSteps = 640; pet.advTrips = 9;
+  pet.advFind = IT_CARBOS; pet.advBonus = IT_POTION; pet.advSteps = 640; pet.advTrips = 9; pet.advExtra[0] = IT_IRON; pet.advExtra[1] = IT_JUDGELENS;
   pet.bond = 77; pet.careMistakes = 2; pet.weight = 55;
   pet.dexReg[0] = 0x5A; pet.dexReg[9] = 0xC3; pet.dexShinyReg[3] = 0x11;
   for (int i=0;i<PARTY_SLOTS;i++){ PartyMon m; m.dex=20+i*7; m.level=40+i;
@@ -226,7 +226,8 @@ int main(){
   ck(p2.braceHi==23 && p2.sumoHi==31 && p2.strikeHi==19 && p2.catchHi==27 && p2.balHi==25,
      "and the fork's second five (v7 checkpoint)");
   ck(p2.advEnd==1765001800u && p2.advSite==ADV_SITE_SNOW && p2.advMinutes==60 && p2.advFind==IT_CARBOS &&
-     p2.advBonus==IT_POTION && p2.advSteps==640 && p2.advTrips==9, "an Adventure under way survives a restart (v8)");
+     p2.advBonus==IT_POTION && p2.advSteps==640 && p2.advTrips==9 &&
+     p2.advExtra[0]==IT_IRON && p2.advExtra[1]==IT_JUDGELENS, "an Adventure under way survives a restart (v8), extra finds too");
   ck(p2.bond==77 && p2.careMistakes==2 && p2.weight==55, "bond, mistakes, weight");
   // A superset, not an equality: begin() re-registers the LIVE species on every
   // load (pet.cpp:1011, seeding the dex for saves older than it existed), so

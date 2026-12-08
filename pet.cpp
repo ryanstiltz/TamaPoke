@@ -194,7 +194,8 @@ static constexpr size_t PLAYER_FIXED_V7 = 92;   // v7 (fork): + tiltHi (72), lan
                                                 //   fishHi (88) later took two of the reserved bytes: every
                                                 //   earlier write zeroed them, so an old save reads no record
 static constexpr size_t PLAYER_FIXED = 108;     // v8 (fork): + advEnd (92), advSite (96), advMinutes (97),
-                                                //   advFind (98), advBonus (99), advSteps (100), advTrips (102), res (104..107)
+                                                //   advFind (98), advBonus (99), advSteps (100), advTrips (102), res (104..107);
+                                                //   fork: advExtra (104, 105), 0 = none in older saves
 static constexpr size_t PLAYER_CAP = 1024;   // 512 before the four origin dexes
 static constexpr size_t PLAYER_DEX_BYTES = (DEX_COUNT + 7) / 8;
 // DERIVED from the tables, never restated: CLAUDE.md § "sizeof(PartyMon) is
@@ -266,6 +267,7 @@ bool Pet::savePlayerSnapshot() {
   buf[99] = advBonus;                             // v8
   ckptWr16(buf + 100, advSteps);                  // v8
   ckptWr16(buf + 102, advTrips);                  // v8
+  buf[104] = advExtra[0]; buf[105] = advExtra[1]; // v8 reserved -> extra finds
 
   CkptCursor cur{ buf, PLAYER_FIXED, PLAYER_CAP - CKPT_CRC };
   cur.put(dexReg, sizeof(dexReg));
@@ -395,9 +397,11 @@ bool Pet::loadPlayerSnapshot() {
     advBonus = buf[99];
     advSteps = ckptRd16(buf + 100);
     advTrips = ckptRd16(buf + 102);
+    advExtra[0] = itemValid(buf[104]) ? buf[104] : ITEM_NONE;
+    advExtra[1] = itemValid(buf[105]) ? buf[105] : ITEM_NONE;
     // a damaged or foreign trip is dropped, not drawn with a bad index
     if (advEnd && (advSite >= ADV_SITE_COUNT || advDurIndex(advMinutes) < 0 || !itemValid(advFind))) advEnd = 0;
-    if (!advEnd) { advSite = ADV_SITE_NONE; advMinutes = 0; advFind = advBonus = ITEM_NONE; advSteps = 0; }
+    if (!advEnd) { advSite = ADV_SITE_NONE; advMinutes = 0; advFind = advBonus = advExtra[0] = advExtra[1] = ITEM_NONE; advSteps = 0; }
   }
 
   CkptCursor cur{ buf, fixed, body };
@@ -467,7 +471,7 @@ void Pet::begin() {
   braceHi = sumoHi = strikeHi = catchHi = balHi = 0;
   fishHi = 0;
   advEnd = 0; advSite = ADV_SITE_NONE; advMinutes = 0;
-  advFind = advBonus = ITEM_NONE; advSteps = 0; advTrips = 0;
+  advFind = advBonus = advExtra[0] = advExtra[1] = ITEM_NONE; advSteps = 0; advTrips = 0;
   stepsUnsaved = 0;
   stepToastUntil = 0;
   stepToastSteps = 0;
@@ -2805,7 +2809,7 @@ uint8_t Pet::advCanStart(uint8_t minutes, uint32_t now) const {
   return ADV_OK;
 }
 
-bool Pet::advStart(uint8_t site, uint8_t minutes, uint32_t now, uint16_t roll, uint16_t bonusRoll) {
+bool Pet::advStart(uint8_t site, uint8_t minutes, uint32_t now, uint16_t roll, uint16_t bonusRoll, uint32_t extraRoll) {
   if (site >= ADV_SITE_COUNT || advCanStart(minutes, now) != ADV_OK) return false;
   ItemKey find = advRollFind(site, minutes, roll);
   if (find == ITEM_NONE) return false;
@@ -2815,6 +2819,8 @@ bool Pet::advStart(uint8_t site, uint8_t minutes, uint32_t now, uint16_t roll, u
   advMinutes = minutes;
   advFind = find;
   advBonus = advRollFind(site, minutes, bonusRoll);
+  advExtra[0] = advExtra[1] = ITEM_NONE;
+  advRollExtras(site, minutes, extraRoll, advExtra);
   advSteps = 0;
   save();
   return true;
@@ -2826,11 +2832,14 @@ void Pet::advTick(uint32_t now) {
   if (advEnd - now > span) { advEnd = now + span; pendingSave = true; }
 }
 
-uint8_t Pet::advClaim(uint32_t now, ItemKey out[2]) {
+uint8_t Pet::advClaim(uint32_t now, ItemKey out[ADV_GOT_MAX]) {
   if (!advReady(now)) return 0;
   uint8_t n = 0;
   if (itemValid(advFind)) out[n++] = advFind;
+  for (uint8_t i = 0; i < ADV_EXTRA_MAX; i++)
+    if (itemValid(advExtra[i])) out[n++] = advExtra[i];
   if (advBonusEarned() && itemValid(advBonus)) out[n++] = advBonus;
+  advExtra[0] = advExtra[1] = ITEM_NONE;
   advEnd = 0;
   advSite = ADV_SITE_NONE;
   advMinutes = 0;

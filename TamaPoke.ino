@@ -918,8 +918,9 @@ uint8_t advPickSite = 0;
 uint8_t advPickDur = 1;       // 30 minutes
 StrId advMsg = S_ADV_BUSY;
 uint64_t advMsgUntil = 0;
-ItemKey advGot[2] = {};
+ItemKey advGot[ADV_GOT_MAX] = {};
 uint8_t advGotN = 0;
+bool advGotBonus = false;   // the last of advGot is the walk bonus
 uint64_t advGotUntil = 0;
 bool exploreHard = false;
 uint8_t exploreRegion = 0xFF;
@@ -5796,19 +5797,26 @@ static void advTitle(const char *s) { drawTitlePill(s); }   // fork: the unclipp
 
 static void advOverlays() {
   if (deadlinePending(advGotUntil) && advGotN) {
-    int h = 70 + advGotN * 48;
+    // up to four rows: the find, any extra finds, and the walk bonus last
+    const int rowH = advGotN > 2 ? 40 : 48;
+    int h = 62 + advGotN * rowH + (advGotBonus ? 22 : 8);
     int y = CY - h / 2;
     advCard(66, y, 334, h, UI_WHITE, UI_INK);
     advText(T(S_ADV_BACK), CX, y + 18, 2, UI_INK);
     for (uint8_t i = 0; i < advGotN; i++) {
-      int ry = y + 50 + i * 48;
-      advItemIcon(advGot[i], 100, ry, 2);
+      int ry = y + 50 + i * rowH;
+      advItemIcon(advGot[i], 100, ry - (rowH < 48 ? 4 : 0), 2);
       gfx->setTextSize(2);
       gfx->setTextColor(UI_INK);
-      gfx->setCursor(144, ry + 10);
+      gfx->setCursor(144, ry + 10 - (rowH < 48 ? 4 : 0));
       gfx->print(itemEntry(advGot[i]).name);
+      if (advGotBonus && i == advGotN - 1) {   // the walk bonus is marked as such
+        gfx->setTextSize(1);
+        gfx->setTextColor(UI_BAR_OK);
+        gfx->setCursor(144, ry + 28 - (rowH < 48 ? 4 : 0));
+        gfx->print(T(S_ADV_BONUS_OK));
+      }
     }
-    if (advGotN > 1) advText(T(S_ADV_BONUS_OK), CX, y + h - 22, 1, UI_INK_SOFT);
   } else if (deadlinePending(advMsgUntil)) {
     advCard(66, CY - 26, 334, 52, UI_WHITE, UI_INK);
     advText(T(advMsg), CX, CY - 7, 2, UI_INK);
@@ -5844,9 +5852,12 @@ static void renderAdvPlan(uint32_t now) {
     if (sel) gfx->drawRoundRect(x + 2, ADV_DUR_Y + 2, ADV_DUR_W - 4, ADV_DUR_H - 4, 12, UI_WHITE);
     char b[16];
     snprintf(b, sizeof(b), T(S_ADV_MIN_FMT), (unsigned)ADV_MINUTES[i]);
-    advText(b, x + ADV_DUR_W / 2, ADV_DUR_Y + 14, 2, sel ? UI_WHITE : UI_INK);
+    advText(b, x + ADV_DUR_W / 2, ADV_DUR_Y + 10, 2, sel ? UI_WHITE : UI_INK);
     snprintf(b, sizeof(b), T(S_ADV_ENE_FMT), (unsigned)ADV_ENERGY[i]);
-    advText(b, x + ADV_DUR_W / 2, ADV_DUR_Y + 42, 1, sel ? UI_WHITE : afford ? UI_INK_SOFT : UI_BAR_BAD);
+    advText(b, x + ADV_DUR_W / 2, ADV_DUR_Y + 34, 1, sel ? UI_WHITE : afford ? UI_INK_SOFT : UI_BAR_BAD);
+    // how many finds it brings, before the walk bonus
+    snprintf(b, sizeof(b), T(S_ADV_FINDS_FMT), 1u + advExtraMin(i), 1u + advExtraMax(i));
+    advText(b, x + ADV_DUR_W / 2, ADV_DUR_Y + 48, 1, sel ? UI_WHITE : UI_INK_SOFT);
   }
 
   bool live = pet.advCanStart(ADV_MINUTES[advPickDur], now) == ADV_OK;
@@ -5992,8 +6003,10 @@ void advTap(int x, int y) {
   uint32_t now = advNow();
   if (pet.advOnTrip()) {
     if (pet.advReady(now) && advIn(x, y, ADV_CARD_X, ADV_GO_Y, ADV_CARD_W, ADV_GO_H)) {
-      ItemKey got[2];
+      ItemKey got[ADV_GOT_MAX];
+      advGotBonus = pet.advBonusEarned() && itemValid(pet.advBonus);
       advGotN = pet.advClaim(now, got);
+      if (!advGotN) advGotBonus = false;
       for (uint8_t i = 0; i < advGotN; i++) { advGot[i] = got[i]; bag.add(got[i]); }
       advGotUntil = deadlineIn(4000);
       sfxPlay(SFX_MEDAL);
@@ -6017,7 +6030,8 @@ void advTap(int x, int y) {
     uint8_t minutes = ADV_MINUTES[advPickDur];
     uint8_t why = pet.advCanStart(minutes, now);
     if (why == ADV_OK &&
-        pet.advStart(advPickSite, minutes, now, (uint16_t)random(0, 65536), (uint16_t)random(0, 65536))) {
+        pet.advStart(advPickSite, minutes, now, (uint16_t)random(0, 65536), (uint16_t)random(0, 65536),
+                     ((uint32_t)random(0, 65536) << 16) | (uint32_t)random(0, 65536))) {
       sfxPlay(SFX_BYE);
       return;
     }

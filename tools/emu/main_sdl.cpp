@@ -113,6 +113,10 @@ void startBattle(int16_t dex, uint8_t lvl);
 extern Combatant btlYou, btlFoe;
 extern uint64_t btlLungeUntil[2], btlHitUntil[2];
 extern uint8_t btlMenu;
+extern ItemKey advGot[ADV_GOT_MAX];
+extern uint8_t advGotN;
+extern bool advGotBonus;
+extern uint64_t advGotUntil;
 void startTrainerBattle(uint8_t idx, bool hard);
 uint8_t currentExploreRegion();
 bool startWildBattle(uint8_t region, bool hard);
@@ -365,9 +369,19 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   else if (!strcmp(screen, "adventure")) { advOpen = true; advPickSite = 2; advPickDur = 1; }
   else if (!strcmp(screen, "advtrip") || !strcmp(screen, "advready")) {
     pet.energy = 90;
-    pet.advStart(ADV_SITE_COAST, 30, advNow(), 1234, 77);
+    pet.advStart(ADV_SITE_COAST, 30, advNow(), 1234, 77, 0x2468ACEu);
     if (!strcmp(screen, "advready")) { pet.advEnd = advNow() - 1; pet.advSteps = 500; }
     else { pet.advEnd = advNow() + 14 * 60 + 58; pet.advSteps = 180; }
+    advOpen = true;
+  }
+  else if (!strcmp(screen, "advgot")) {   // the chest opened: a find, two extras, the walk bonus
+    pet.energy = 90;
+    pet.advStart(ADV_SITE_FOREST, 60, advNow(), 1234, 77, 0x2468ACEu);
+    pet.advExtra[0] = IT_ULTRABALL; pet.advExtra[1] = IT_JUDGELENS;
+    pet.advEnd = advNow() - 1; pet.advSteps = 1000;
+    advGotBonus = true;
+    advGotN = pet.advClaim(advNow(), advGot);
+    advGotUntil = deadlineIn(60000);
     advOpen = true;
   }
   else if (!strcmp(screen, "advjournal")) {
@@ -375,7 +389,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   }
   else if (!strcmp(screen, "advmain")) {   // the main screen while it is away
     pet.energy = 90;
-    pet.advStart(ADV_SITE_VOLCANO, 60, advNow(), 9, 9);
+    pet.advStart(ADV_SITE_VOLCANO, 60, advNow(), 9, 9, 0x2468ACEu);
   }
   else if (!strcmp(screen, "gyms")) { gymOpen = true; }
   else if (!strcmp(screen, "gympick")) { gymOpen = true; gymPick = true; }
