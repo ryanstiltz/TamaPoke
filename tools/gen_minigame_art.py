@@ -242,49 +242,7 @@ CHEST = grid([
     "................",
 ])
 
-# Adventure "may find" icons: a spray potion and a vitamin bottle whose
-# label colour says the stat (red Attack, blue Defence, yellow Speed).
-POTION = grid([
-    "................",
-    "......kkkk......",
-    "......kSSk......",
-    ".....kkkkkk.....",
-    ".....kssssk.....",
-    "....kllllllk....",
-    "...kllwllllLk...",
-    "...klwlllllLk...",
-    "...kllllllLLk...",
-    "...kPPPPPPPPk...",
-    "...kPwwPPPPPk...",
-    "...kPPPPPPPPk...",
-    "...kllllllLLk...",
-    "....kLLLLLLk....",
-    ".....kkkkkk.....",
-    "................",
-])
-
-def vitamin(lab, dark):
-    rows = [
-        "................",
-        ".....kkkkkk.....",
-        ".....kSSSSk.....",
-        ".....kkkkkk.....",
-        "....kwwwwwwk....",
-        "...kwwwwwwwsk...",
-        "...k111111112k..",
-        "...k1ww111112k..",
-        "...k111111112k..",
-        "...k111111112k..",
-        "...k122222222k..",
-        "...kwwwwwwwssk..",
-        "...kwwwwwwwssk..",
-        "....kssssssk....",
-        ".....kkkkkk.....",
-        "................",
-    ]
-    return grid([r.replace('1', lab).replace('2', dark) for r in rows])
-
-VIT_ATK, VIT_DEF, VIT_SPE = vitamin('r', 'R'), vitamin('B', 'N'), vitamin('f', 'Y')
+# (The Adventure item icons are pokesprite's now: tools/gen_item_icons.py.)
 
 SPRITES = [
     ('ROCK', [ROCK], 'Brace / Catch: a falling rock'),
@@ -293,8 +251,6 @@ SPRITES = [
     ('SPARK', SPARK, 'Brace: perfect-timing sparkle, 2 frames'),
     ('LOG', LOG, 'Balance: rolling log, 4 frames (32x32)'),
     ('CHEST', [CHEST], 'Adventure: the chest at the end of the route'),
-    ('POTION', [POTION], 'Adventure: potion icon'),
-    ('VIT', [VIT_ATK, VIT_DEF, VIT_SPE], 'Adventure: vitamin icons, Attack / Defence / Speed'),
 ]
 
 def draw_map(img, rows, x, y, s, tint=None):

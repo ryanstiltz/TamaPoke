@@ -250,7 +250,9 @@ int main(){
   {
     clearAll();
     onSwipe(1);
-    const bool p1 = partyOpen;
+    const bool p0 = bagOpen;           // fork: the bag sits between the pet and the team
+    onSwipe(1);
+    const bool p1 = partyOpen && p0;
     onSwipe(1);
     const bool p2 = medalsOpen && medalsPage == 0;
     onRim(1);
@@ -258,7 +260,7 @@ int main(){
     onSwipe(1);
     const bool p3 = playerOpen;
     if (!p1 || !p2 || !p2b || !p3) {
-      printf("FAIL  medals     left side is not PARTY, MEDALS (today, then medals), PLAYER (%d%d%d%d)\n", p1, p2, p2b, p3); bad++;
+      printf("FAIL  medals     left side is not BAG, PARTY, MEDALS (today, then medals), PLAYER (%d%d%d%d)\n", p1, p2, p2b, p3); bad++;
     } else printf("PASS  %-10s left side is PARTY, MEDALS (today first, rim to medals), PLAYER\n", "medals");
     onSwipe(-1);
     if (!medalsOpen || medalsPage != 0) {

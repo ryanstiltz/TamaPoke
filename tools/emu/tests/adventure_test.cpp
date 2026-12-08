@@ -25,7 +25,7 @@ int main(){
     bool allValid = true, masterShort = false, masterLong = false;
     for (uint8_t s = 0; s < ADV_SITE_COUNT; s++)
       for (uint8_t d = 0; d < ADV_DUR_COUNT; d++)
-        for (uint32_t r = 0; r < 65536; r += 7) {
+        for (uint32_t r = 0; r < 65536; r++) {
           ItemKey k = advRollFind(s, ADV_MINUTES[d], (uint16_t)r);
           if (!itemValid(k)) allValid = false;
           if (k == IT_MASTERBALL) (ADV_MINUTES[d] < 60 ? masterShort : masterLong) = true;

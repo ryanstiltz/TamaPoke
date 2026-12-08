@@ -8,6 +8,7 @@
 #include "party.h"
 #include "battle.h"
 #include "audio.h"
+#include "inventory.h"
 void openJukebox();
 extern uint8_t jukePage;
 #include <chrono>
@@ -118,6 +119,11 @@ bool startWildBattle(uint8_t region, bool hard);
 void onTap(int16_t x, int16_t y);   // the first-boot shots tap their way in
 extern bool exploreOpen, gymOpen, playerOpen, medalsOpen;
 extern bool advOpen;
+extern bool bagOpen;
+extern ItemKey bagInfo;
+extern uint8_t bagPage;
+extern uint64_t feedMenuUntil;
+extern uint8_t btlMsgCount;
 extern uint8_t sumoPhase, sumoWindow;
 extern float sumoP, sumoRatio;
 extern uint32_t sumoPhaseAt;
@@ -312,6 +318,12 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   else if (!strcmp(screen, "btlmenu")) { startTrainerBattle(3, false); }
   else if (!strcmp(screen, "btlswitch")) { startTrainerBattle(3, false); btlMenu = 2; }
   else if (!strcmp(screen, "btlmoves")) { startTrainerBattle(3, false); btlMenu = 1; }
+  else if (!strcmp(screen, "btlbag")) {                   // the battle bag, with its pictures
+    bag.add(IT_GREATBALL, 3); bag.add(IT_SUPERPOTION, 2); bag.add(IT_FULLHEAL, 1);
+    startWildBattle(currentExploreRegion(), false); btlMenu = 3; btlMsgCount = 0;
+  }
+  else if (!strcmp(screen, "feed")) { feedMenuUntil = deadlineIn(60000); }
+  else if (!strcmp(screen, "advforest")) { advOpen = true; advPickSite = 1; advPickDur = 2; }
   else if (!strcmp(screen, "battleanim")) {
     startBattle(9, 50);
     btlFoe.hp = btlFoe.maxHp / 3;      // bar mid-drain
@@ -446,6 +458,16 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   else if (!strcmp(screen, "memory")) { startMemoryGame(); }
   else if (!strcmp(screen, "brace")) {                    // braced, finger held mid-screen
     startBraceGame(); gGameTouch = true; gGameTX = 233; gGameTY = 300;
+  }
+  else if (!strncmp(screen, "bagpage", 7) || !strncmp(screen, "baginfo", 7)) {   // the bag page, a full one
+    const ItemKey all[] = { IT_POKEBALL, IT_GREATBALL, IT_ULTRABALL, IT_MASTERBALL, IT_POTION, IT_SUPERPOTION,
+                            IT_FULLHEAL, IT_PROTEIN, IT_IRON, IT_SWEETAPPLE, IT_ORANBERRY, IT_LUMBERRY,
+                            IT_SWEETHEART, IT_SOAP, IT_SPONGE };
+    for (ItemKey k : all) bag.add(k, (uint8_t)(1 + (k * 7) % 12));
+    bagOpen = true;
+    const char *w = screen + 7;   // bagpage2 = page 2; baginfo<key> = that item's card
+    if (!strncmp(screen, "bagpage", 7) && *w) bagPage = (uint8_t)(atoi(w) - 1);
+    if (!strncmp(screen, "baginfo", 7)) bagInfo = (ItemKey)(*w ? atoi(w) : IT_GREATBALL);
   }
   else if (!strcmp(screen, "sumo")) { startSumoGame(); }
   else if (!strcmp(screen, "sumotired")) {                // a window just ran dry, a little ahead

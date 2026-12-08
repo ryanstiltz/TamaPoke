@@ -57,17 +57,17 @@ int main(){
 
   // ---- weighted drops ------------------------------------------------------
   uint32_t total = grown.weightTotal();
-  ck(total == 120, "the drop table weighs what the catalogue says");
+  ck(total == 167, "the drop table weighs what the catalogue says");   // 120 + the fork's care items (47)
   ck(grown.weightedDrop(0)==IT_POKEBALL, "roll 0 lands on the first weight");
-  ck(grown.weightedDrop(total-1)==IT_CARBOS, "and the last roll on the last");
-  // The Master Ball is weight 1 of 120: it must be reachable and must not be
+  ck(grown.weightedDrop(total-1)==IT_SPONGE, "and the last roll on the last");
+  // The Master Ball is weight 1 of 167: it must be reachable and must not be
   // reachable one roll either side, or "rare" is an accident of arithmetic.
   uint32_t master = 0;
   for (uint32_t r=0;r<total;r++) if (grown.weightedDrop(r)==IT_MASTERBALL) master++;
   ck(master==1, "the master ball is exactly one roll in the whole table");
 
   ItemKey ex[1] = { IT_POKEBALL };
-  ck(grown.weightTotal(ex,1)==90, "excluding an item removes its weight");
+  ck(grown.weightTotal(ex,1)==137, "excluding an item removes its weight");
   bool never=true;
   for (uint32_t r=0;r<90;r++) if (grown.weightedDrop(r,ex,1)==IT_POKEBALL) never=false;
   ck(never, "and it can no longer be drawn");

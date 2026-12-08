@@ -43,7 +43,7 @@ inline uint16_t advStepGoal(uint8_t minutes) {
 // One possible find: the item, its weight, and the shortest trip it turns up on.
 // Longer trips add the rarer rows, so they are worth more without a separate rule.
 struct AdvFind { ItemKey item; uint8_t weight; uint8_t minMinutes; };
-#define ADV_FINDS_MAX 6
+#define ADV_FINDS_MAX 8
 
 // Scenery ids, the sketch's Biome enum values (static_assert'ed there).
 enum : uint8_t { ADV_BIOME_BEACH = 1, ADV_BIOME_FOREST = 2, ADV_BIOME_VOLCANO = 3,
@@ -53,27 +53,33 @@ struct AdvSite {
   uint8_t biome;
   uint8_t findCount;
   AdvFind finds[ADV_FINDS_MAX];
-  ItemKey icon[3];   // MAY FIND on the hub, one per kind of picture; ITEM_NONE ends it
+  ItemKey icon[4];   // MAY FIND on the hub, one per kind of picture; ITEM_NONE ends it
 };
 
-// Coast heals, the forest is for balls, and the three training grounds each
-// lean toward one vitamin, more so on longer trips.
+// Coast heals and washes (soap, sea sponges), the forest is for balls and
+// berries, and the three training grounds each lean toward one vitamin, more so
+// on longer trips, with one care item each.
 static const AdvSite ADV_SITES[ADV_SITE_COUNT] = {
-  { ADV_BIOME_BEACH, 5, { { IT_POTION, 40, 15 }, { IT_SUPERPOTION, 30, 15 }, { IT_FULLHEAL, 20, 15 },
-                          { IT_HYPERPOTION, 25, 30 }, { IT_GREATBALL, 10, 15 } },
-    { IT_POTION, IT_GREATBALL, ITEM_NONE } },
-  { ADV_BIOME_FOREST, 6, { { IT_POKEBALL, 40, 15 }, { IT_GREATBALL, 30, 15 }, { IT_POTION, 15, 15 },
-                           { IT_ULTRABALL, 20, 30 }, { IT_ULTRABALL, 15, 60 }, { IT_MASTERBALL, 1, 60 } },
-    { IT_POKEBALL, IT_POTION, ITEM_NONE } },
-  { ADV_BIOME_VOLCANO, 6, { { IT_PROTEIN, 15, 15 }, { IT_POTION, 40, 15 }, { IT_FULLHEAL, 25, 15 },
-                            { IT_PROTEIN, 35, 30 }, { IT_SUPERPOTION, 15, 30 }, { IT_PROTEIN, 60, 60 } },
-    { IT_PROTEIN, IT_POTION, ITEM_NONE } },
-  { ADV_BIOME_MOUNTAIN, 6, { { IT_IRON, 15, 15 }, { IT_POTION, 40, 15 }, { IT_FULLHEAL, 25, 15 },
-                             { IT_IRON, 35, 30 }, { IT_SUPERPOTION, 15, 30 }, { IT_IRON, 60, 60 } },
-    { IT_IRON, IT_POTION, ITEM_NONE } },
-  { ADV_BIOME_SNOW, 6, { { IT_CARBOS, 15, 15 }, { IT_POTION, 40, 15 }, { IT_FULLHEAL, 25, 15 },
-                         { IT_CARBOS, 35, 30 }, { IT_SUPERPOTION, 15, 30 }, { IT_CARBOS, 60, 60 } },
-    { IT_CARBOS, IT_POTION, ITEM_NONE } },
+  { ADV_BIOME_BEACH, 7, { { IT_POTION, 40, 15 }, { IT_SUPERPOTION, 30, 15 }, { IT_FULLHEAL, 20, 15 },
+                          { IT_HYPERPOTION, 25, 30 }, { IT_GREATBALL, 10, 15 },
+                          { IT_SOAP, 20, 15 }, { IT_SPONGE, 15, 15 } },
+    { IT_POTION, IT_SPONGE, IT_GREATBALL, ITEM_NONE } },
+  { ADV_BIOME_FOREST, 8, { { IT_POKEBALL, 40, 15 }, { IT_GREATBALL, 30, 15 }, { IT_POTION, 15, 15 },
+                           { IT_ULTRABALL, 20, 30 }, { IT_ULTRABALL, 15, 60 }, { IT_MASTERBALL, 1, 60 },
+                           { IT_ORANBERRY, 25, 15 }, { IT_LUMBERRY, 15, 15 } },
+    { IT_POKEBALL, IT_ORANBERRY, IT_LUMBERRY, ITEM_NONE } },
+  { ADV_BIOME_VOLCANO, 7, { { IT_PROTEIN, 15, 15 }, { IT_POTION, 40, 15 }, { IT_FULLHEAL, 25, 15 },
+                            { IT_PROTEIN, 35, 30 }, { IT_SUPERPOTION, 15, 30 }, { IT_PROTEIN, 60, 60 },
+                            { IT_SOAP, 15, 15 } },
+    { IT_PROTEIN, IT_POTION, IT_SOAP, ITEM_NONE } },
+  { ADV_BIOME_MOUNTAIN, 7, { { IT_IRON, 15, 15 }, { IT_POTION, 40, 15 }, { IT_FULLHEAL, 25, 15 },
+                             { IT_IRON, 35, 30 }, { IT_SUPERPOTION, 15, 30 }, { IT_IRON, 60, 60 },
+                             { IT_SWEETAPPLE, 15, 15 } },
+    { IT_IRON, IT_POTION, IT_SWEETAPPLE, ITEM_NONE } },
+  { ADV_BIOME_SNOW, 7, { { IT_CARBOS, 15, 15 }, { IT_POTION, 40, 15 }, { IT_FULLHEAL, 25, 15 },
+                         { IT_CARBOS, 35, 30 }, { IT_SUPERPOTION, 15, 30 }, { IT_CARBOS, 60, 60 },
+                         { IT_SWEETHEART, 15, 15 } },
+    { IT_CARBOS, IT_POTION, IT_SWEETHEART, ITEM_NONE } },
 };
 
 // The find for a roll (any 16-bit random number) on a trip of these minutes.

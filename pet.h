@@ -311,6 +311,11 @@ public:
   void feed();              // baya roja (compatibilidad)
   void feedBerry(uint8_t color);  // 0 roja, 1 azul, 2 verde
   void feedCandy();
+  // Fork: a bag care item (CARE_*). CARE_USED when it took, CARE_CANT when the
+  // pet cannot take it now (an egg, asleep for food, a ceremony), CARE_NO_NEED
+  // when it would do nothing -- so the caller does not spend the item.
+  enum : uint8_t { CARE_USED = 0, CARE_CANT, CARE_NO_NEED };
+  uint8_t useCareItem(uint8_t care);
   bool lovesBerry(uint8_t color) const {
     return !isEgg() && (speciesId % 3) == color;  // gusto oculto por especie
   }

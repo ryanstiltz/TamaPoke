@@ -47,6 +47,9 @@ extern uint8_t trainPage;
 void onSwipe(int dir);
 extern bool tiltOpen, laneOpen, rhyOpen, seqOpen, braceOpen, sumoOpen, strikeOpen, catchOpen, balOpen;
 int uiBagRowCenterY(int i);
+int uiBagUseCenterY();
+void onSwipe(int dir);
+extern ItemKey bagInfo;
 extern uint8_t movePickSlot, movePickPage;
 extern bool battleOpen, btlOver, btlWon;
 extern Combatant btlYou, btlFoe;
@@ -235,17 +238,23 @@ int main(int argc, char **argv) {
   }
   printf("PASS: menu STATS row opens the stats card page\n");
 
-  // The row BELOW it is the bag, and it must be its own row rather than more of
-  // row 0's hit area -- which is how the tap above used to land.
+  // The row BELOW it is its own row rather than more of row 0's hit area --
+  // which is how the tap above used to land. Fork: the bag left the menu for
+  // the swipe row, so row 1 is the Pokedex now and must not open the bag.
   cardOpen = false;
   click(233, 60);
   click(233, uiMenuRowCenterY(1));
-  if (!bagOpen || cardOpen) {
-    printf("FAIL: BAG row -> bagOpen=%d cardOpen=%d (want 1,0)\n",
+  if (bagOpen || cardOpen) {
+    printf("FAIL: menu row 1 -> bagOpen=%d cardOpen=%d (want 0,0)\n",
            (int)bagOpen, (int)cardOpen);
     return 1;
   }
-  printf("PASS: menu BAG row opens the bag\n");
+  printf("PASS: menu row 1 is its own row, and the bag is no longer in the menu\n");
+  extern bool galleryOpen, menuOpen;
+  galleryOpen = menuOpen = false;
+  onSwipe(1);   // the bag is the stop just left of the pet
+  if (!bagOpen) { printf("FAIL: swiping right from the pet did not open the bag\n"); return 1; }
+  printf("PASS: the bag is the stop left of the pet\n");
 
   pet.trAtk = 0;
   pet.saveNow();
@@ -258,6 +267,12 @@ int main(int argc, char **argv) {
     return 1;
   }
   click(233, uiBagRowCenterY(proteinRow));
+  if (bagInfo != IT_PROTEIN || pet.trAtk != 0) {
+    printf("FAIL: tapping Protein should open its card and use nothing (card=%u atk=%u)\n", bagInfo, pet.trAtk);
+    return 1;
+  }
+  printf("PASS: tapping an item opens its card without using it\n");
+  click(233, uiBagUseCenterY());
   uint8_t trainedAtk = pet.trAtk;
   Pet afterVitamin;
   afterVitamin.begin();

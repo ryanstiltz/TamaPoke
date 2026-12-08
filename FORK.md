@@ -57,6 +57,19 @@ eperdeme; features live on their own branches and are merged in from there.
   the code, destinations and finds are this fork's. The trip lives in a v8
   player checkpoint (108 bytes); older saves load with no trip. `adventure_test`
   pins the rules and `powerloss_test` loads an upstream v6 save.
+- **The bag is a page** on the swipe row, between Party and the pet (it left
+  the menu). Each item shows its picture (pokesprite's item sprites, via
+  `tools/gen_item_icons.py`), name and count. Tapping one opens a card with
+  what it is and what it does in numbers: a ball's catch odds and grade, a
+  potion's HP, a vitamin's training against its IV limit, a care item's effect
+  on food, joy, hygiene and bond. Only vitamins and care items have a USE
+  button. The same pictures show in the battle bag, the feed menu, the Adventure
+  cards, and wherever an item is found (wild wins, gym wins, step goals).
+- **Care items**: Sweet Apple, Oran Berry, Lum Berry, Sweet Heart, Soap and
+  Sponge (`CARE_FX` in `items.h`, applied by `Pet::useCareItem`). Each does a
+  care action better than the free button, and they drop from wild wins, gym
+  wins, step goals and Adventure trips. The free feed and clean buttons stay.
+  `care_test` pins them.
 - **Console commands**
   - `FLIP`, `FLIP 0`, `FLIP 1`: toggle or set the display flip (saved).
   - `TLOG`, `TLOG 0`, `TLOG 1`: print every touch gesture as it resolves

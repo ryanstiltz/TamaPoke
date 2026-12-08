@@ -26,6 +26,14 @@ enum : uint8_t {
   IT_IRON,
   IT_CARBOS,
   // APPEND-ONLY BELOW HERE
+  // Fork (ryanstiltz): care items. Each does one of the care actions, better
+  // than the free button does it (see Pet::useCareItem).
+  IT_SWEETAPPLE,
+  IT_ORANBERRY,
+  IT_LUMBERRY,
+  IT_SWEETHEART,
+  IT_SOAP,
+  IT_SPONGE,
   ITEM_COUNT,
 };
 
@@ -34,6 +42,30 @@ enum ItemCategory : uint8_t {
   IC_HEAL,       // restores HP, in battle or out
   IC_CURE,       // clears an ailment
   IC_TRAIN,      // permanently raises one training stat, out of battle
+  IC_CARE,       // fork: feeds, treats or cleans the pet, out of battle
+};
+
+// What an IC_CARE item does; its param. Pet::useCareItem() applies them.
+enum : uint8_t { CARE_APPLE = 0, CARE_ORAN, CARE_LUM, CARE_SWEET, CARE_SOAP, CARE_SPONGE, CARE_COUNT };
+
+// A care item's effect, as numbers, so the bag's info card shows exactly what
+// Pet::useCareItem() does. The free buttons for comparison: food +25 fullness,
+// a berry +25 (+35 and +10 joy if it is the favourite), candy +10 fullness +12
+// joy +12 weight, cleaning hygiene to 100 and +1 bond.
+struct CareFx {
+  int8_t food, joy, hyg, weight, bond;   // hyg: hygiene gained (100 = spotless)
+  uint8_t berry;                          // 1 blue / 2 green: favourite bonus applies; 0 none
+  bool clean;                             // also clears the mess
+};
+#define CARE_FAV_FOOD 10   // a berry that is the favourite: this much more food,
+#define CARE_FAV_JOY 12    // this much more joy, and a heart
+static const CareFx CARE_FX[CARE_COUNT] = {
+  { 45,  5,   0, 0, 0, 0, false },   // SWEET APPLE: a proper meal
+  { 30,  8,   0, 0, 1, 1, false },   // ORAN BERRY (blue)
+  { 30,  8,   0, 0, 1, 2, false },   // LUM BERRY (green)
+  {  5, 25,   0, 6, 1, 0, false },   // SWEET HEART: joy, at half the candy's weight
+  {  0, 10, 100, 0, 1, 0, true  },   // SOAP: a full bath
+  {  0,  0,  60, 0, 3, 0, true  },   // SPONGE: a gentle wash, for the bond
 };
 
 // A ball whose param is this catches without rolling. It is a sentinel rather
@@ -67,6 +99,36 @@ static const ItemEntry ITEM_TBL[ITEM_COUNT] = {
   { "PROTEIN",      IC_TRAIN, TRAIN_ATK,              5, 8 },
   { "IRON",         IC_TRAIN, TRAIN_DEF,              5, 8 },
   { "CARBOS",       IC_TRAIN, TRAIN_SPE,              5, 8 },
+  { "SWEET APPLE",  IC_CARE,  CARE_APPLE,             0, 10 },
+  { "ORAN BERRY",   IC_CARE,  CARE_ORAN,              0, 9 },
+  { "LUM BERRY",    IC_CARE,  CARE_LUM,               0, 9 },
+  { "SWEET HEART",  IC_CARE,  CARE_SWEET,             0, 6 },
+  { "SOAP",         IC_CARE,  CARE_SOAP,              0, 8 },
+  { "SPONGE",       IC_CARE,  CARE_SPONGE,            0, 5 },
+};
+
+// What each item is, for the bag's info card. English, like the names. The
+// numbers (catch rate, HP, how much a care item gives) are added by the card
+// from the tables themselves, so they cannot drift from what the item does.
+static const char *const ITEM_DESC[ITEM_COUNT] = {
+  "",
+  "A basic ball for catching wild Pokemon.",
+  "A better ball: catches more often than a Poke Ball.",
+  "A high-grade ball: twice the Poke Ball's catch rate.",
+  "The best ball there is. It never fails.",
+  "Spray medicine. Restores HP in a battle.",
+  "Stronger medicine. Restores more HP in a battle.",
+  "Very strong medicine. Restores a lot of HP in a battle.",
+  "Cures poison, burns, sleep, paralysis and freezing in a battle.",
+  "A vitamin that builds Attack training.",
+  "A vitamin that builds Defence training.",
+  "A vitamin that builds Speed training.",
+  "A big, sweet apple. A filling meal.",
+  "A blue berry. A light snack; a treat if it is the favourite.",
+  "A green berry. A light snack; a treat if it is the favourite.",
+  "A heart-shaped chocolate. It loves these, but they add weight.",
+  "A squirt bottle of soap. A full bath that it enjoys.",
+  "A soft sponge. A gentle wash that builds your bond.",
 };
 
 inline bool itemValid(ItemKey k) { return k > ITEM_NONE && k < ITEM_COUNT; }
@@ -81,10 +143,10 @@ inline bool itemIsBall(ItemKey k) {
 // are discarded when it ends -- so a potion in the field would have nothing to
 // act on and would silently vanish.
 inline bool itemUsableInField(ItemKey k) {
-  return itemValid(k) && itemEntry(k).category == IC_TRAIN;
+  return itemValid(k) && (itemEntry(k).category == IC_TRAIN || itemEntry(k).category == IC_CARE);
 }
 // Usable from inside a fight. Training is permanent and belongs to the care
-// sim, so it stays out of the battle bag.
+// sim, so it stays out of the battle bag, and so does care.
 inline bool itemUsableInBattle(ItemKey k) {
-  return itemValid(k) && itemEntry(k).category != IC_TRAIN;
+  return itemValid(k) && itemEntry(k).category != IC_TRAIN && itemEntry(k).category != IC_CARE;
 }

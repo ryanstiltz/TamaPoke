@@ -25,6 +25,7 @@
 #include "linknow.h"
 #include "backs.h"
 #include "minigame_art.h"   // fork: the second batch of games' art
+#include "item_icons.h"     // fork: the bag's item pictures (pokesprite)
 #include "badges.h"
 #include "avatars.h"
 #include <stdarg.h>
@@ -355,13 +356,13 @@ uint8_t cardPage = 0;         // 0 perfil, 1 stats+medallas
 bool menuOpen = false;
 #define MENU_W 280
 #define MENU_X (CX - MENU_W / 2)
-#define MENU_Y 56
-#define MENU_H 354
+#define MENU_Y 80
+#define MENU_H 306
 #define MENU_ROW_H 44
 #define MENU_ROW_GAP 4
-// 7 rows by name: STATS / BAG / POKEDEX / JUKEBOX / SETTINGS / RETIRE / CLOSE.
-// Panel spans (93..373) x (56..410), max corner radius ~226 <= 233 bezel.
-enum : uint8_t { MENU_STATS = 0, MENU_BAG, MENU_DEX, MENU_JUKE, MENU_SETTINGS, MENU_RETIRE, MENU_CLOSE, MENU_ROWS };
+// 6 rows by name: STATS / POKEDEX / JUKEBOX / SETTINGS / RETIRE / CLOSE. (The
+// bag is a stop on the swipe row now.) Panel spans (93..373) x (80..386).
+enum : uint8_t { MENU_STATS = 0, MENU_DEX, MENU_JUKE, MENU_SETTINGS, MENU_RETIRE, MENU_CLOSE, MENU_ROWS };
 #define MENU_ROW_Y(i) (MENU_Y + 11 + (i) * (MENU_ROW_H + MENU_ROW_GAP))
 
 // Jukebox modal, reached from MENU_JUKE. Active track comes from
@@ -930,7 +931,14 @@ uint8_t exploreRegion = 0xFF;
 bool bagOpen = false;
 uint8_t bagPage = 0;
 #define BAG_PER_PAGE 5
-#define BAG_ROW_Y(i) (112 + (i) * 58)
+ItemKey bagInfo = ITEM_NONE;   // fork: the item whose info card is open
+ItemKey gStatusItem = ITEM_NONE;   // fork: a picture beside the status line (a step reward)
+char bagMsg[40] = "";          // a toast over the bag: what the last item did
+uint64_t bagMsgUntil = 0;
+#define BAG_ROW_X 72
+#define BAG_ROW_W 322
+#define BAG_ROW_H 54
+#define BAG_ROW_Y(i) (84 + (i) * 60)
 
 // A wild fight is a different fight, not a trainer fight with a flag: a ball
 // works, the foe can run, and RUN is a roll rather than a certainty. Every one
@@ -978,6 +986,7 @@ uint8_t btlMenu = 0;
 #define BTL_LUNGE_MS 260
 #define BTL_HIT_MS 420
 char btlMsg[6][40];
+ItemKey btlMsgItem[6];   // fork: a picture beside the line, for an item found
 uint8_t btlMsgCount = 0;   // queued lines; a tap shows the next
 #define BTL_CELL_W 160
 #define BTL_CELL_H 54
@@ -1225,8 +1234,8 @@ void uiArc(int cx, int cy, int r, int a0, int a1, int w, uint16_t col) {
 
 // The gesture model. Its tables and handlers live down beside uiCurrentScreen(),
 // but handleTouch() and onSwipe() sit ~1000 lines above them.
-#define TILE_COUNT 8   // PLAYER . MEDALS . PARTY . [PET] . EXPLORE . ADVENTURE . GYM . DEX
-#define TILE_PET 3
+#define TILE_COUNT 9   // PLAYER . MEDALS . PARTY . BAG . [PET] . EXPLORE . ADVENTURE . GYM . DEX
+#define TILE_PET 4
 #define RIM_R0 186     // a drag starting outside this radius pages, not swipes
 #define RIM_STEP 20    // degrees of arc per page
 #define RIM_BAR_R 222  // where the arc scrollbar is drawn
@@ -2478,7 +2487,7 @@ void onSwipeV(int dir) {
   if (pickOpen)     { if (back) pickOpen = false; return; }
   if (lanOpen)      { if (back) { lanLeave(); lanOpen = false; } return; }
   if (trainOpen)    { if (back) trainOpen = false; return; }
-  if (bagOpen)      { if (back) bagOpen = false; return; }
+  if (bagOpen)      { if (back) uiTileGo(TILE_PET); return; }
   if (evoPickOpen)  { if (back) evoPickOpen = false; return; }
   if (movePickOpen) { if (back) movePickOpen = false; return; }
   if (boxOpen) {
@@ -2956,6 +2965,7 @@ void onSwipe(int dir) {
     // A sheet drawn on top of a tile closes first; the axis is underneath it.
     if (galleryDetail) { galleryDetail = 0; galleryPmd.unload(); galleryDirty = true; return; }
     if (partyDetail) { partyDetail = 0; return; }
+    if (bagOpen && bagInfo != ITEM_NONE) { bagInfo = ITEM_NONE; return; }
     if (partyPick) {
       if (!clearHandover()) { sfxPlay(SFX_DENY); return; }
       partyPick = false;
@@ -2973,7 +2983,6 @@ void onSwipe(int dir) {
   // any more, so here horizontal simply backs out.
   if (pickOpen) { pickOpen = false; return; }
   if (trainOpen) { trainTurn(-dir); return; }   // fork: pages, the content follows the finger
-  if (bagOpen) { bagOpen = false; return; }
   if (evoPickOpen) return;
   if (movePickOpen) { movePickOpen = false; return; }
   if (boxOpen) {
@@ -3208,7 +3217,6 @@ void onTap(int16_t x, int16_t y) {
       sfxPlay(SFX_TAP);
       menuOpen = false;
       if (i == MENU_STATS) { cardOpen = true; cardPage = 1; }   // straight to the stats page
-      else if (i == MENU_BAG) { bagOpen = true; bagPage = 0; }
       else if (i == MENU_DEX) { galleryOpen = true; galleryPick = true; galleryPage = 0; rpickPage = 0; galleryDetail = 0; galleryDirty = true; }
       else if (i == MENU_JUKE) { openJukebox(); }
       else if (i == MENU_SETTINGS) { openClock(); }
@@ -5075,6 +5083,7 @@ uint8_t uiCurrentScreen() {
 struct TileDef { uint8_t scr, alt; };
 static const TileDef TILE[TILE_COUNT] = {
   { SCR_PLAYER, SCR_PLAYER }, { SCR_MEDALS, SCR_MEDALS }, { SCR_PARTY, SCR_PARTY },
+  { SCR_BAGSCR, SCR_BAGSCR },
   { SCR_MAIN, SCR_MAIN },
   { SCR_EXPLORE, SCR_EXPLORE }, { SCR_ADVENTURE, SCR_ADVENTURE }, { SCR_GYM, SCR_GYMPICK },
   { SCR_GALLERY, SCR_DEXPICK },
@@ -5094,6 +5103,7 @@ void uiTileGo(int i) {
   if (i >= TILE_COUNT) i = TILE_COUNT - 1;
   exploreOpen = gymOpen = partyOpen = galleryOpen = playerOpen = medalsOpen = false;
   advOpen = false;
+  bagOpen = false; bagInfo = ITEM_NONE;
   boxOpen = false;
   boxJumpOpen = false;
   boxDetail = partyDetail = 0;
@@ -5106,6 +5116,7 @@ void uiTileGo(int i) {
     case SCR_EXPLORE: exploreOpen = true; break;
     case SCR_ADVENTURE: advOpen = true; advPage = 0; advGotUntil = advMsgUntil = 0; break;
     case SCR_PARTY: partyOpen = true; break;
+    case SCR_BAGSCR: bagOpen = true; bagPage = 0; bagInfo = ITEM_NONE; bagMsgUntil = 0; break;
     case SCR_GALLERY:
       galleryOpen = true; galleryPick = true; galleryPage = 0; rpickPage = 0;
       galleryDirty = true;
@@ -5228,7 +5239,7 @@ void uiDrawTileDots() {
   uint16_t ink = uiChromeInk();
   if (t == TILE_PET) {
     char left[28], right[24];
-    snprintf(left, sizeof(left), "< %s", T(S_PARTY));
+    snprintf(left, sizeof(left), "< %s", T(S_BAG));
     snprintf(right, sizeof(right), "%s >", T(S_EXPLORE));
     const int lW = uiTextWidth(UIT_SMALL, left);
     const int rW = uiTextWidth(UIT_SMALL, right);
@@ -5382,12 +5393,34 @@ uint32_t advNow() {
   return e ? e : pet.lastSeenEpoch;
 }
 
-// A bag item's picture: balls the Poke Ball icon, vitamins by stat, the rest a potion.
+// A bag item's picture (item_icons.h), centred on (cx, cy) at s x its 32 px
+// frame. One fillRect per run of a colour, not per pixel.
+void drawItemIcon(ItemKey k, int cx, int cy, uint8_t s) {
+  if (!itemValid(k) || !s) return;
+  const ItemIcon &ic = ITEM_ICONS[k];
+  if (!ic.px) return;
+  const int x0 = cx - ITEM_ICON_FRAME * s / 2 + ic.x * s;
+  const int y0 = cy - ITEM_ICON_FRAME * s / 2 + ic.y * s;
+  for (int y = 0; y < ic.h; y++) {
+    int x = 0;
+    while (x < ic.w) {
+      const uint32_t at = (uint32_t)y * ic.w + x;
+      const uint8_t c = (ic.px[at >> 1] >> ((at & 1) ? 0 : 4)) & 0x0F;
+      int run = 1;
+      while (x + run < ic.w) {
+        const uint32_t a2 = at + run;
+        if (((ic.px[a2 >> 1] >> ((a2 & 1) ? 0 : 4)) & 0x0F) != c) break;
+        run++;
+      }
+      if (c && c <= ic.ncol) gfx->fillRect(x0 + x * s, y0 + y * s, run * s, s, ic.pal[c - 1]);
+      x += run;
+    }
+  }
+}
+
+// The old call shape: a 16 x s square with its top-left at (x, y).
 static void advItemIcon(ItemKey k, int x, int y, int s) {
-  const ItemEntry &e = itemEntry(k);
-  if (e.category == IC_BALL) drawMap(SPR_ICON_PLAY, 16, x, y, s, false);
-  else if (e.category == IC_TRAIN) drawMap(SPR_MG_VIT[e.param < 3 ? e.param : 0], 16, x, y, s, false);
-  else drawMap(SPR_MG_POTION, 16, x, y, s, false);
+  drawItemIcon(k, x + 8 * s, y + 8 * s, (uint8_t)(s > 1 ? s / 2 : 1));
 }
 
 static void advCard(int x, int y, int w, int h, uint16_t fill, uint16_t edge) {
@@ -5447,7 +5480,7 @@ static void renderAdvPlan(uint32_t now) {
   gfx->setTextColor(UI_INK_SOFT);
   gfx->setCursor(126, ADV_FIND_Y + 19);
   gfx->print(T(S_ADV_MAY_FIND));
-  for (int i = 0; i < 3 && site.icon[i] != ITEM_NONE; i++) advItemIcon(site.icon[i], 232 + i * 44, ADV_FIND_Y + 7, 2);
+  for (int i = 0; i < 3 && site.icon[i] != ITEM_NONE; i++) advItemIcon(site.icon[i], 200 + i * 42, ADV_FIND_Y + 7, 2);
 
   for (int i = 0; i < ADV_DUR_COUNT; i++) {
     int x = ADV_DUR_X0 + i * (ADV_DUR_W + ADV_DUR_GAP);
@@ -5903,10 +5936,12 @@ void render() {
     } else {
       gfx->fillRoundRect(FEED_MENU_X, FEED_MENU_Y, FEED_MENU_W, FEED_MENU_H, 14, UI_WHITE);
       gfx->drawRoundRect(FEED_MENU_X, FEED_MENU_Y, FEED_MENU_W, FEED_MENU_H, 14, inkColor());
-      drawMap(SPR_ICON_FOOD, 16, FEED_MENU_X + 9, FEED_MENU_Y + 8, 3, false);
-      drawMap(SPR_ICON_BERRY_B, 16, FEED_MENU_X + 75, FEED_MENU_Y + 8, 3, false);
-      drawMap(SPR_ICON_BERRY_G, 16, FEED_MENU_X + 141, FEED_MENU_Y + 8, 3, false);
-      drawMap(SPR_ICON_CANDY, 16, FEED_MENU_X + 207, FEED_MENU_Y + 8, 3, false);
+      // the bag's care pictures for the free versions: food, blue and green
+      // berries, a sweet
+      drawItemIcon(IT_SWEETAPPLE, FEED_MENU_X + 33, FEED_MENU_Y + 32, 2);
+      drawItemIcon(IT_ORANBERRY, FEED_MENU_X + 99, FEED_MENU_Y + 32, 2);
+      drawItemIcon(IT_LUMBERRY, FEED_MENU_X + 165, FEED_MENU_Y + 32, 2);
+      drawItemIcon(IT_SWEETHEART, FEED_MENU_X + 231, FEED_MENU_Y + 32, 2);
     }
   }
 
@@ -7353,7 +7388,14 @@ static void btlSay(const char *fmt, ...) {
   va_start(ap, fmt);
   vsnprintf(btlMsg[btlMsgCount], sizeof(btlMsg[0]), fmt, ap);
   va_end(ap);
+  btlMsgItem[btlMsgCount] = ITEM_NONE;
   btlMsgCount++;
+}
+// "Found X!" with X's picture beside it.
+static void btlSayItem(ItemKey k) {
+  if (btlMsgCount >= 6) return;
+  btlSay(T(S_FOUND_ITEM), itemEntry(k).name);
+  btlMsgItem[btlMsgCount - 1] = k;
 }
 
 // Turns a TurnLog into narration. Everything here was already decided by the
@@ -7663,7 +7705,7 @@ static void wildGrantDrops() {
     ItemKey k = bag.grantWeightedDrop((uint32_t)random(0x7fffffff), wildDrops, wildDropN);
     if (!k) break;
     wildDrops[wildDropN++] = k;
-    btlSay(T(S_FOUND_ITEM), itemEntry(k).name);
+    btlSayItem(k);
   }
 }
 
@@ -8051,7 +8093,9 @@ void renderWin() {
     snprintf(l, sizeof(l), T(S_FOUND_ITEM), itemEntry(btlWinItem).name);
     gfx->setTextColor(UI_TEXT_WARN);
     gfx->setTextSize(2);
-    gfx->setCursor(CX - (int)strlen(l) * 6, 350);
+    const int tx = CX - (int)strlen(l) * 6 + 18;
+    drawItemIcon(btlWinItem, tx - 22, 357, 1);
+    gfx->setCursor(tx, 350);
     gfx->print(l);
   }
 
@@ -8119,8 +8163,11 @@ void renderBattle() {
       lineCount++;
     }
     int firstY = BTL_GRID_Y + 14 + (3 - lineCount) * 10;
+    const ItemKey pic = btlMsgItem[0];
+    if (pic != ITEM_NONE) drawItemIcon(pic, BTL_GRID_X + 46, BTL_GRID_Y + BTL_GRID_H / 2 - 4, 2);
     for (uint8_t i = 0; i < lineCount; i++) {
-      uiDrawTextCenter(CX, firstY + i * 24, 22, 308, UIT_SMALL, UIT_TINY, lines[i], UI_INK);
+      if (pic != ITEM_NONE) uiDrawTextCenter(CX + 34, firstY + i * 24, 22, 240, UIT_SMALL, UIT_TINY, lines[i], UI_INK);
+      else uiDrawTextCenter(CX, firstY + i * 24, 22, 308, UIT_SMALL, UIT_TINY, lines[i], UI_INK);
     }
     uiDrawTextCenter(CX, BTL_GRID_Y + BTL_GRID_H - 17, 13, 120, UIT_MICRO, UIT_MICRO, "tap...", UI_INK_SOFT);
   } else if (btlMenu == 0) {
@@ -8159,10 +8206,11 @@ void renderBattle() {
       gfx->fillRoundRect(x, y, BTL_CELL_W, BTL_CELL_H, 10, live ? UI_BG_DAY : UI_TRACK);
       gfx->drawRoundRect(x, y, BTL_CELL_W, BTL_CELL_H, 10, live ? UI_INK : 0x8410);
       uint16_t ink = live ? UI_INK : 0x8410;
-      uiDrawTextLeft(x + 10, y + 7, 18, BTL_CELL_W - 20, UIT_TINY, UIT_MICRO, itemEntry(k).name, ink);
+      drawItemIcon(k, x + 22, y + BTL_CELL_H / 2, 1);
+      uiDrawTextLeft(x + 40, y + 7, 18, BTL_CELL_W - 48, UIT_TINY, UIT_MICRO, itemEntry(k).name, ink);
       char cnt[8];
       snprintf(cnt, sizeof(cnt), "x%u", bag.count(k));
-      uiDrawTextLeft(x + 10, y + 29, 15, BTL_CELL_W - 20, UIT_MICRO, UIT_MICRO, cnt, ink);
+      uiDrawTextLeft(x + 40, y + 29, 15, BTL_CELL_W - 48, UIT_MICRO, UIT_MICRO, cnt, ink);
       shown++;
     }
     if (!shown) {
@@ -8333,7 +8381,10 @@ void battleTap(int16_t x, int16_t y) {
   }
   if (btlMsgCount) {          // one readable event per tap; never skip queued text
     for (uint8_t i = 1; i < btlMsgCount; i++)
+    {
       memcpy(btlMsg[i - 1], btlMsg[i], sizeof(btlMsg[0]));
+      btlMsgItem[i - 1] = btlMsgItem[i];
+    }
     btlMsgCount--;
     if (btlMsgCount) return;
     if (btlOver) {
@@ -11438,7 +11489,6 @@ void renderCard() {
 static void menuRowLabel(int i, char *out, size_t n) {
   switch (i) {
     case MENU_STATS: snprintf(out, n, "%s", T(S_STATS)); break;
-    case MENU_BAG:   snprintf(out, n, "%s", T(S_BAG)); break;
     case MENU_DEX:   snprintf(out, n, T(S_POKEDEX_FMT),
                               pet.dexCountIn(DEXV_COMPLETE, false, 1, DEX_COUNT), DEX_COUNT); break;
     case MENU_JUKE:     snprintf(out, n, "%s", T(S_JUKEBOX)); break;
@@ -11738,6 +11788,13 @@ void focusRecover() {
 }
 
 // ---------- the bag ----------
+// Fork (ryanstiltz): a stop on the swipe row (Party . BAG . Pet), not a menu
+// row. Each item is a row with its picture, name and count. Tapping one opens a
+// card: the picture, what it is, and what it does in numbers taken from the
+// tables (catch odds for a ball, HP for a potion, the training it gives, what a
+// care item does to food, joy, hygiene and bond). Only items that can be used
+// here -- vitamins and care items -- get a USE button; for the rest the card is
+// information and any tap closes it.
 
 // How many pages the field bag needs. One even when empty, so the screen can
 // say so instead of drawing nothing and reading as a crash.
@@ -11757,23 +11814,28 @@ uint8_t btlBagPages() {
   return n ? (uint8_t)((n + 3) / 4) : 1;
 }
 
-int uiBagRowCenterY(int i) { return BAG_ROW_Y(i) + 25; }
+int uiBagRowCenterY(int i) { return BAG_ROW_Y(i) + BAG_ROW_H / 2; }
 
-// A toast over the bag: what the last item did. Not a dialog -- using a vitamin
-// is not a decision, and a confirmation for every tap would make training worse
-// than the punching bag it competes with.
-static char bagMsg[40] = "";
-static uint64_t bagMsgUntil = 0;
+#define BAG_CARD_X 70
+#define BAG_CARD_Y 56
+#define BAG_CARD_W 326
+#define BAG_CARD_H 354
+#define BAG_USE_W 170
+#define BAG_USE_H 46
+#define BAG_USE_X (CX - BAG_USE_W / 2)
+#define BAG_USE_Y 352
+int uiBagUseCenterY() { return BAG_USE_Y + BAG_USE_H / 2; }
+
+// A toast over the bag: what the last item did (bagMsg / bagMsgUntil, above).
 
 static void bagSay(const char *fmt, const char *arg) {
   snprintf(bagMsg, sizeof(bagMsg), fmt, arg);
   bagMsgUntil = deadlineIn(2200);
 }
 
-// Applies a field item to the live pet. Returns false when the item was valid
-// but had nothing to do -- a fully trained stat, say -- which the caller reports
-// rather than silently consuming the item.
-static bool bagUseOnPet(ItemKey k) {
+// Applies a vitamin to the live pet. Returns false when the stat is already at
+// its ceiling, which the caller reports rather than silently consuming it.
+static bool bagUseVitamin(ItemKey k) {
   const ItemEntry &e = itemEntry(k);
   if (e.category != IC_TRAIN) return false;
   // The IV-bound ceiling applies here exactly as it does to the punching bag and
@@ -11793,78 +11855,221 @@ static bool bagUseOnPet(ItemKey k) {
   return true;
 }
 
+// Word-wraps s to maxW in the given tier, centred, one line per lineH; returns
+// how many lines it took (at most maxLines).
+static int bagWrap(const char *s, int cx, int y, int maxW, uint8_t tier, int lineH,
+                   int maxLines, uint16_t col) {
+  int lines = 0;
+  const char *p = s;
+  while (*p && lines < maxLines) {
+    while (*p == ' ') p++;
+    if (!*p) break;
+    char ln[64];
+    int take = 0, lastSpace = -1;
+    while (p[take] && take < (int)sizeof(ln) - 1) {
+      memcpy(ln, p, take + 1);
+      ln[take + 1] = 0;
+      if (uiTextWidth(tier, ln) > maxW) break;
+      if (p[take] == ' ') lastSpace = take;
+      take++;
+    }
+    if (p[take] && lastSpace > 0) take = lastSpace;   // break at a word
+    memcpy(ln, p, take);
+    ln[take] = 0;
+    uiDrawTextCenter(cx, y + lines * lineH, lineH, maxW, tier, tier, ln, col);
+    p += take;
+    lines++;
+  }
+  return lines;
+}
+
+// What the item does, in numbers, as up to three short lines.
+static int bagInfoLines(ItemKey k, char out[3][56]) {
+  const ItemEntry &e = itemEntry(k);
+  int n = 0;
+  switch (e.category) {
+    case IC_BALL:
+      if (e.param == ITEM_CATCH_GUARANTEED) {
+        snprintf(out[n++], 56, "Catch rate: always");
+        snprintf(out[n++], 56, "Even legendaries cannot escape");
+      } else {
+        snprintf(out[n++], 56, "Catch power x%u.%u", (unsigned)(e.param / 100), (unsigned)(e.param % 100 / 10));
+        snprintf(out[n++], 56, "Common: %u%%, %u%% at low HP",
+                 wildCaptureChance(R_COMUN, 100, 100, false, e.param),
+                 wildCaptureChance(R_COMUN, 20, 100, false, e.param));
+        snprintf(out[n++], 56, "Rare: %u%%  Legendary: %u%%",
+                 wildCaptureChance(R_RARO, 100, 100, false, e.param),
+                 wildCaptureChance(R_LEGENDARIO, 100, 100, false, e.param));
+      }
+      break;
+    case IC_HEAL:
+      snprintf(out[n++], 56, "Restores %d HP", e.param);
+      snprintf(out[n++], 56, "Use it from the BAG in a battle");
+      break;
+    case IC_CURE:
+      snprintf(out[n++], 56, "Cures any status problem");
+      snprintf(out[n++], 56, "Use it from the BAG in a battle");
+      break;
+    case IC_TRAIN: {
+      static const char *const STAT[3] = { "Attack", "Defence", "Speed" };
+      const uint8_t w = (uint8_t)e.param % 3;
+      const uint8_t cur = w == TRAIN_ATK ? pet.trAtk : w == TRAIN_DEF ? pet.trDef : pet.trSpe;
+      const uint8_t cap = w == TRAIN_ATK ? pet.trMaxAtk() : w == TRAIN_DEF ? pet.trMaxDef() : pet.trMaxSpe();
+      snprintf(out[n++], 56, "%s training +%u", STAT[w], e.amount);
+      if (pet.isEgg()) snprintf(out[n++], 56, "Not until it hatches");
+      else if (cur >= cap) snprintf(out[n++], 56, "Now %u of %u: at its limit", cur, cap);
+      else snprintf(out[n++], 56, "Now %u of %u (its IV limit)", cur, cap);
+      break;
+    }
+    case IC_CARE: {
+      const CareFx &fx = CARE_FX[e.param < CARE_COUNT ? e.param : 0];
+      char a[56] = "", b[56] = "";
+      int al = 0, bl = 0;
+      if (fx.food) al += snprintf(a + al, sizeof(a) - al, "%sFood +%d", al ? ", " : "", fx.food);
+      if (fx.joy) al += snprintf(a + al, sizeof(a) - al, "%sJoy +%d", al ? ", " : "", fx.joy);
+      if (fx.hyg >= 100) al += snprintf(a + al, sizeof(a) - al, "%sHygiene full", al ? ", " : "");
+      else if (fx.hyg) al += snprintf(a + al, sizeof(a) - al, "%sHygiene +%d", al ? ", " : "", fx.hyg);
+      if (fx.clean) bl += snprintf(b + bl, sizeof(b) - bl, "%sclears mess", bl ? ", " : "");
+      if (fx.bond) bl += snprintf(b + bl, sizeof(b) - bl, "%sBond +%d", bl ? ", " : "", fx.bond);
+      if (fx.weight) bl += snprintf(b + bl, sizeof(b) - bl, "%sWeight +%d", bl ? ", " : "", fx.weight);
+      if (b[0] >= 'a' && b[0] <= 'z') b[0] -= 32;
+      if (a[0]) snprintf(out[n++], 56, "%s", a);
+      if (b[0]) snprintf(out[n++], 56, "%s", b);
+      if (fx.berry) {
+        if (!pet.berryKnown) snprintf(out[n++], 56, "If it's the favourite: more!");
+        else if (pet.lovesBerry(fx.berry)) snprintf(out[n++], 56, "Its favourite: +%d food +%d joy", CARE_FAV_FOOD, CARE_FAV_JOY);
+        else snprintf(out[n++], 56, "Not its favourite berry");
+      } else if (fx.food && n < 3) {
+        snprintf(out[n++], 56, "Can't eat while asleep");
+      }
+      break;
+    }
+  }
+  return n;
+}
+
+static void bagDrawCard(ItemKey k) {
+  // dim the list so the card reads as on top
+  for (int y = 0; y < 466; y += 2) gfx->drawFastHLine(0, y, 466, 0x2104);
+  gfx->fillRoundRect(BAG_CARD_X, BAG_CARD_Y, BAG_CARD_W, BAG_CARD_H, 28, UI_WHITE);
+  gfx->drawRoundRect(BAG_CARD_X, BAG_CARD_Y, BAG_CARD_W, BAG_CARD_H, 28, UI_INK);
+  const ItemEntry &e = itemEntry(k);
+  drawItemIcon(k, CX, 112, 3);
+  uiDrawTextCenter(CX, 160, 30, 280, UIT_MID, UIT_SMALL, e.name, UI_INK);
+  char cnt[24];
+  snprintf(cnt, sizeof(cnt), "x%u in your bag", bag.count(k));
+  uiDrawTextCenter(CX, 190, 18, 280, UIT_TINY, UIT_TINY, cnt, UI_INK_SOFT);
+  // a ball's grade, as four pips
+  if (e.category == IC_BALL) {
+    const int grade = e.param == ITEM_CATCH_GUARANTEED ? 4 : e.param >= 200 ? 3 : e.param >= 150 ? 2 : 1;
+    for (int i = 0; i < 4; i++) {
+      const int x = CX - 33 + i * 22, y = 216;
+      if (i < grade) gfx->fillCircle(x, y, 6, UI_BAR_BAD);
+      else gfx->drawCircle(x, y, 6, UI_TRACK);
+    }
+  }
+  const int descY = e.category == IC_BALL ? 228 : 214;
+  const int used = bagWrap(ITEM_DESC[k], CX, descY, 270, UIT_TINY, 20, 3, UI_INK);
+  char lines[3][56];
+  const int n = bagInfoLines(k, lines);
+  int y = descY + used * 20 + 8;
+  for (int i = 0; i < n; i++, y += 20)
+    uiDrawTextCenter(CX, y, 20, 280, UIT_TINY, UIT_MICRO, lines[i], C565(0x2a, 0x7a, 0x3a));
+  if (itemUsableInField(k)) {
+    const bool can = !pet.isEgg();
+    gfx->fillRoundRect(BAG_USE_X, BAG_USE_Y, BAG_USE_W, BAG_USE_H, 14, can ? UI_BAR_OK : UI_TRACK);
+    gfx->drawRoundRect(BAG_USE_X, BAG_USE_Y, BAG_USE_W, BAG_USE_H, 14, UI_INK);
+    uiDrawTextCenter(CX, BAG_USE_Y, BAG_USE_H, BAG_USE_W - 16, UIT_SMALL, UIT_SMALL, "USE", can ? UI_WHITE : UI_INK_SOFT);
+  } else {
+    uiDrawTextCenter(CX, BAG_USE_Y + 12, 18, 200, UIT_MICRO, UIT_MICRO, "tap to close", UI_INK_SOFT);
+  }
+}
+
 void renderBag() {
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
-  gfx->setTextColor(UI_INK);
-  gfx->setTextSize(2);
-  gfx->setCursor(CX - (int)strlen(T(S_BAG)) * 6, 40);
-  gfx->print(T(S_BAG));
+  uiDrawTextCenter(CX, 28, 40, 200, UIT_MID, UIT_SMALL, T(S_BAG), UI_INK);
 
   uint8_t n = bag.distinctCount();
   uint8_t pages = bagPages();
-  if (bagPage >= pages) bagPage = 0;
-  if (!n) {
-    gfx->setTextColor(UI_INK_SOFT);
-    gfx->setCursor(CX - (int)strlen(T(S_BAG_EMPTY)) * 6, CY - 8);
-    gfx->print(T(S_BAG_EMPTY));
-  }
+  if (bagPage >= pages) bagPage = pages - 1;
+  if (!n) uiDrawTextCenter(CX, CY - 12, 24, 280, UIT_SMALL, UIT_TINY, T(S_BAG_EMPTY), UI_INK_SOFT);
   for (uint8_t i = 0; i < BAG_PER_PAGE; i++) {
     uint8_t idx = (uint8_t)(bagPage * BAG_PER_PAGE + i);
     if (idx >= n) break;
     ItemKey k = bag.keyAt(idx);
     int y = BAG_ROW_Y(i);
-    bool usable = itemUsableInField(k);
-    gfx->fillRoundRect(76, y, 314, 50, 10, usable ? UI_WHITE : UI_TRACK);
-    gfx->drawRoundRect(76, y, 314, 50, 10, UI_INK);
-    uint16_t ink = usable ? UI_INK : 0x8410;
+    const bool usable = itemUsableInField(k);
+    gfx->fillRoundRect(BAG_ROW_X, y, BAG_ROW_W, BAG_ROW_H, 12, UI_WHITE);
+    gfx->drawRoundRect(BAG_ROW_X, y, BAG_ROW_W, BAG_ROW_H, 12, usable ? UI_BAR_OK : UI_INK);
+    drawItemIcon(k, BAG_ROW_X + 34, y + BAG_ROW_H / 2, 2);
     char cnt[8];
     snprintf(cnt, sizeof(cnt), "x%u", bag.count(k));
-    uiDrawTextLeft(92, y, 50, 210, UIT_SMALL, UIT_TINY, itemEntry(k).name, ink);
-    uiDrawTextRight(374, y, 50, 64, UIT_SMALL, UIT_TINY, cnt, ink);
+    uiDrawTextLeft(BAG_ROW_X + 68, y, BAG_ROW_H, BAG_ROW_W - 136, UIT_SMALL, UIT_TINY, itemEntry(k).name, UI_INK);
+    uiDrawTextRight(BAG_ROW_X + BAG_ROW_W - 14, y, BAG_ROW_H, 60, UIT_SMALL, UIT_TINY, cnt, UI_INK);
   }
-  // A page NUMBER, not a dot row: the catalogue is append-only and a dot per
-  // page stopped fitting the round panel once the Pokedex reached 25 of them.
+  // A page NUMBER, not a dot row: the catalogue is append-only.
   if (pages > 1) {
     char pg[12];
     snprintf(pg, sizeof(pg), "%u/%u", bagPage + 1, pages);
-    gfx->setTextColor(UI_INK);
-    gfx->setTextSize(2);
-    gfx->setCursor(CX - (int)strlen(pg) * 6, 386);
-    gfx->print(pg);
+    uiDrawTextCenter(CX, BAG_ROW_Y(BAG_PER_PAGE) - 2, 18, 80, UIT_TINY, UIT_TINY, pg, UI_INK_SOFT);
   }
+  if (bagInfo != ITEM_NONE && bag.count(bagInfo)) bagDrawCard(bagInfo);
+  else bagInfo = ITEM_NONE;
   if (bagMsgUntil && deadlinePending(bagMsgUntil)) {
     gfx->fillRoundRect(66, CY - 26, 334, 52, 12, UI_WHITE);
     gfx->drawRoundRect(66, CY - 26, 334, 52, 12, UI_INK);
-    gfx->setTextColor(UI_INK);
-    gfx->setTextSize(2);
-    gfx->setCursor(CX - (int)strlen(bagMsg) * 6, CY - 8);
-    gfx->print(bagMsg);
+    uiDrawTextCenter(CX, CY - 26, 52, 310, UIT_SMALL, UIT_TINY, bagMsg, UI_INK);
   }
-  gfx->setTextColor(UI_INK_SOFT);
-  gfx->setTextSize(2);
-  gfx->setCursor(CX - (int)strlen(T(S_BACK)) * 6, 414);
-  gfx->print(T(S_BACK));
   uiChrome();
   gfx->flush();
 }
 
+// USE on the open card.
+static void bagUse(ItemKey k) {
+  if (!itemUsableInField(k) || !bag.has(k)) { sfxPlay(SFX_DENY); return; }
+  if (pet.isEgg()) { sfxPlay(SFX_DENY); bagSay("%s", "Not until it hatches"); return; }
+  const ItemEntry &e = itemEntry(k);
+  if (e.category == IC_TRAIN) {
+    if (!bagUseVitamin(k)) { sfxPlay(SFX_DENY); bagSay("%s", T(S_ITEM_NOUSE)); return; }
+  } else {
+    const uint8_t r = pet.useCareItem((uint8_t)e.param);
+    if (r == Pet::CARE_CANT) {
+      sfxPlay(SFX_DENY);
+      bagSay("%s", pet.sleeping ? "It's asleep" : "Not right now");
+      return;
+    }
+    if (r == Pet::CARE_NO_NEED) { sfxPlay(SFX_DENY); bagSay("%s", T(S_ITEM_NOUSE)); return; }
+  }
+  bag.consume(k);
+  sfxPlay(e.category == IC_CARE && CARE_FX[e.param % CARE_COUNT].food ? SFX_EAT : SFX_HEART);
+  bagSay(T(S_ITEM_USED), e.name);
+  bagInfo = ITEM_NONE;
+}
+
 void bagTap(int16_t x, int16_t y) {
+  if (bagInfo != ITEM_NONE) {
+    const ItemKey k = bagInfo;
+    if (itemUsableInField(k) && x >= BAG_USE_X && x <= BAG_USE_X + BAG_USE_W &&
+        y >= BAG_USE_Y - 4 && y <= BAG_USE_Y + BAG_USE_H + 4) {
+      bagUse(k);
+      return;
+    }
+    bagInfo = ITEM_NONE;   // any other tap closes the card
+    sfxPlay(SFX_TAP);
+    return;
+  }
   uint8_t n = bag.distinctCount();
   for (uint8_t i = 0; i < BAG_PER_PAGE; i++) {
     uint8_t idx = (uint8_t)(bagPage * BAG_PER_PAGE + i);
     if (idx >= n) break;
     int ry = BAG_ROW_Y(i);
-    if (x < 76 || x > 390 || y < ry || y > ry + 50) continue;
-    ItemKey k = bag.keyAt(idx);
-    if (!itemUsableInField(k) || pet.isEgg()) { sfxPlay(SFX_DENY); return; }
-    if (!bagUseOnPet(k)) { sfxPlay(SFX_DENY); bagSay("%s", T(S_ITEM_NOUSE)); return; }
-    bag.consume(k);
+    if (x < BAG_ROW_X || x > BAG_ROW_X + BAG_ROW_W || y < ry || y > ry + BAG_ROW_H) continue;
+    bagInfo = bag.keyAt(idx);
+    bagMsgUntil = 0;
     sfxPlay(SFX_TAP);
-    bagSay(T(S_ITEM_USED), itemEntry(k).name);
     return;
   }
-  if (y > 380) bagOpen = false;   // only the bottom BACK band, not a missed row (#24)
 }
 
 // ---------- wild encounters ----------
@@ -12809,6 +13014,7 @@ void drawHeader(const char *name, uint16_t nameColor, const char *msg) {
   gfx->setTextSize(2);
   gfx->setCursor(CX - strlen(msg) * 6, 90);
   gfx->print(msg);
+  if (gStatusItem != ITEM_NONE) drawItemIcon(gStatusItem, CX - (int)strlen(msg) * 6 - 20, 97, 1);
 }
 
 // animacion de la ceremonia (10s): despedida = reverencia con corazones y se
@@ -13496,6 +13702,7 @@ const char *eggMsg() {
 }
 
 const char *statusMsg() {
+  gStatusItem = ITEM_NONE;
   if (pet.evolving()) return T(S_EVOLVING);
   if (bathUntil) return "Splish splash!";  // onomatopeya universal
   if (pet.sleeping) return "Zzz...";
@@ -13507,9 +13714,10 @@ const char *statusMsg() {
   }
   if (gStepCounterEnabled && pet.stepToast()) {
     static char stepBuf[40];
-    if (pet.stepToastItem != ITEM_NONE && deadlineLeft(pet.stepToastUntil) <= 3000)
+    if (pet.stepToastItem != ITEM_NONE && deadlineLeft(pet.stepToastUntil) <= 3000) {
       snprintf(stepBuf, sizeof(stepBuf), T(S_FOUND_ITEM), itemEntry(pet.stepToastItem).name);
-    else
+      gStatusItem = pet.stepToastItem;
+    } else
       snprintf(stepBuf, sizeof(stepBuf), T(S_STEP_GOAL_FMT), pet.stepToastSteps);
     return stepBuf;
   }

@@ -2029,6 +2029,35 @@ void Pet::feedCandy() {
   save();
 }
 
+// A care item from the bag: CARE_FX says what each does, and the bag's card
+// shows the same numbers. Food needs the pet awake, like the feed menu;
+// washing works asleep, like the clean button.
+uint8_t Pet::useCareItem(uint8_t care) {
+  if (care >= CARE_COUNT) return CARE_CANT;
+  if (ceremony != CER_NONE || isEgg()) return CARE_CANT;
+  const CareFx &fx = CARE_FX[care];
+  const bool eats = fx.food > 0;
+  if (eats && sleeping) return CARE_CANT;
+  if (fx.clean) {
+    if (hygiene >= 100 && poops == 0) return CARE_NO_NEED;
+  } else if (fullness >= 100 && (fx.joy <= 0 || joy >= 100)) {
+    return CARE_NO_NEED;
+  }
+  const bool fav = fx.berry && lovesBerry(fx.berry);
+  fullness = clamp100(fullness + fx.food + (fav ? CARE_FAV_FOOD : 0));
+  joy = clamp100(joy + fx.joy + (fav ? CARE_FAV_JOY : 0));
+  if (fx.hyg) hygiene = clamp100(hygiene + fx.hyg);
+  if (fx.clean) poops = 0;
+  if (fx.weight) weight = clamp100(weight + fx.weight);
+  if (fav) berryKnown = true;
+  if (eats) eatUntil = deadlineIn(EAT_ANIM_MS);
+  if (fav || care == CARE_SWEET || care == CARE_SPONGE) heartUntil = deadlineIn(HEART_MS);
+  if (fx.bond) addBond((uint8_t)fx.bond);
+  registerCare();
+  save();
+  return CARE_USED;
+}
+
 uint8_t Pet::playResult(uint8_t score) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   // The ball game is DEFENCE's trainer now. It used to train SPEED, which was
