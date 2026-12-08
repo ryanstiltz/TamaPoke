@@ -95,8 +95,9 @@ eperdeme; features live on their own branches and are merged in from there.
   title (from the sum of its four IVs), and at every corner of the chart a
   rating word (DECENT 1-15, PRETTY GOOD 16-25, VERY GOOD 26-29, FANTASTIC 30,
   BEST 31), with a star on its best. SP. ATK and SP. DEF read the ATTACK and
-  DEFENCE IVs, so their words match those. An unjudged creature's page says a
-  JUDGE LENS reveals its potential. No screen shows IV numbers, and a
+  DEFENCE IVs, so their words match those. A judged creature shows the lens in
+  the title pill of its Battle page and its profile; an unjudged one's Battle
+  page says, beside the lens's picture, that a JUDGE LENS reveals its potential. No screen shows IV numbers, and a
   vitamin's bag card only says whether training is below or at the IV limit,
   with the numbers only for a judged creature. The flag is per individual, a
   spare bit (`PM_JUDGED`) of the flags byte stored records already carry, so it

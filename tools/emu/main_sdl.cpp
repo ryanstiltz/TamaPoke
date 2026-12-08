@@ -251,6 +251,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   else if (!strcmp(screen, "profilefull")) {   // fork: a long-raised, nicknamed one
     cardOpen = true; cardPage = 0;
     strcpy(pet.nick, "DRAGOON"); pet.streak = 7; pet.bestStreak = 12; pet.bond = 100;
+    if (getenv("TP_JUDGED")) pet.judged = true;
     pet.berryKnown = true; pet.realAgeMin = 3 * 1440 + 200;
   }
   else if (!strcmp(screen, "today"))  { medalsOpen = true; medalsPage = 0; }

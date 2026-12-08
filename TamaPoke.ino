@@ -7471,7 +7471,10 @@ void renderCardProfile() {
     uiDrawTextCenter(lx + lw / 2, ly, 22, lw, UIT_TINY, UIT_MICRO, lv, UI_WHITE);
     char head[24];
     snprintf(head, sizeof(head), "%s%s", pet.shiny ? "*" : "", nm);
-    uiDrawTextCenter(x + 18 + (lx - 8 - (x + 18)) / 2, TITLE_PILL_Y, TITLE_PILL_H, lx - 8 - (x + 18),
+    // judged: the lens at the pill's left end, and the name moves over for it
+    const int nx = pet.judged ? x + 50 : x + 18;
+    if (pet.judged) drawItemIcon(IT_JUDGELENS, x + 32, TITLE_PILL_Y + TITLE_PILL_H / 2, 1);
+    uiDrawTextCenter(nx + (lx - 8 - nx) / 2, TITLE_PILL_Y, TITLE_PILL_H, lx - 8 - nx,
                      UIT_MID, UIT_SMALL, head, pet.shiny ? UI_BAR_WARN : UI_INK);
   }
 
@@ -7604,6 +7607,8 @@ static void judgeStar(int cx, int cy, uint16_t c) {   // a small six-point star
 }
 void renderCardStats() {
   drawTitlePill(T(S_BATTLE));
+  // judged: the lens in the title, at its left end
+  if (pet.judged) drawItemIcon(IT_JUDGELENS, CX - TITLE_PILL_W / 2 + 34, TITLE_PILL_Y + TITLE_PILL_H / 2, 1);
   const DexEntry &de = DEX_TBL[pet.speciesId];
 
   // its level and types, under the pill
@@ -7644,8 +7649,13 @@ void renderCardStats() {
     uiDrawTextLeft(x, py, 18, lw, UIT_MICRO, UIT_MICRO, lab, UI_INK_SOFT);
     uiDrawTextLeft(x + lw + 6, py, 18, vw, UIT_TINY, UIT_MICRO, word,
                    g == 3 ? UI_BAR_WARN : g == 2 ? UI_BAR_OK : UI_INK);
-  } else {
-    uiDrawTextCenter(CX, py, 18, 300, UIT_MICRO, UIT_MICRO, T(S_JDG_HINT), UI_INK_SOFT);
+  } else {   // the hint, with the lens's picture so it is known when found
+    const char *hint = T(S_JDG_HINT);
+    int tw = uiTextWidth(UIT_MICRO, hint);
+    if (tw > 270) tw = 270;
+    const int x = CX - (24 + tw) / 2;
+    drawItemIcon(IT_JUDGELENS, x + 10, py + 9, 1);
+    uiDrawTextLeft(x + 24, py, 18, tw, UIT_MICRO, UIT_MICRO, hint, UI_INK_SOFT);
   }
 
   // the chart: rings, spokes, and the shape
