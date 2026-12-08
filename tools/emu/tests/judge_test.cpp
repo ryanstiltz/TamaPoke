@@ -1,7 +1,7 @@
 // The JUDGE LENS (fork): a field item that opens the JUDGE page for ONE
 // creature. The flag is per individual (PM_JUDGED in a stored record), so it
 // must survive the save, the box and back, a revival and an evolution, and be
-// gone for the next egg. It drops as rarely as the Master Ball.
+// gone for the next egg. It drops one step down from the Master Ball.
 #include "Arduino.h"
 #include "Preferences.h"
 #include "pet.h"
@@ -20,34 +20,41 @@ static int bad=0;
 static void ck(bool ok,const char*w){printf("%s  %s\n",ok?"PASS":"FAIL",w); if(!ok)bad++;}
 
 int main(){
-  // the item: an ordinary drop, as rare as the Master Ball
+  // the item: an ordinary drop, one step down from the Master Ball
   {
     const ItemEntry &e = itemEntry(IT_JUDGELENS);
     ck(e.category == IC_JUDGE && itemUsableInField(IT_JUDGELENS) && !itemUsableInBattle(IT_JUDGELENS),
        "JUDGE LENS is used from the bag, never in a fight");
-    ck(e.dropWeight == itemEntry(IT_MASTERBALL).dropWeight && ITEM_DESC[IT_JUDGELENS][0],
-       "it drops as rarely as the Master Ball, and has a description");
+    ck(e.dropWeight > itemEntry(IT_MASTERBALL).dropWeight && ITEM_DESC[IT_JUDGELENS][0],
+       "it drops more often than the Master Ball, and has a description");
+    bool nextRarest = true;
+    for (ItemKey k = 1; k < ITEM_COUNT; k++)
+      if (k != IT_MASTERBALL && k != IT_JUDGELENS && itemEntry(k).dropWeight && itemEntry(k).dropWeight < e.dropWeight)
+        nextRarest = false;
+    ck(nextRarest, "and nothing else but the Master Ball is rarer");
     Inventory inv;
     uint32_t total = inv.weightTotal(), hits = 0;
     for (uint32_t r = 0; r < total; r++) hits += inv.weightedDrop(r) == IT_JUDGELENS;
-    ck(hits == 1, "one roll in the whole shared table");
+    ck(hits == e.dropWeight, "its weight's worth of rolls in the shared table");
   }
-  // Adventure: like the Master Ball, only on an hour's trip; but at every site
+  // Adventure: on trips of 30 minutes or more, at every site
   {
-    bool shortNone = true, longAll = true;
+    bool shortNone = true, longAll = true, longer = true;
     for (uint8_t s = 0; s < ADV_SITE_COUNT; s++) {
-      int n30 = 0, n60 = 0;
+      int n15 = 0, n30 = 0, n60 = 0;
       for (uint32_t r = 0; r < 65536; r++) {
-        n30 += advRollFind(s, 15, (uint16_t)r) == IT_JUDGELENS;
+        n15 += advRollFind(s, 15, (uint16_t)r) == IT_JUDGELENS;
         n30 += advRollFind(s, 30, (uint16_t)r) == IT_JUDGELENS;
         n60 += advRollFind(s, 60, (uint16_t)r) == IT_JUDGELENS;
       }
-      if (n30) shortNone = false;
-      if (!n60) longAll = false;
-      printf("      site %u: 60 min %.2f%%\n", s, n60 / 655.36);
+      if (n15) shortNone = false;
+      if (!n30 || !n60) longAll = false;
+      if (n60 < n30) longer = false;
+      printf("      site %u: 30 min %.1f%%  60 min %.1f%%\n", s, n30 / 655.36, n60 / 655.36);
     }
-    ck(shortNone, "a 15- or 30-minute trip never finds one");
-    ck(longAll, "an hour's trip can, at every site");
+    ck(shortNone, "a 15-minute trip never finds one");
+    ck(longAll, "30- and 60-minute trips can, at every site");
+    ck(longer, "and an hour's trip is never less likely to than a half-hour one");
   }
   // the flag travels with the individual
   {

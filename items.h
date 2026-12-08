@@ -35,9 +35,10 @@ enum : uint8_t {
   IT_SOAP,
   IT_SPONGE,
   // Fork: used on a creature, it opens the JUDGE page on that creature's card
-  // for good (a flag on the individual, PM_JUDGED). An ordinary drop, as rare
-  // as the Master Ball: weight 1 in the shared table (wild and gym wins, step
-  // goals), and weight 1 on an hour's Adventure trip to any site.
+  // for good (a flag on the individual, PM_JUDGED). An ordinary drop, one step
+  // down from the Master Ball: weight 4 in the shared table (wild and gym wins,
+  // step goals), as rare as a Hyper Potion; and weight 4 on an Adventure trip
+  // of 30 minutes or more to any site.
   IT_JUDGELENS,
   ITEM_COUNT,
 };
@@ -111,7 +112,7 @@ static const ItemEntry ITEM_TBL[ITEM_COUNT] = {
   { "SWEET HEART",  IC_CARE,  CARE_SWEET,             0, 6 },
   { "SOAP",         IC_CARE,  CARE_SOAP,              0, 8 },
   { "SPONGE",       IC_CARE,  CARE_SPONGE,            0, 5 },
-  { "JUDGE LENS",   IC_JUDGE, 0,                      0, 1 },
+  { "JUDGE LENS",   IC_JUDGE, 0,                      0, 4 },
 };
 
 // What each item is, for the bag's info card. English, like the names. The

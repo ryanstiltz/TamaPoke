@@ -80,10 +80,10 @@ eperdeme; features live on their own branches and are merged in from there.
   its first type, then labelled rows: CARE STREAK (days, and the best), BOND,
   FAV. FOOD (as the feed menu draws it, once found), NATURE with a hint of what
   it is read from ("top: DEF", "all high", "all even") and AGE.
-- **JUDGE LENS and the JUDGE page**: a bag item, as rare as the Master Ball
-  (weight 1 in the shared drop table that wild and gym wins and step goals
-  draw from, and weight 1 on an hour's Adventure trip to any site; Wide Lens
-  sprite from pokesprite). Used on a creature it adds a fifth page to that
+- **JUDGE LENS and the JUDGE page**: a bag item, one step down from the
+  Master Ball (weight 4, as rare as a Hyper Potion, in the shared drop table
+  that wild and gym wins and step goals draw from, and weight 4 on an Adventure
+  trip of 30 minutes or more to any site, 6 on an hour's; Wide Lens sprite from pokesprite). Used on a creature it adds a fifth page to that
   creature's card for good: each IV as a word, the way later games' judge
   rates them (DECENT 1-15, PRETTY GOOD 16-25, VERY GOOD 26-29, FANTASTIC 30,
   BEST 31) on a four-axis chart, a star on its best, and its overall
