@@ -6691,31 +6691,6 @@ void renderGame() {
 
 // ---------- ficha del bicho (deslizar vertical) ----------
 
-// una fila de la ficha: etiqueta, barra, valor y (si iv != IV_NONE) el valor
-// individual que fija el techo de ese stat
-// (sin argumento por defecto: el generador de prototipos de Arduino los
-// descarta y las llamadas que lo omitan no compilarian)
-#define IV_NONE 0xFF
-void drawCardStat(int y, const char *label, uint16_t val, uint16_t maxBar,
-                  uint16_t color, uint8_t iv) {
-  uiDrawTextLeft(70, y - 1, 16, 58, UIT_TINY, UIT_MICRO, label, UI_INK);
-  int bw = 130;
-  int fw = (int)val * bw / maxBar;
-  if (fw > bw) fw = bw;
-  gfx->fillRoundRect(132, y + 2, bw, 11, 3, UI_TRACK);
-  if (fw > 2) gfx->fillRoundRect(132, y + 2, fw, 11, 3, color);
-  char num[8];
-  snprintf(num, sizeof(num), "%u", val);
-  uiDrawTextLeft(272, y - 1, 16, 66, UIT_TINY, UIT_MICRO, num, UI_INK);
-  if (iv != IV_NONE) {
-    char b[10];
-    snprintf(b, sizeof(b), T(S_IV_FMT), iv);
-    // un IV perfecto se resalta: es el golpe de suerte que el jugador busca
-    uiDrawTextLeft(344, y - 1, 16, 68, UIT_TINY, UIT_MICRO, b,
-                   iv >= 31 ? UI_BAR_WARN : UI_TRACK);
-  }
-}
-
 // ---------- ajuste de hora en pantalla (deslizar abajo) ----------
 // El usuario pone su hora LOCAL a ojo; el firmware la usa tal cual, asi que
 // no hay que gestionar zona horaria. Preserva el dia (no rompe racha/edad).
@@ -7464,10 +7439,10 @@ void drawMedalBadge(int x, int y, int i) {
 // labelled rows that say what each thing is: the care streak, the bond, the
 // favourite food as the feed menu draws it, its nature and its age.
 #define PF_WIN_Y 108
-#define PF_WIN_H 106
-#define PF_ROWS_Y 222
-#define PF_ROW_H 24
-#define PF_ROWS 5
+#define PF_WIN_H 98
+#define PF_ROWS_Y 214
+#define PF_ROW_H 22
+#define PF_ROWS 6
 #define PF_W 300
 
 static void pfFlame(int x, int y) {   // a small flame, 14 x 18, top-left at x, y
@@ -7537,7 +7512,7 @@ void renderCardProfile() {
   const int rx = CX - PF_W / 2;
   gfx->fillRoundRect(rx, PF_ROWS_Y - 4, PF_W, PF_ROWS * PF_ROW_H + 8, 14, UI_WHITE);
   gfx->drawRoundRect(rx, PF_ROWS_Y - 4, PF_W, PF_ROWS * PF_ROW_H + 8, 14, UI_INK);
-  static const StrId LABEL[PF_ROWS] = { S_PF_STREAK, S_VIN, S_PF_FOOD, S_PF_NATURE, S_PF_AGE };
+  static const StrId LABEL[PF_ROWS] = { S_PF_STREAK, S_VIN, S_PF_FOOD, S_PF_WEIGHT, S_PF_NATURE, S_PF_AGE };
   for (int r = 0; r < PF_ROWS; r++) {
     const int y = PF_ROWS_Y + r * PF_ROW_H;
     if (r) gfx->drawFastHLine(rx + 12, y, PF_W - 24, UI_TRACK);
@@ -7553,7 +7528,7 @@ void renderCardProfile() {
         uiDrawTextRight(vr, y, PF_ROW_H, 80, UIT_MICRO, UIT_MICRO, bst, UI_INK_SOFT);
         const int vw = uiTextWidth(UIT_SMALL, v);
         uiDrawTextRight(vr - bw - 8, y, PF_ROW_H, 100, UIT_SMALL, UIT_TINY, v, UI_INK);
-        pfFlame(vr - bw - 8 - vw - 20, y + 3);
+        pfFlame(vr - bw - 8 - vw - 20, y + PF_ROW_H / 2 - 9);
         break;
       }
       case 1: {   // bond: a heart, a bar, the number
@@ -7561,10 +7536,10 @@ void renderCardProfile() {
         snprintf(v, sizeof(v), "%u", (unsigned)pet.bond);
         uiDrawTextRight(vr, y, PF_ROW_H, 40, UIT_SMALL, UIT_TINY, v, UI_INK);
         const int bw = 96, bx = vr - 40 - bw;
-        gfx->fillRoundRect(bx, y + 9, bw, 8, 4, UI_TRACK);
+        gfx->fillRoundRect(bx, y + PF_ROW_H / 2 - 4, bw, 8, 4, UI_TRACK);
         const int fw = bw * (pet.bond > 100 ? 100 : pet.bond) / 100;
-        if (fw > 3) gfx->fillRoundRect(bx, y + 9, fw, 8, 4, pink);
-        pfHeart(bx - 20, y + 7, pink);
+        if (fw > 3) gfx->fillRoundRect(bx, y + PF_ROW_H / 2 - 4, fw, 8, 4, pink);
+        pfHeart(bx - 20, y + PF_ROW_H / 2 - 5, pink);
         break;
       }
       case 2: {   // the favourite food, drawn as the feed menu draws it
@@ -7579,7 +7554,17 @@ void renderCardProfile() {
         }
         break;
       }
-      case 3: {   // its nature, in the species' colour, and what it reads from
+      case 3: {   // weight: treats add it, training burns it, over 50 it tires
+        const uint16_t brown = 0xB3C8;
+        snprintf(v, sizeof(v), "%u", (unsigned)pet.weight);
+        uiDrawTextRight(vr, y, PF_ROW_H, 40, UIT_SMALL, UIT_TINY, v, UI_INK);
+        const int bw = 96, bx = vr - 40 - bw;
+        gfx->fillRoundRect(bx, y + PF_ROW_H / 2 - 4, bw, 8, 4, UI_TRACK);
+        const int fw = bw * (pet.weight > 100 ? 100 : pet.weight) / 100;
+        if (fw > 3) gfx->fillRoundRect(bx, y + PF_ROW_H / 2 - 4, fw, 8, 4, pet.weight > 50 ? UI_BAR_WARN : brown);
+        break;
+      }
+      case 4: {   // its nature, in the species' colour, and what it reads from
         uiDrawTextRight(vr, y, PF_ROW_H, 170, UIT_SMALL, UIT_TINY, personalityName(), d.accent);
         int nw = uiTextWidth(UIT_SMALL, personalityName());
         if (nw > 170) nw = 170;
@@ -7597,33 +7582,71 @@ void renderCardProfile() {
 }
 
 // pagina 1: combate (4 barras + boton de entrenar)
+// Fork: the six stats a fight actually uses (Combatant's HP, ATK, DEF, SP.ATK,
+// SP.DEF, SPEED), in the games' order, as bars in a panel, with their total.
+// Each is base stat + level + IV x level / 100 + training (HP: +10 in place of
+// training; the specials reuse the ATK / DEF IV and training). No IV numbers:
+// those are the JUDGE page's. Weight is a care stat, so it lives on the profile.
+#define BS_Y 120
+#define BS_ROW 34
+#define BS_W 340
+#define BS_BAR_MAX 360   // the highest stat in the whole dex at the end of a life
 void renderCardStats() {
-  gfx->setTextColor(UI_INK);
-  gfx->setTextSize(3);
-  gfx->setCursor(CX - strlen(T(S_BATTLE)) * 9, 44);
-  gfx->print(T(S_BATTLE));
-
-  // typing, in the accent colour of the species (English in every language,
-  // same as the species names themselves)
+  drawTitlePill(T(S_BATTLE));
   const DexEntry &de = DEX_TBL[pet.speciesId];
-  char ty[24];
-  if (de.type2 == T_NONE) snprintf(ty, sizeof(ty), "%s", typeName(de.type1));
-  else snprintf(ty, sizeof(ty), "%s/%s", typeName(de.type1), typeName(de.type2));
-  gfx->setTextColor(de.accent);
-  gfx->setTextSize(2);
-  gfx->setCursor(CX - (int)strlen(ty) * 6, 76);
-  gfx->print(ty);
 
-  // 360 de tope de barra: a nivel 73 (fin de ciclo) el stat mas alto de toda
-  // la dex es la vitalidad de CHANSEY (355). El 260 anterior ya se desbordaba.
-  // Fork: no IV numbers here any more. A creature's IVs are read on its JUDGE
-  // page, once a JUDGE LENS has been used on it.
-  drawCardStat(104, T(S_STAT_ATK), pet.atkStat(), 360, UI_BAR_BAD, IV_NONE);
-  drawCardStat(144, T(S_STAT_DEF), pet.defStat(), 360, 0x4C98, IV_NONE);
-  drawCardStat(184, T(S_STAT_SPE), pet.speStat(), 360, UI_BAR_WARN, IV_NONE);
-  drawCardStat(224, T(S_STAT_VIT), pet.vitStat(), 360, UI_BAR_OK, IV_NONE);
-  drawCardStat(264, T(S_STAT_WGT), pet.weight, 100, 0xB3C8, IV_NONE);
+  // its level and types, under the pill
+  {
+    char lv[8];
+    snprintf(lv, sizeof(lv), "Lv%u", (unsigned)pet.level());
+    const int lw = uiTextWidth(UIT_MICRO, lv) + 14;
+    int t1w = uiTextWidth(UIT_MICRO, typeName(de.type1)) + 12;
+    if (t1w < 42) t1w = 42;
+    int t2w = 0;
+    if (de.type2 != T_NONE) { t2w = uiTextWidth(UIT_MICRO, typeName(de.type2)) + 12; if (t2w < 42) t2w = 42; }
+    int x = CX - (lw + 6 + t1w + (t2w ? 6 + t2w : 0)) / 2;
+    const int y = TITLE_PILL_Y + TITLE_PILL_H + 8;
+    gfx->fillRoundRect(x, y, lw, 17, 5, UI_INK);
+    uiDrawTextCenter(x + lw / 2, y, 17, lw - 4, UIT_MICRO, UIT_MICRO, lv, UI_WHITE);
+    x += lw + 6;
+    x += drawTypeChip(x, y, de.type1) + 6;
+    if (de.type2 != T_NONE) drawTypeChip(x, y, de.type2);
+  }
 
+  struct Row { StrId label; uint16_t v; uint16_t col; };
+  const Row rows[6] = {
+    { S_BS_HP,  pet.vitStat(), UI_BAR_OK },
+    { S_BS_ATK, pet.atkStat(), UI_BAR_BAD },
+    { S_BS_DEF, pet.defStat(), 0x4C98 },
+    { S_BS_SPA, pet.spaStat(), C565(0x9b, 0x6b, 0xd6) },
+    { S_BS_SPD, pet.spdStat(), C565(0x3f, 0xa8, 0x96) },
+    { S_BS_SPE, pet.speStat(), UI_BAR_WARN },
+  };
+  const int rx = CX - BS_W / 2;
+  gfx->fillRoundRect(rx, BS_Y - 6, BS_W, 7 * BS_ROW + 10, 16, UI_WHITE);
+  gfx->drawRoundRect(rx, BS_Y - 6, BS_W, 7 * BS_ROW + 10, 16, UI_INK);
+  uint16_t total = 0;
+  char num[8];
+  for (int r = 0; r < 6; r++) {
+    const int y = BS_Y + r * BS_ROW;
+    if (r) gfx->drawFastHLine(rx + 14, y, BS_W - 28, UI_TRACK);
+    uiDrawTextLeft(rx + 16, y, BS_ROW, 104, UIT_TINY, UIT_MICRO, T(rows[r].label), UI_INK_SOFT);
+    const int bx = rx + 124, bw = 148, by = y + BS_ROW / 2 - 6;
+    gfx->fillRoundRect(bx, by, bw, 12, 6, UI_TRACK);
+    int fw = (int)rows[r].v * bw / BS_BAR_MAX;
+    if (fw > bw) fw = bw;
+    if (fw > 4) gfx->fillRoundRect(bx, by, fw, 12, 6, rows[r].col);
+    snprintf(num, sizeof(num), "%u", rows[r].v);
+    uiDrawTextRight(rx + BS_W - 16, y, BS_ROW, 56, UIT_SMALL, UIT_TINY, num, UI_INK);
+    total += rows[r].v;
+  }
+  // the total, under a heavier rule
+  const int ty = BS_Y + 6 * BS_ROW;
+  gfx->drawFastHLine(rx + 14, ty, BS_W - 28, UI_INK);
+  gfx->drawFastHLine(rx + 14, ty + 1, BS_W - 28, UI_INK);
+  uiDrawTextLeft(rx + 16, ty + 2, BS_ROW, 104, UIT_TINY, UIT_MICRO, T(S_BS_TOTAL), UI_INK);
+  snprintf(num, sizeof(num), "%u", total);
+  uiDrawTextRight(rx + BS_W - 16, ty + 2, BS_ROW, 70, UIT_SMALL, UIT_TINY, num, UI_INK);
 }
 
 // Draws one move as a row: name, its type in the type's own colour, and either

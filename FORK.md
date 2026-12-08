@@ -78,8 +78,14 @@ eperdeme; features live on their own branches and are merged in from there.
   a title pill with a level chip (tap it to rename, as the line under the rows
   says), the species and its type chips, the creature in a window tinted by
   its first type, then labelled rows: CARE STREAK (days, and the best), BOND,
-  FAV. FOOD (as the feed menu draws it, once found), NATURE with a hint of what
-  it is read from ("top: DEF", "all high", "all even") and AGE.
+  FAV. FOOD (as the feed menu draws it, once found), WEIGHT, NATURE with a hint
+  of what it is read from ("top: DEF", "all high", "all even") and AGE.
+- **Battle page** (the card's second page): the six stats a fight actually
+  uses, in the games' order, HP, ATTACK, DEFENCE, SP. ATK, SP. DEF, SPEED, as
+  bars in a panel with their TOTAL, under a title pill and the level and type
+  chips. Each is base stat + level + IV x level / 100 + training (HP has +10 in
+  place of training; the specials use the ATK / DEF IV and training). Weight,
+  a care stat, moved to the profile.
 - **JUDGE LENS and the JUDGE page**: a bag item, one step down from the
   Master Ball (weight 4, as rare as a Hyper Potion, in the shared drop table
   that wild and gym wins and step goals draw from, and weight 4 on an Adventure
