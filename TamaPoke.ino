@@ -351,6 +351,9 @@ char nameBuf[12] = "";
 uint8_t nameLen = 0;
 #define CARD_PAGES 4   // profile, stats, moves, progress -- medals moved to
                        // the player card, where the totals already live
+// Fork: a fifth page, the JUDGE, once a JUDGE LENS has been used on this creature.
+#define CARD_PAGE_JUDGE 4
+#define CARD_PAGES_NOW (pet.judged ? CARD_PAGES + 1 : CARD_PAGES)
 uint8_t cardPage = 0;         // 0 perfil, 1 stats+medallas
 // Menu overlay: opened by tapping the pet's name on the main screen. The
 // horizontal swipe is already taken by the Pokedex (it pages through 10 pages
@@ -612,6 +615,8 @@ uint8_t boxSortCount();
 // The derived personality's name, and today's checklist. Both are read by the
 // card and the player screen, which sit either side of where they are defined.
 const char *personalityName();
+const char *personalityHint();
+void renderCardJudge();
 int uiGoalCount();
 bool uiGoalMet(int i);
 int uiGoalsMet();
@@ -5318,7 +5323,7 @@ static uint8_t *uiRimTarget(uint8_t *pages) {
       if (!boxJumpOpen) { p = &boxPage; n = BOX_SLOTS / BOX_PER_PAGE; }
       break;
     case SCR_BAGSCR:  p = &bagPage;     n = bagPages(); break;
-    case SCR_CARD:    p = &cardPage;    n = CARD_PAGES; break;
+    case SCR_CARD:    p = &cardPage;    n = CARD_PAGES_NOW; break;
     // Only while the bag is open; the move grid and the switch list never page.
     case SCR_BATTLE:
       if (btlMenu == 3) { p = &btlBagPage; n = btlBagPages(); }
@@ -7556,9 +7561,13 @@ void renderCardProfile() {
         }
         break;
       }
-      case 3:     // its nature, in the species' colour
+      case 3: {   // its nature, in the species' colour, and what it reads from
         uiDrawTextRight(vr, y, PF_ROW_H, 170, UIT_SMALL, UIT_TINY, personalityName(), d.accent);
+        int nw = uiTextWidth(UIT_SMALL, personalityName());
+        if (nw > 170) nw = 170;
+        uiDrawTextRight(vr - nw - 10, y, PF_ROW_H, 120, UIT_MICRO, UIT_MICRO, personalityHint(), UI_INK_SOFT);
         break;
+      }
       default:    // REAL days, at any speed
         snprintf(v, sizeof(v), T(S_PF_DAYS_FMT), (unsigned)(pet.realAgeMin / 1440));
         uiDrawTextRight(vr, y, PF_ROW_H, 170, UIT_SMALL, UIT_TINY, v, UI_INK);
@@ -9077,6 +9086,17 @@ static void renderPlayerMedals() {
 
 // The trait's name. Indexed by the PERS_* value, in the same order as the enum,
 // so there is no switch that could disagree with it.
+// Fork: what the nature is read from, for the profile row: the standout IV
+// ("top: DEF"), or, with none, whether the even spread is high or modest.
+const char *personalityHint() {
+  static char b[24];
+  static const StrId STAT[4] = { S_STAT_ATK, S_STAT_DEF, S_STAT_SPE, S_STAT_VIT };
+  const uint8_t p = pet.personality();
+  if (p < 4) snprintf(b, sizeof(b), T(S_PF_TOP_FMT), T(STAT[p]));
+  else snprintf(b, sizeof(b), "%s", T(p == PERS_EAGER ? S_PF_EVEN_HI : S_PF_EVEN_LO));
+  return b;
+}
+
 const char *personalityName() {
   static const StrId NAMES[Pet::PERSONALITY_COUNT] = {
     S_PERS_BOLD, S_PERS_STURDY, S_PERS_BRISK, S_PERS_HARDY, S_PERS_EAGER, S_PERS_CALM,
@@ -12438,12 +12458,109 @@ void renderCardProgress() {
   gfx->print(ms);
 }
 
+// Fork: pagina 4, the JUDGE, open once a JUDGE LENS has been used on this
+// creature. Each IV as a word, the way later games' judge rates them, on a
+// four-axis chart (ATK up, DEF right, SPE down, HP left), with its overall
+// potential from their sum. The numbers stay on the battle page.
+static uint8_t judgeGrade(uint8_t iv) {
+  return iv >= 31 ? 5 : iv >= 30 ? 4 : iv >= 26 ? 3 : iv >= 16 ? 2 : iv >= 1 ? 1 : 0;
+}
+static uint16_t judgeGradeColor(uint8_t g) {
+  return g == 5 ? UI_BAR_WARN : g >= 3 ? UI_BAR_OK : g == 2 ? UI_INK : g == 1 ? UI_INK_SOFT : UI_BAR_BAD;
+}
+static void judgeStar(int cx, int cy, uint16_t c) {   // a small six-point star
+  gfx->fillTriangle(cx, cy - 6, cx - 5, cy + 3, cx + 5, cy + 3, c);
+  gfx->fillTriangle(cx, cy + 6, cx - 5, cy - 3, cx + 5, cy - 3, c);
+}
+#define JDG_CY 178
+#define JDG_R 56
+#define JDG_ROWS_Y 264
+#define JDG_ROW_H 22
+void renderCardJudge() {
+  gfx->setTextColor(UI_INK);
+  gfx->setTextSize(3);
+  gfx->setCursor(CX - strlen(T(S_JUDGE)) * 9, 40);
+  gfx->print(T(S_JUDGE));
+
+  const uint8_t iv[4] = { pet.ivAtk, pet.ivDef, pet.ivSpe, pet.ivHp };
+  static const StrId STAT[4] = { S_STAT_ATK, S_STAT_DEF, S_STAT_SPE, S_STAT_VIT };
+  const uint16_t sum = (uint16_t)iv[0] + iv[1] + iv[2] + iv[3];
+  uint8_t top = 0;
+  for (uint8_t i = 1; i < 4; i++) if (iv[i] > iv[top]) top = i;
+
+  // overall potential, from the sum (8..31 each, so 32..124; 78 is usual)
+  {
+    const uint8_t v = sum >= 104 ? 3 : sum >= 88 ? 2 : sum >= 72 ? 1 : 0;
+    const char *lab = T(S_JDG_POTENTIAL), *word = T((StrId)(S_JDG_V0 + v));
+    const int lw = uiTextWidth(UIT_TINY, lab), vw = uiTextWidth(UIT_SMALL, word);
+    const int x = CX - (lw + 8 + vw) / 2;
+    uiDrawTextLeft(x, 74, 22, lw, UIT_TINY, UIT_TINY, lab, UI_INK_SOFT);
+    uiDrawTextLeft(x + lw + 8, 74, 22, vw, UIT_SMALL, UIT_TINY, word,
+                   v == 3 ? UI_BAR_WARN : v == 2 ? UI_BAR_OK : UI_INK);
+  }
+
+  // the chart
+  const DexEntry &d = DEX_TBL[pet.speciesId];
+  static const int8_t DX[4] = { 0, 1, 0, -1 }, DY[4] = { -1, 0, 1, 0 };
+  for (int ring = 1; ring <= 3; ring++) {
+    const int r = JDG_R * ring / 3;
+    for (int i = 0; i < 4; i++) {
+      const int j = (i + 1) & 3;
+      gfx->drawLine(CX + DX[i] * r, JDG_CY + DY[i] * r, CX + DX[j] * r, JDG_CY + DY[j] * r, UI_TRACK);
+    }
+  }
+  for (int i = 0; i < 4; i++)
+    gfx->drawLine(CX, JDG_CY, CX + DX[i] * JDG_R, JDG_CY + DY[i] * JDG_R, UI_TRACK);
+  int px[4], py[4];
+  for (int i = 0; i < 4; i++) {
+    const int r = JDG_R * (iv[i] > 31 ? 31 : iv[i]) / 31;
+    px[i] = CX + DX[i] * r;
+    py[i] = JDG_CY + DY[i] * r;
+  }
+  const uint16_t fill = lerp565(typeColor(d.type1), UI_WHITE, 1, 3);
+  const uint16_t edge = lerp565(typeColor(d.type1), UI_INK, 1, 3);
+  for (int i = 0; i < 4; i++) {
+    const int j = (i + 1) & 3;
+    gfx->fillTriangle(CX, JDG_CY, px[i], py[i], px[j], py[j], fill);
+  }
+  for (int i = 0; i < 4; i++) {
+    const int j = (i + 1) & 3;
+    gfx->drawLine(px[i], py[i], px[j], py[j], edge);
+    gfx->drawLine(px[i] + 1, py[i], px[j] + 1, py[j], edge);
+  }
+  for (int i = 0; i < 4; i++) gfx->fillCircle(px[i], py[i], 3, edge);
+  uiDrawTextCenter(CX, JDG_CY - JDG_R - 20, 16, 80, UIT_TINY, UIT_MICRO, T(STAT[0]), UI_INK);
+  uiDrawTextLeft(CX + JDG_R + 8, JDG_CY - 8, 16, 80, UIT_TINY, UIT_MICRO, T(STAT[1]), UI_INK);
+  uiDrawTextCenter(CX, JDG_CY + JDG_R + 4, 16, 80, UIT_TINY, UIT_MICRO, T(STAT[2]), UI_INK);
+  uiDrawTextRight(CX - JDG_R - 8, JDG_CY - 8, 16, 80, UIT_TINY, UIT_MICRO, T(STAT[3]), UI_INK);
+
+  // each IV as a word; a star on its best
+  const int rx = CX - 150, rw = 300;
+  gfx->fillRoundRect(rx, JDG_ROWS_Y - 4, rw, 4 * JDG_ROW_H + 8, 14, UI_WHITE);
+  gfx->drawRoundRect(rx, JDG_ROWS_Y - 4, rw, 4 * JDG_ROW_H + 8, 14, UI_INK);
+  for (int i = 0; i < 4; i++) {
+    const int y = JDG_ROWS_Y + i * JDG_ROW_H;
+    if (i) gfx->drawFastHLine(rx + 12, y, rw - 24, UI_TRACK);
+    uiDrawTextLeft(rx + 16, y, JDG_ROW_H, 90, UIT_TINY, UIT_MICRO, T(STAT[i]), UI_INK_SOFT);
+    const uint8_t g = judgeGrade(iv[i]);
+    const char *word = T((StrId)(S_JDG_G0 + g));
+    uiDrawTextRight(rx + rw - 16, y, JDG_ROW_H, 170, UIT_SMALL, UIT_TINY, word, judgeGradeColor(g));
+    if (i == top) {
+      int ww = uiTextWidth(UIT_SMALL, word);
+      if (ww > 170) ww = 170;
+      judgeStar(rx + rw - 16 - ww - 12, y + JDG_ROW_H / 2, UI_BAR_WARN);
+    }
+  }
+}
+
 void renderCard() {
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  if (cardPage >= CARD_PAGES_NOW) cardPage = 0;
   if (cardPage == 0) renderCardProfile();
   else if (cardPage == 1) renderCardStats();
   else if (cardPage == 2) renderCardMoves();
+  else if (cardPage == CARD_PAGE_JUDGE) renderCardJudge();
   else renderCardProgress();
 
   gfx->setTextColor(UI_INK_SOFT);
@@ -12915,6 +13032,12 @@ static int bagInfoLines(ItemKey k, char out[3][56]) {
       }
       break;
     }
+    case IC_JUDGE:
+      snprintf(out[n++], 56, "Adds a JUDGE page to its card,");
+      snprintf(out[n++], 56, "rating each IV. For this one only");
+      if (pet.isEgg()) snprintf(out[n++], 56, "Not until it hatches");
+      else if (pet.judged) snprintf(out[n++], 56, "It has been judged already");
+      break;
   }
   return n;
 }
@@ -13002,7 +13125,17 @@ static void bagUse(ItemKey k) {
   if (!itemUsableInField(k) || !bag.has(k)) { sfxPlay(SFX_DENY); return; }
   if (pet.isEgg()) { sfxPlay(SFX_DENY); bagSay("%s", "Not until it hatches"); return; }
   const ItemEntry &e = itemEntry(k);
-  if (e.category == IC_TRAIN) {
+  if (e.category == IC_JUDGE) {
+    // per creature: the flag travels with it into the box and back (PM_JUDGED)
+    if (pet.judged) { sfxPlay(SFX_DENY); bagSay("%s", "It has been judged already"); return; }
+    pet.judged = true;
+    pet.saveNow();
+    bag.consume(k);
+    sfxPlay(SFX_HEART);
+    bagSay("%s", "Its card has a JUDGE page now");
+    bagInfo = ITEM_NONE;
+    return;
+  } else if (e.category == IC_TRAIN) {
     if (!bagUseVitamin(k)) { sfxPlay(SFX_DENY); bagSay("%s", T(S_ITEM_NOUSE)); return; }
   } else {
     const uint8_t r = pet.useCareItem((uint8_t)e.param);

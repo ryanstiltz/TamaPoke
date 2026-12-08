@@ -255,6 +255,10 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_FISH_TOTAL_FMT, S_FISH_BEST_FMT,
   S_PF_STREAK, S_PF_FOOD, S_PF_NATURE, S_PF_AGE,   // fork: profile rows
   S_PF_DAYS_FMT, S_PF_BEST_FMT,
+  S_PF_TOP_FMT, S_PF_EVEN_HI, S_PF_EVEN_LO,   // fork: the nature's hint
+  S_JUDGE, S_JDG_POTENTIAL,                   // fork: the JUDGE page
+  S_JDG_G0, S_JDG_G1, S_JDG_G2, S_JDG_G3, S_JDG_G4, S_JDG_G5,
+  S_JDG_V0, S_JDG_V1, S_JDG_V2, S_JDG_V3,
   STR_COUNT
 };
 

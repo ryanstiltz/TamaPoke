@@ -517,6 +517,7 @@ void Pet::newEgg() {
   sleeping = false;
   frozen = false;
   farewellDone = false;
+  judged = false;
   save();
 }
 
@@ -972,6 +973,7 @@ void Pet::reviveFrom(const PartyMon &m) {
   bond = 0;
   berryKnown = m.berryFound();
   farewellDone = m.farewellDone();
+  judged = m.judged();
   weight = 0;
   fullness = joy = energy = 80;
   hygiene = 100;
@@ -1013,7 +1015,7 @@ PartyMon Pet::toPartyMon() const {
   m.poops = poops;
   m.weight = weight;
   m.bond = bond;
-  m.berryKnown = (berryKnown ? PM_BERRY : 0) | (farewellDone ? PM_FAREWELL : 0);
+  m.berryKnown = (berryKnown ? PM_BERRY : 0) | (farewellDone ? PM_FAREWELL : 0) | (judged ? PM_JUDGED : 0);
   m.careMistakes = careMistakes;
   m.evoDeclinedLv = evoDeclinedLv;
   m.lastLearnLevel = lastLearnLevel;
@@ -1041,6 +1043,7 @@ void Pet::switchTo(const PartyMon &m) {
   for (int i = 0; i < MOVE_SLOTS; i++) moves[i] = m.moves[i];
   medals = m.medals;
   farewellDone = m.farewellDone();   // a spent farewell stays spent
+  judged = m.judged();               // and a judged one stays judged
   mistakeCooldown = 0;
   sleeping = false;
   sleepAuto = SLEEP_NONE;
@@ -1916,6 +1919,7 @@ void Pet::hatch() {
   calmTicks = 0;
   berryKnown = false;
   farewellDone = false;
+  judged = false;
   bond = 0;          // vinculo, medallas y nombre son del individuo
   medals = 0;
   newMedal = 0;
@@ -2448,7 +2452,7 @@ bool Pet::saveCoreSnapshot() {
   snapshot.trAtk = trAtk; snapshot.trDef = trDef; snapshot.trSpe = trSpe;
   memcpy(snapshot.moves, moves, sizeof(moves));
   snapshot.lastLearnLevel = lastLearnLevel;
-  snapshot.berryKnown = (berryKnown ? PM_BERRY : 0) | (farewellDone ? PM_FAREWELL : 0);
+  snapshot.berryKnown = (berryKnown ? PM_BERRY : 0) | (farewellDone ? PM_FAREWELL : 0) | (judged ? PM_JUDGED : 0);
   snapshot.shiny = shiny;
   snapshot.eggShiny = eggShiny; snapshot.starterPick = starterPick;
   snapshot.evoPen = evoPen; snapshot.sleepAuto = sleepAuto;
@@ -2567,6 +2571,7 @@ bool Pet::loadCoreSnapshot() {
   lastLearnLevel = snapshot.lastLearnLevel;
   berryKnown = (snapshot.berryKnown & PM_BERRY) != 0;
   farewellDone = (snapshot.berryKnown & PM_FAREWELL) != 0;
+  judged = (snapshot.berryKnown & PM_JUDGED) != 0;
   shiny = snapshot.shiny != 0;
   eggShiny = snapshot.eggShiny != 0; starterPick = snapshot.starterPick != 0;
   evoPen = snapshot.evoPen; sleepAuto = snapshot.sleepAuto;

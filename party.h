@@ -30,6 +30,7 @@
 #define PM_BERRY    0x01   // found its favourite berry
 #define PM_FAREWELL 0x02   // its life is spent: it said its farewell, or was
                            // caught already past the farewell age
+#define PM_JUDGED   0x04   // fork: a JUDGE LENS was used on it (the JUDGE page)
 // Where a creature came from. Stored as a byte + its bitwise complement in
 // PartyMon's old alignment padding (bytes 42..43); anything else (an older
 // build's uninitialised padding) reads as ORIGIN_UNKNOWN.
@@ -91,6 +92,7 @@ struct PartyMon {
   bool hasRealAge() const { return stateVersion >= 2; }
   bool berryFound() const { return (berryKnown & PM_BERRY) != 0; }
   bool farewellDone() const { return (berryKnown & PM_FAREWELL) != 0; }
+  bool judged() const { return (berryKnown & PM_JUDGED) != 0; }
   uint8_t originKind() const {
     if (originChk != (uint8_t)~origin) return ORIGIN_UNKNOWN;
     if (origin == ORIGIN_SIG_EGG) return ORIGIN_EGG;

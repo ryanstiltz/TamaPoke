@@ -247,6 +247,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   menuOpen = partyOpen = partyPick = trainOpen = movePickOpen = false;
   if (!strcmp(screen, "battle"))      { cardOpen = true; cardPage = 1; }
   else if (!strcmp(screen, "profile")){ cardOpen = true; cardPage = 0; }
+  else if (!strcmp(screen, "judge")) { cardOpen = true; cardPage = 4; pet.judged = true; }
   else if (!strcmp(screen, "profilefull")) {   // fork: a long-raised, nicknamed one
     cardOpen = true; cardPage = 0;
     strcpy(pet.nick, "DRAGOON"); pet.streak = 7; pet.bestStreak = 12; pet.bond = 100;
@@ -480,7 +481,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   else if (!strncmp(screen, "bagpage", 7) || !strncmp(screen, "baginfo", 7)) {   // the bag page, a full one
     const ItemKey all[] = { IT_POKEBALL, IT_GREATBALL, IT_ULTRABALL, IT_MASTERBALL, IT_POTION, IT_SUPERPOTION,
                             IT_FULLHEAL, IT_PROTEIN, IT_IRON, IT_SWEETAPPLE, IT_ORANBERRY, IT_LUMBERRY,
-                            IT_SWEETHEART, IT_SOAP, IT_SPONGE };
+                            IT_SWEETHEART, IT_SOAP, IT_SPONGE, IT_JUDGELENS };
     for (ItemKey k : all) bag.add(k, (uint8_t)(1 + (k * 7) % 12));
     bagOpen = true;
     const char *w = screen + 7;   // bagpage2 = page 2; baginfo<key> = that item's card

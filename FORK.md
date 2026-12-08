@@ -74,6 +74,23 @@ eperdeme; features live on their own branches and are merged in from there.
   checkpoint), and bigger ones often bring up a care item or the odd Great
   Ball. It pays in happiness and bond. `FISHLOG` on the console prints the
   peaks the sensor saw, for tuning the thresholds. `fish_test` pins the rules.
+- **Profile page** (swipe up from the pet): a summary layout. The nickname in
+  a title pill with a level chip (tap it to rename, as the line under the rows
+  says), the species and its type chips, the creature in a window tinted by
+  its first type, then labelled rows: CARE STREAK (days, and the best), BOND,
+  FAV. FOOD (as the feed menu draws it, once found), NATURE with a hint of what
+  it is read from ("top: DEF", "all high", "all even") and AGE.
+- **JUDGE LENS and the JUDGE page**: a bag item, as rare as the Master Ball
+  (weight 1 in the shared drop table that wild and gym wins and step goals
+  draw from, and weight 1 on an hour's Adventure trip to any site; Wide Lens
+  sprite from pokesprite). Used on a creature it adds a fifth page to that
+  creature's card for good: each IV as a word, the way later games' judge
+  rates them (DECENT 1-15, PRETTY GOOD 16-25, VERY GOOD 26-29, FANTASTIC 30,
+  BEST 31) on a four-axis chart, a star on its best, and its overall
+  potential from their sum. The flag is per individual, a spare bit
+  (`PM_JUDGED`) of the flags byte stored records already carry, so it follows
+  the creature through the save, the box and back, and evolution, and a new
+  egg starts without it. `judge_test` pins it.
 - **Adventure** (branch `adventure`, on top of `minigames`): a section of the
   OUTING stop, after Explore. Pick a destination (Coast, Forest, Volcano,
   Mountain, Snowfield) and 15 / 30 / 60 minutes for 12 / 20 / 32 energy; the

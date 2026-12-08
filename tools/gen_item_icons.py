@@ -45,6 +45,7 @@ ICONS = [
     ("IT_SWEETHEART", "medicine/sweet-heart"),
     ("IT_SOAP", "key-item/squirt-bottle"),
     ("IT_SPONGE", "key-item/fashion-case"),
+    ("IT_JUDGELENS", "hold-item/wide-lens"),
 ]
 
 

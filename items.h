@@ -34,6 +34,11 @@ enum : uint8_t {
   IT_SWEETHEART,
   IT_SOAP,
   IT_SPONGE,
+  // Fork: used on a creature, it opens the JUDGE page on that creature's card
+  // for good (a flag on the individual, PM_JUDGED). An ordinary drop, as rare
+  // as the Master Ball: weight 1 in the shared table (wild and gym wins, step
+  // goals), and weight 1 on an hour's Adventure trip to any site.
+  IT_JUDGELENS,
   ITEM_COUNT,
 };
 
@@ -43,6 +48,7 @@ enum ItemCategory : uint8_t {
   IC_CURE,       // clears an ailment
   IC_TRAIN,      // permanently raises one training stat, out of battle
   IC_CARE,       // fork: feeds, treats or cleans the pet, out of battle
+  IC_JUDGE,      // fork: unlocks the JUDGE page for one creature, out of battle
 };
 
 // What an IC_CARE item does; its param. Pet::useCareItem() applies them.
@@ -105,6 +111,7 @@ static const ItemEntry ITEM_TBL[ITEM_COUNT] = {
   { "SWEET HEART",  IC_CARE,  CARE_SWEET,             0, 6 },
   { "SOAP",         IC_CARE,  CARE_SOAP,              0, 8 },
   { "SPONGE",       IC_CARE,  CARE_SPONGE,            0, 5 },
+  { "JUDGE LENS",   IC_JUDGE, 0,                      0, 1 },
 };
 
 // What each item is, for the bag's info card. English, like the names. The
@@ -129,6 +136,7 @@ static const char *const ITEM_DESC[ITEM_COUNT] = {
   "A heart-shaped chocolate. It loves these, but they add weight.",
   "A squirt bottle of soap. A full bath that it enjoys.",
   "A soft sponge. A gentle wash that builds your bond.",
+  "A judge's lens. Reads one Pokemon's hidden potential.",
 };
 
 inline bool itemValid(ItemKey k) { return k > ITEM_NONE && k < ITEM_COUNT; }
@@ -143,10 +151,12 @@ inline bool itemIsBall(ItemKey k) {
 // are discarded when it ends -- so a potion in the field would have nothing to
 // act on and would silently vanish.
 inline bool itemUsableInField(ItemKey k) {
-  return itemValid(k) && (itemEntry(k).category == IC_TRAIN || itemEntry(k).category == IC_CARE);
+  return itemValid(k) && (itemEntry(k).category == IC_TRAIN || itemEntry(k).category == IC_CARE ||
+                         itemEntry(k).category == IC_JUDGE);
 }
 // Usable from inside a fight. Training is permanent and belongs to the care
 // sim, so it stays out of the battle bag, and so does care.
 inline bool itemUsableInBattle(ItemKey k) {
-  return itemValid(k) && itemEntry(k).category != IC_TRAIN && itemEntry(k).category != IC_CARE;
+  return itemValid(k) && itemEntry(k).category != IC_TRAIN && itemEntry(k).category != IC_CARE &&
+         itemEntry(k).category != IC_JUDGE;
 }

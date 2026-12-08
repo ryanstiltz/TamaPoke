@@ -250,6 +250,7 @@ public:
   // this a retired creature could be activated and say goodbye again every few
   // minutes, each time handing out a blessed egg nobody raised.
   bool farewellDone = false;
+  bool judged = false;   // fork: its JUDGE page is open (PM_JUDGED in a record)
   bool shiny = false;       // variante de color rara (se sortea en el huevo)
   uint32_t ageMinutes = 0;
   // Real minutes alive and active, whatever the level speed (see PartyMon). The
