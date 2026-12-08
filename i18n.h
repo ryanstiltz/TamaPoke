@@ -242,6 +242,9 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_EXPLORE_HINT,   // fork: Explore's "what might be out there" label
   S_EXPLORE_ITEM1,  // fork: EASY's reward note
   S_EXPLORE_ITEM2,  // fork: HARD's reward note
+  S_THEME,          // fork: the Settings page title
+  S_THEME_WADA_FMT, // fork: "Wada no. %u"
+  S_THEME_ORIGINAL, // fork: the first theme's note
   STR_COUNT
 };
 

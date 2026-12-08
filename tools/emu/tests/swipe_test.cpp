@@ -10,6 +10,7 @@
 #include "Preferences.h"
 #include "pet.h"
 #include "power.h"
+#include "theme.h"
 #include "moves.h"
 #include "party.h"
 #include "items.h"
@@ -578,23 +579,38 @@ int main(){
     if (clockPage != 1 || !clockOpen) { printf("FAIL  settings   left swipe did not advance to page 1\n"); bad++; }
     onSwipe(-1);
     if (clockPage != 2 || !clockOpen) { printf("FAIL  settings   left swipe did not advance to page 2\n"); bad++; }
+    onSwipe(-1);   // fork: a fourth page, THEME
+    if (clockPage != 3 || !clockOpen) { printf("FAIL  settings   left swipe did not advance to page 3 (theme)\n"); bad++; }
     onSwipe(-1);
-    if (clockPage != 2 || !clockOpen) { printf("FAIL  settings   left swipe off end did not clamp\n"); bad++; }
+    if (clockPage != 3 || !clockOpen) { printf("FAIL  settings   left swipe off end did not clamp\n"); bad++; }
     onSwipe(1);
-    if (clockPage != 1 || !clockOpen) { printf("FAIL  settings   right swipe did not return to page 1\n"); bad++; }
+    if (clockPage != 2 || !clockOpen) { printf("FAIL  settings   right swipe did not return to page 2\n"); bad++; }
     resetConfirm = true;
     onSwipe(1);
-    if (clockPage != 1) { printf("FAIL  settings   swiped while resetConfirm was open\n"); bad++; }
+    if (clockPage != 2) { printf("FAIL  settings   swiped while resetConfirm was open\n"); bad++; }
     resetConfirm = false;
     onSwipe(-1);
-    if (clockPage != 2) { printf("FAIL  settings   did not return to page 2\n"); bad++; }
+    if (clockPage != 3) { printf("FAIL  settings   did not return to page 3\n"); bad++; }
     resetConfirm = true;
     onSwipe(1);
-    if (clockPage != 2) { printf("FAIL  settings   swiped off page 2 while resetConfirm was open\n"); bad++; }
+    if (clockPage != 3) { printf("FAIL  settings   swiped off page 3 while resetConfirm was open\n"); bad++; }
     resetConfirm = false;
-    onSwipe(1); onSwipe(1);
+    onSwipe(1); onSwipe(1); onSwipe(1); onSwipe(1);
     if (clockPage != 0 || !clockOpen) { printf("FAIL  settings   right swipe off start did not clamp\n"); bad++; }
-    else printf("PASS  settings   horizontal swipes page 0..2 cleanly and clamp\n");
+    else printf("PASS  settings   horizontal swipes page 0..3 cleanly and clamp\n");
+    // fork: the THEME page's arrows step the theme and wrap; the sample does nothing
+    {
+      extern uint8_t gTheme; extern uint16_t gThemeBg;
+      void themeApply(uint8_t i);
+      clockPage = 3; themeApply(0);
+      onTap(105, 220); const bool wrapBack = gTheme == UI_THEME_COUNT - 1 && gThemeBg == UI_THEMES[UI_THEME_COUNT - 1].bg;
+      onTap(361, 220); const bool wrapFwd = gTheme == 0;
+      onTap(361, 220); const bool next = gTheme == 1 && gThemeBg == UI_THEMES[1].bg;
+      onTap(233, 220); const bool still = gTheme == 1;
+      themeApply(0);
+      if (!wrapBack || !wrapFwd || !next || !still) { printf("FAIL  theme      arrows do not step and wrap (%d%d%d%d)\n", wrapBack, wrapFwd, next, still); bad++; }
+      else printf("PASS  %-10s the THEME arrows step through every theme and wrap\n", "theme");
+    }
     clockOpen = false;
   }
 

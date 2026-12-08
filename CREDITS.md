@@ -152,3 +152,12 @@ the column splitter used for the SVG sheets cannot cut it) and packs them at
 **If this project is ever published in a form that would trouble either artist,
 the honest fix is the one already recommended for the player avatars: ship
 `tools/gen_badges.py` and let each user fetch the art themselves.**
+
+## Colour themes (fork)
+
+The ten Wada themes use colour combinations from Sanzo Wada, *A Dictionary of
+Color Combinations* (1933-34), by their number in the book. The colour values
+come from Matt DesLauriers' dataset,
+https://github.com/mattdesl/dictionary-of-colour-combinations (MIT License,
+Copyright (c) 2020 Matt DesLauriers).
+

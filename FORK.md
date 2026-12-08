@@ -85,6 +85,14 @@ eperdeme; features live on their own branches and are merged in from there.
   shadow if not. Then the region chooser, an EASY | HARD switch that says what a
   win is worth (1 item / 2 items), and the big EXPLORE button. Explore's and
   Adventure's titles are a narrower pill the round glass no longer clips.
+- **Colour themes** (Settings, page 4/4, THEME): the page and card colour,
+  the faded colour and the accent on buttons and selections follow the chosen
+  theme (`theme.h`). Ten come from Sanzo Wada's *A Dictionary of Color
+  Combinations*, each a light page colour and the boldest readable colour from
+  one of his numbered combinations; the first is the original cream and green.
+  The status colours (green = done, orange, red), the ink, sprites and scenery
+  stay as they are. Saved beside the display flip, so RESET GAME keeps it.
+  `TP_THEME=n` renders any emulator shot in theme n.
 - **PWR button pages**: with the screen on, a click goes to the next stop on
   the swipe row and wraps back to the start. A double-click turns the screen off, and a
   click wakes it. Anywhere off the row (a game, a fight, a menu, or a card or

@@ -15,6 +15,7 @@
 #include "TouchDrvCSTXXX.hpp"
 #include "pin_config.h"
 #include "species.h"
+#include "theme.h"   // fork: UI_BG_DAY / UI_TRACK / UI_ACCENT follow the chosen theme
 #include "dex.h"
 #include "types.h"
 #include "moves.h"
@@ -432,7 +433,7 @@ int clockH = 12, clockM = 0;  // hora en edicion
 // the reset. Declared up here with the other screen state because openClock()
 // resets both, and uiRimTarget() pages it -- both of which sit above the
 // settings screen's own section.
-#define CLOCK_PAGES 3   // the clock, the options, and GAME (speed, farewell, eggs)
+#define CLOCK_PAGES 4   // the clock, the options, GAME (speed, farewell, eggs), and THEME (fork)
 uint8_t clockPage = 0;
 // The reset confirm, on the settings screen. Its own flag rather than another
 // choiceKind: that dialog is drawn over the MAIN screen, and this one is modal
@@ -1459,6 +1460,31 @@ void flipLoad() {
   p.end();
 }
 
+// Fork: the colour theme (theme.h), kept beside the flip for the same reason:
+// it is how you like the screen, not part of the game, so a reset keeps it.
+uint8_t gTheme = 0;
+uint16_t gThemeBg = 0xF77C, gThemeAccent = 0x5DCD, gThemeTrack = 0xDE97;
+void themeApply(uint8_t i) {
+  if (i >= UI_THEME_COUNT) i = 0;
+  gTheme = i;
+  gThemeBg = UI_THEMES[i].bg;
+  gThemeAccent = UI_THEMES[i].accent;
+  gThemeTrack = UI_THEMES[i].track;
+}
+void themeLoad() {
+  Preferences p;
+  if (!p.begin(FLIP_NS, true)) return;
+  themeApply(p.getUChar("theme", 0));
+  p.end();
+}
+void themeSet(uint8_t i) {
+  themeApply(i);
+  Preferences p;
+  if (!p.begin(FLIP_NS, false)) return;
+  p.putUChar("theme", gTheme);
+  p.end();
+}
+
 void flipToggle() {
   gFlip180 = !gFlip180;
   Preferences p;
@@ -1533,6 +1559,7 @@ void setup() {
   loadLang();  // idioma guardado (ES por defecto)
   brightLoad();  // brillo guardado (por defecto: el de siempre)
   flipLoad();    // pantalla girada 180 (por defecto: si)
+  themeLoad();   // fork: the colour theme
   levelSpeedLoad();     // minutos por nivel (por defecto: 60, el juego original)
   farewellLevelLoad();  // nivel de despedida (por defecto: 73, el juego original)
   eggPreferNewLoad();   // huevos: priorizar lineas nuevas (por defecto: si)
@@ -2637,10 +2664,10 @@ void renderMonSheet(const PartyMon &m, bool fromBox) {
   const char *btnLbls[2] = { leftLbl, rightLbl };
   uint8_t btnTier = uiUniformTier(UIT_SMALL, UIT_MICRO, btnLbls, 2, PDET_L_W - 10);
   gfx->fillRoundRect(PDET_L_X, PDET_BTN_Y, PDET_L_W, PDET_BTN_H, 10,
-                     leftOk ? UI_BAR_OK : UI_TRACK);
+                     leftOk ? UI_ACCENT : UI_TRACK);
   gfx->drawRoundRect(PDET_L_X, PDET_BTN_Y, PDET_L_W, PDET_BTN_H, 10, UI_INK);
   uiDrawTextCenter(PDET_L_X + PDET_L_W / 2, PDET_BTN_Y, PDET_BTN_H, PDET_L_W - 10,
-                   btnTier, btnTier, leftLbl, leftOk ? UI_BG_DAY : 0x8410);
+                   btnTier, btnTier, leftLbl, leftOk ? UI_CREAM : 0x8410);
 
   gfx->fillRoundRect(PDET_R_X, PDET_BTN_Y, PDET_R_W, PDET_BTN_H, 10, UI_TRACK);
   gfx->drawRoundRect(PDET_R_X, PDET_BTN_Y, PDET_R_W, PDET_BTN_H, 10,
@@ -5543,7 +5570,7 @@ static void uiSegments(int y, int h, int w, int n, const char *const *lab, const
   gfx->fillRoundRect(x0, y, w, h, 16, UI_BG_DAY);
   for (int i = 0; i < n; i++) {
     const int x = x0 + i * sw;
-    if (i == sel) gfx->fillRoundRect(x + 3, y + 3, sw - 6, h - 6, 13, UI_BAR_OK);
+    if (i == sel) gfx->fillRoundRect(x + 3, y + 3, sw - 6, h - 6, 13, UI_ACCENT);
     else if (i > 0 && i - 1 != sel) gfx->drawFastVLine(x, y + 10, h - 20, UI_TRACK);
     uiDrawTextCenter(x + sw / 2, y + 6, 20, sw - 8, UIT_SMALL, UIT_TINY, lab[i], i == sel ? UI_WHITE : UI_INK);
     uiDrawTextCenter(x + sw / 2, y + h - 21, 13, sw - 8, UIT_MICRO, UIT_MICRO, note[i], i == sel ? UI_WHITE : UI_INK_SOFT);
@@ -5646,7 +5673,7 @@ void renderExplore() {
 
   bool live = !pet.isEgg() && pet.ceremony == CER_NONE;
   gfx->fillRoundRect(EXPLORE_BTN_X, EXPLORE_BTN_Y, EXPLORE_BTN_W, EXPLORE_BTN_H,
-                     16, live ? UI_BAR_OK : UI_TRACK);
+                     16, live ? UI_ACCENT : UI_TRACK);
   gfx->drawRoundRect(EXPLORE_BTN_X, EXPLORE_BTN_Y, EXPLORE_BTN_W, EXPLORE_BTN_H,
                      16, live ? UI_INK : UI_INK_SOFT);
   gfx->setTextColor(live ? UI_WHITE : UI_INK_SOFT);
@@ -5781,7 +5808,7 @@ static void renderAdvPlan(uint32_t now) {
     int x = ADV_DUR_X0 + i * (ADV_DUR_W + ADV_DUR_GAP);
     bool sel = i == advPickDur;
     bool afford = pet.energy >= ADV_ENERGY[i];
-    advCard(x, ADV_DUR_Y, ADV_DUR_W, ADV_DUR_H, sel ? UI_BAR_OK : UI_BG_DAY, UI_INK);
+    advCard(x, ADV_DUR_Y, ADV_DUR_W, ADV_DUR_H, sel ? UI_ACCENT : UI_BG_DAY, UI_INK);
     if (sel) gfx->drawRoundRect(x + 2, ADV_DUR_Y + 2, ADV_DUR_W - 4, ADV_DUR_H - 4, 12, UI_WHITE);
     char b[16];
     snprintf(b, sizeof(b), T(S_ADV_MIN_FMT), (unsigned)ADV_MINUTES[i]);
@@ -5791,7 +5818,7 @@ static void renderAdvPlan(uint32_t now) {
   }
 
   bool live = pet.advCanStart(ADV_MINUTES[advPickDur], now) == ADV_OK;
-  advCard(ADV_CARD_X, ADV_GO_Y, ADV_CARD_W, ADV_GO_H, live ? UI_BAR_OK : UI_TRACK, live ? UI_INK : UI_INK_SOFT);
+  advCard(ADV_CARD_X, ADV_GO_Y, ADV_CARD_W, ADV_GO_H, live ? UI_ACCENT : UI_TRACK, live ? UI_INK : UI_INK_SOFT);
   advText(T(S_ADV_GO), CX, ADV_GO_Y + 21, 3, live ? UI_WHITE : UI_INK_SOFT);
 
   char w[40];
@@ -5851,7 +5878,7 @@ static void renderAdvTrip(uint32_t now) {
   advText(w, CX, 248, 2, UI_INK);
 
   if (ready) {
-    advCard(ADV_CARD_X, ADV_GO_Y, ADV_CARD_W, ADV_GO_H, UI_BAR_OK, UI_INK);
+    advCard(ADV_CARD_X, ADV_GO_Y, ADV_CARD_W, ADV_GO_H, UI_ACCENT, UI_INK);
     drawMap(SPR_MG_CHEST, 16, ADV_CARD_X + 24, ADV_GO_Y + 8, 3, false);
     advText(T(S_ADV_CLAIM), CX + 20, ADV_GO_Y + 21, 3, UI_WHITE);
   } else {
@@ -6255,7 +6282,7 @@ void render() {
       gfx->setTextSize(2);
       gfx->setCursor(CX - strlen(q) * 6, 196);
       gfx->print(q);
-      gfx->fillRoundRect(118, 252, 100, 52, 12, UI_BAR_OK);
+      gfx->fillRoundRect(118, 252, 100, 52, 12, UI_ACCENT);
       gfx->setTextColor(UI_WHITE);
       gfx->setCursor(118 + (100 - (int)strlen(T(S_YES)) * 12) / 2, 270);
       gfx->print(T(S_YES));
@@ -6278,7 +6305,7 @@ void render() {
     } else {
       char b[40];
       snprintf(b, sizeof(b), T(S_PARTY_JOINED), partyBannerName);
-      gfx->fillRoundRect(53, 176, 360, 74, 16, UI_BAR_OK);
+      gfx->fillRoundRect(53, 176, 360, 74, 16, UI_ACCENT);
       gfx->drawRoundRect(53, 176, 360, 74, 16, UI_INK);
       gfx->setTextColor(UI_WHITE);
       gfx->setTextSize(2);
@@ -6801,8 +6828,8 @@ static void renderClockTime() {
   gfx->setCursor(276, 250);
   gfx->print(T(S_MIN));
 
-  gfx->fillRoundRect(133, 310, 200, 48, 14, UI_BAR_OK);
-  gfx->setTextColor(UI_BG_DAY);
+  gfx->fillRoundRect(133, 310, 200, 48, 14, UI_ACCENT);
+  gfx->setTextColor(UI_CREAM);
   gfx->setTextSize(3);
   gfx->setCursor(CX - 18, 322);
   gfx->print("OK");
@@ -6858,14 +6885,14 @@ static void renderClockOptions() {
     setRowRect(SET_SOUND, &rx, &ry, &rw, &rh);
     const bool snd = audioEnabled();
     const char *sl = snd ? T(S_SND_ON) : T(S_SND_OFF);
-    gfx->fillRoundRect(rx, ry, rw, rh, 10, snd ? UI_BAR_OK : UI_WHITE);
+    gfx->fillRoundRect(rx, ry, rw, rh, 10, snd ? UI_ACCENT : UI_WHITE);
     gfx->drawRoundRect(rx, ry, rw, rh, 10, UI_INK);
-    gfx->setTextColor(snd ? UI_BG_DAY : UI_INK);
+    gfx->setTextColor(snd ? UI_CREAM : UI_INK);
     gfx->setTextSize(2);
     gfx->setCursor(CX - (int)strlen(sl) * 6, ry + rh / 2 - 8);
     gfx->print(sl);
   }
-  drawStepperRow(SET_VOL, T(S_VOL_FMT), audioVolume(), 10, UI_BAR_OK);
+  drawStepperRow(SET_VOL, T(S_VOL_FMT), audioVolume(), 10, UI_ACCENT);
   drawStepperRow(SET_BRIGHT, T(S_BRIGHT_FMT), gBrightLevel, BRIGHT_LEVELS,
                  UI_BAR_WARN);
   // language: a pill that cycles
@@ -6884,9 +6911,9 @@ static void renderClockOptions() {
   {
     setRowRect(SET_STEPS, &rx, &ry, &rw, &rh);
     const char *sl = T(gStepCounterEnabled ? S_STEP_ON : S_STEP_OFF);
-    gfx->fillRoundRect(rx, ry, rw, rh, 10, gStepCounterEnabled ? UI_BAR_OK : UI_WHITE);
+    gfx->fillRoundRect(rx, ry, rw, rh, 10, gStepCounterEnabled ? UI_ACCENT : UI_WHITE);
     gfx->drawRoundRect(rx, ry, rw, rh, 10, UI_INK);
-    gfx->setTextColor(gStepCounterEnabled ? UI_BG_DAY : UI_INK);
+    gfx->setTextColor(gStepCounterEnabled ? UI_CREAM : UI_INK);
     gfx->setTextSize(2);
     gfx->setCursor(CX - (int)strlen(sl) * 6, ry + rh / 2 - 8);
     gfx->print(sl);
@@ -7008,9 +7035,9 @@ void renderGameOptions() {
     gameToggleRect(GAME_EGG_Y, GAME_EGG_H, &rx, &rw);
     const char *lbl = T(S_EGG_NEW);
     const char *yn = T(gEggPreferNew ? S_YES : S_NO);
-    gfx->fillRoundRect(rx, GAME_EGG_Y, rw, GAME_EGG_H, 10, gEggPreferNew ? UI_BAR_OK : UI_WHITE);
+    gfx->fillRoundRect(rx, GAME_EGG_Y, rw, GAME_EGG_H, 10, gEggPreferNew ? UI_ACCENT : UI_WHITE);
     gfx->drawRoundRect(rx, GAME_EGG_Y, rw, GAME_EGG_H, 10, UI_INK);
-    const uint16_t ink = gEggPreferNew ? UI_BG_DAY : UI_INK;
+    const uint16_t ink = gEggPreferNew ? UI_CREAM : UI_INK;
     const int lw = uiTextWidth(UIT_SMALL, lbl), yw = uiTextWidth(UIT_SMALL, yn);
     if (lw + yw + 36 <= rw) {
       uiDrawTextLeft(rx + 14, GAME_EGG_Y, GAME_EGG_H, rw - yw - 36, UIT_SMALL, UIT_TINY, lbl, ink);
@@ -7063,12 +7090,68 @@ void gameOptionsTap(int16_t x, int16_t y) {
   }
 }
 
+// Fork: the THEME page. The page itself is drawn in the theme (it is all
+// UI_BG_DAY), so stepping through them IS the preview; the middle shows the
+// accent, both colours' names as Wada gives them, and his number for the pair.
+#define THEME_ROW_Y 168
+#define THEME_ROW_H 104
+void themeSet(uint8_t i);
+void renderThemePage() {
+  gfx->setTextColor(UI_INK);
+  gfx->setTextSize(3);
+  gfx->setCursor(CX - (int)strlen(T(S_THEME)) * 9, 30);
+  gfx->print(T(S_THEME));
+  const UiTheme &th = UI_THEMES[gTheme];
+  uiDrawTextCenter(CX, 92, 20, 300, UIT_SMALL, UIT_TINY, th.bgName, UI_INK);
+  if (th.combo) {
+    char a[40], n[24];
+    snprintf(a, sizeof(a), "& %s", th.accentName);
+    uiDrawTextCenter(CX, 114, 20, 300, UIT_SMALL, UIT_TINY, a, UI_ACCENT);
+    snprintf(n, sizeof(n), T(S_THEME_WADA_FMT), (unsigned)th.combo);
+    uiDrawTextCenter(CX, 140, 14, 300, UIT_MICRO, UIT_MICRO, n, UI_INK_SOFT);
+  } else {
+    uiDrawTextCenter(CX, 118, 14, 300, UIT_MICRO, UIT_MICRO, T(S_THEME_ORIGINAL), UI_INK_SOFT);
+  }
+  // < [sample button] >
+  const int cy = THEME_ROW_Y + THEME_ROW_H / 2;
+  for (int d = -1; d <= 1; d += 2) {
+    const int ax = CX + d * 128;
+    gfx->fillCircle(ax, cy, 28, UI_WHITE);
+    gfx->drawCircle(ax, cy, 28, UI_INK);
+    gfx->drawCircle(ax, cy, 27, UI_INK);
+    uiDrawTextCenter(ax, cy - 12, 24, 40, UIT_MID, UIT_SMALL, d < 0 ? "<" : ">", UI_INK);
+  }
+  gfx->fillRoundRect(CX - 84, cy - 30, 168, 60, 16, UI_ACCENT);
+  gfx->drawRoundRect(CX - 84, cy - 30, 168, 60, 16, UI_INK);
+  uiDrawTextCenter(CX, cy - 12, 26, 150, UIT_MID, UIT_SMALL, T(S_ADV_GO), UI_WHITE);
+  // every theme as a two-tone dot, the current one ringed
+  const int gap = 22, x0 = CX - (UI_THEME_COUNT - 1) * gap / 2, dy = 310;
+  for (uint8_t i = 0; i < UI_THEME_COUNT; i++) {
+    const int x = x0 + i * gap;
+    gfx->fillCircle(x, dy, 8, UI_THEMES[i].bg);
+    for (int yy = 0; yy <= 8; yy++) {
+      const int w = (int)sqrtf((float)(64 - yy * yy));
+      gfx->drawFastHLine(x - w, dy + yy, 2 * w + 1, UI_THEMES[i].accent);
+    }
+    gfx->drawCircle(x, dy, 8, UI_INK);
+    if (i == gTheme) { gfx->drawCircle(x, dy, 11, UI_INK); gfx->drawCircle(x, dy, 12, UI_INK); }
+  }
+}
+void themeTap(int16_t x, int16_t y) {
+  if (y < THEME_ROW_Y || y > THEME_ROW_Y + THEME_ROW_H) return;
+  if (x > CX - 60 && x < CX + 60) return;   // the sample is not a button
+  const uint8_t n = UI_THEME_COUNT;
+  themeSet((uint8_t)((gTheme + (x < CX ? n - 1 : 1)) % n));
+  sfxPlay(SFX_TAP);
+}
+
 void renderClock() {
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
   if (clockPage == 0) renderClockOptions();
   else if (clockPage == 1) renderClockTime();
-  else renderGameOptions();
+  else if (clockPage == 2) renderGameOptions();
+  else renderThemePage();
 
   // page indicator (and battery readout on Audio & Display) under the title
   {
@@ -7119,7 +7202,7 @@ void renderClock() {
   // else on the screen responds (clockTap checks it first).
   if (resetConfirm)
     drawConfirmPanel(T(S_RESET_Q), T(S_RESET_COST), nullptr, UI_BAR_BAD,
-                     T(S_RESET), UI_BAR_BAD, UI_WHITE, T(S_NO), UI_BAR_OK, UI_WHITE);
+                     T(S_RESET), UI_BAR_BAD, UI_WHITE, T(S_NO), UI_ACCENT, UI_WHITE);
   gfx->flush();
 }
 
@@ -7176,6 +7259,7 @@ void clockTap(int16_t x, int16_t y) {
   }
 
   if (clockPage == 2) { gameOptionsTap(x, y); return; }
+  if (clockPage == 3) { themeTap(x, y); return; }
   if (clockPage == 0) {
     for (int i = 0; i < SET_ROWS; i++) {
       int rx, ry, rw, rh;
@@ -7332,7 +7416,7 @@ void drawMedalBadge(int x, int y, int i) {
   bool got = pet.hasMedal(1 << i);
   gfx->fillRoundRect(x, y, 100, 24, 6, got ? UI_BAR_OK : UI_TRACK);
   if (!got) gfx->drawRoundRect(x, y, 100, 24, 6, UI_TRACK);
-  gfx->setTextColor(got ? UI_BG_DAY : 0x9492);
+  gfx->setTextColor(got ? UI_CREAM : 0x9492);
   gfx->setTextSize(2);
   gfx->setCursor(x + (100 - (int)strlen(medalLabel(i)) * 12) / 2, y + 5);
   gfx->print(medalLabel(i));
@@ -8892,7 +8976,7 @@ static void renderPlayerMedals() {
     bool g = pet.hasMedal(1 << i);
     gfx->fillRoundRect(x, y, 180, 48, 10, g ? UI_BAR_OK : UI_TRACK);
     gfx->drawRoundRect(x, y, 180, 48, 10, UI_INK);
-    uint16_t ink = g ? UI_BG_DAY : UI_INK;
+    uint16_t ink = g ? UI_CREAM : UI_INK;
     uiDrawTextCenter(x + 90, y + 4, 22, 168, UIT_SMALL, UIT_TINY, medalLabel(i), ink);
     uiDrawTextCenter(x + 90, y + 27, 15, 170, UIT_MICRO, UIT_MICRO, medalDesc(i), ink);
   }
@@ -8987,7 +9071,7 @@ static void renderPlayerGoals() {
     // to read for somebody who cannot tell them apart.
     const int bx = rx + 14, by = ry + GOAL_ROW_H / 2;
     if (met) {
-      gfx->fillCircle(bx + 8, by, 9, UI_BG_DAY);
+      gfx->fillCircle(bx + 8, by, 9, UI_CREAM);
       gfx->drawLine(bx + 4, by, bx + 7, by + 4, UI_INK);
       gfx->drawLine(bx + 5, by, bx + 8, by + 4, UI_INK);
       gfx->drawLine(bx + 7, by + 4, bx + 13, by - 5, UI_INK);
@@ -8997,7 +9081,7 @@ static void renderPlayerGoals() {
     }
     const char *l = T(GOALS[i].label);
     uiDrawTextLeft(bx + 30, ry, GOAL_ROW_H, rx + half * 2 - (bx + 30) - 10,
-                   UIT_SMALL, UIT_TINY, l, met ? UI_BG_DAY : UI_INK);
+                   UIT_SMALL, UIT_TINY, l, met ? UI_CREAM : UI_INK);
   }
 }
 
@@ -11062,8 +11146,8 @@ static void drawPickCell(uint8_t n, int x, int y, uint8_t capLvl) {
     uiDrawTextLeft(x + 52, y + 56, 13, 90, UIT_MICRO, UIT_MICRO, typeName(d.type2), tcol);
   }
   if (on) {
-    gfx->fillCircle(x + PICK_CELL_W - 16, y + 16, 9, UI_BAR_OK);
-    uiDrawTextCenter(x + PICK_CELL_W - 16, y + 8, 16, 16, UIT_MICRO, UIT_MICRO, "*", UI_BG_DAY);
+    gfx->fillCircle(x + PICK_CELL_W - 16, y + 16, 9, UI_ACCENT);
+    uiDrawTextCenter(x + PICK_CELL_W - 16, y + 8, 16, 16, UIT_MICRO, UIT_MICRO, "*", UI_CREAM);
   }
 }
 
@@ -11110,10 +11194,10 @@ void renderPick() {
   uiDrawTextCenter(PICK_BACK_X + PICK_BTN_W / 2, PICK_GO_Y, PICK_BTN_H, PICK_BTN_W - 12,
                    pTier, pTier, T(S_BACK), UI_INK);
   gfx->fillRoundRect(PICK_GO_X, PICK_GO_Y, PICK_BTN_W, PICK_BTN_H, 12,
-                     ok ? UI_BAR_OK : UI_TRACK);
+                     ok ? UI_ACCENT : UI_TRACK);
   gfx->drawRoundRect(PICK_GO_X, PICK_GO_Y, PICK_BTN_W, PICK_BTN_H, 12, UI_INK);
   uiDrawTextCenter(PICK_GO_X + PICK_BTN_W / 2, PICK_GO_Y, PICK_BTN_H, PICK_BTN_W - 12,
-                   pTier, pTier, T(S_FIGHT), ok ? UI_BG_DAY : 0x8410);
+                   pTier, pTier, T(S_FIGHT), ok ? UI_CREAM : 0x8410);
   uiChrome();
   gfx->flush();
 }
@@ -11219,9 +11303,9 @@ void renderLan() {
     gfx->setTextSize(2);
     gfx->setCursor(CX - (int)strlen(l) * 6, 150);
     gfx->print(l);
-    gfx->fillRoundRect(120, 220, 226, 56, 12, UI_BAR_OK);
+    gfx->fillRoundRect(120, 220, 226, 56, 12, UI_ACCENT);
     gfx->drawRoundRect(120, 220, 226, 56, 12, UI_INK);
-    gfx->setTextColor(UI_BG_DAY);
+    gfx->setTextColor(UI_CREAM);
     gfx->setCursor(CX - strlen(T(S_FIGHT)) * 6, 240);
     gfx->print(T(S_FIGHT));
   } else if (lan.state == LINK_DONE) {
@@ -11337,7 +11421,7 @@ void renderGyms() {
   if (dw < 120) dw = 120;
   gfx->fillRoundRect(CX - dw / 2, GYMDIF_Y, dw, GYMDIF_H, 12,
                      gymHard ? UI_BAR_BAD : UI_TRACK);
-  gfx->setTextColor(gymHard ? UI_BG_DAY : UI_INK);
+  gfx->setTextColor(gymHard ? UI_CREAM : UI_INK);
   gfx->setTextSize(2);
   gfx->setCursor(CX - (int)strlen(dif) * 6, GYMDIF_Y + 14);
   gfx->print(dif);
@@ -11685,7 +11769,7 @@ void renderCardMedals() {
       uiDrawTextCenter(x + 22, y + 11, 22, 20, UIT_SMALL, UIT_SMALL, "v", UI_BAR_OK);
     }
     uiDrawTextLeft(x + 42, y, 44, 146, UIT_TINY, UIT_MICRO, medalDesc(i),
-                   g ? UI_BG_DAY : 0x8410);
+                   g ? UI_CREAM : 0x8410);
   }
 }
 
@@ -11952,7 +12036,7 @@ void renderJukebox() {
     bool open_ = pet.tuneUnlocked(t);
     bool playing = (on == t);
     gfx->fillRoundRect(rx, ry, rw, rh, 12,
-                       playing ? UI_BAR_OK : open_ ? UI_WHITE : UI_TRACK);
+                       playing ? UI_ACCENT : open_ ? UI_WHITE : UI_TRACK);
     gfx->drawRoundRect(rx, ry, rw, rh, 12, UI_INK);
     if (open_) {
       uint16_t ink = playing ? UI_WHITE : UI_INK;
@@ -12274,7 +12358,7 @@ static void bagDrawCard(ItemKey k) {
     uiDrawTextCenter(CX, y, 20, 280, UIT_TINY, UIT_MICRO, lines[i], C565(0x2a, 0x7a, 0x3a));
   if (itemUsableInField(k)) {
     const bool can = !pet.isEgg();
-    gfx->fillRoundRect(BAG_USE_X, BAG_USE_Y, BAG_USE_W, BAG_USE_H, 14, can ? UI_BAR_OK : UI_TRACK);
+    gfx->fillRoundRect(BAG_USE_X, BAG_USE_Y, BAG_USE_W, BAG_USE_H, 14, can ? UI_ACCENT : UI_TRACK);
     gfx->drawRoundRect(BAG_USE_X, BAG_USE_Y, BAG_USE_W, BAG_USE_H, 14, UI_INK);
     uiDrawTextCenter(CX, BAG_USE_Y, BAG_USE_H, BAG_USE_W - 16, UIT_SMALL, UIT_SMALL, "USE", can ? UI_WHITE : UI_INK_SOFT);
   } else {
@@ -12298,7 +12382,7 @@ void renderBag() {
     int y = BAG_ROW_Y(i);
     const bool usable = itemUsableInField(k);
     gfx->fillRoundRect(BAG_ROW_X, y, BAG_ROW_W, BAG_ROW_H, 12, UI_WHITE);
-    gfx->drawRoundRect(BAG_ROW_X, y, BAG_ROW_W, BAG_ROW_H, 12, usable ? UI_BAR_OK : UI_INK);
+    gfx->drawRoundRect(BAG_ROW_X, y, BAG_ROW_W, BAG_ROW_H, 12, usable ? UI_ACCENT : UI_INK);
     drawItemIcon(k, BAG_ROW_X + 34, y + BAG_ROW_H / 2, 2);
     char cnt[8];
     snprintf(cnt, sizeof(cnt), "x%u", bag.count(k));
@@ -13476,7 +13560,7 @@ void drawChoiceDialog() {
     c1 = UI_BAR_BAD; t1 = UI_WHITE; c2 = UI_TRACK; t2 = UI_INK;
   } else if (choiceKind == 3) {   // retirada a peticion
     q = T(S_RETIRE_Q); o1 = T(S_FAR_GO); o2 = T(S_FAR_STAY);
-    c1 = UI_BAR_WARN; t1 = UI_INK; c2 = UI_BAR_OK; t2 = UI_WHITE;
+    c1 = UI_BAR_WARN; t1 = UI_INK; c2 = UI_ACCENT; t2 = UI_WHITE;
     // The price, spelled out, and only when there is one: retiring a creature
     // that has already earned its farewell costs nothing and must not claim to.
     // An EARLY one now costs TWO things and says both -- the creature is not
@@ -13485,7 +13569,7 @@ void drawChoiceDialog() {
     if (!pet.retireIsFree()) { sub1 = T(S_RETIRE_COST); sub2 = T(S_RETIRE_GONE); }
   } else {                // despedida
     q = T(S_FAR_Q); o1 = T(S_FAR_GO); o2 = T(S_FAR_STAY);
-    c1 = UI_BAR_WARN; t1 = UI_INK; c2 = UI_BAR_OK; t2 = UI_WHITE;
+    c1 = UI_BAR_WARN; t1 = UI_INK; c2 = UI_ACCENT; t2 = UI_WHITE;
   }
   drawConfirmPanel(q, sub1, sub2, UI_BAR_BAD, o1, c1, t1, o2, c2, t2);
 }

@@ -205,6 +205,10 @@ static void writePPM(const char *path) {
 static int shotMode(const char *screen, const char *out, int lvl, int iv, int dex) {
   setup();
   for (int i = 0; i < 4; i++) loop();          // let the sketch settle
+  { // fork: TP_THEME=n renders any screen in colour theme n
+    void themeApply(uint8_t i);
+    if (getenv("TP_THEME")) themeApply((uint8_t)atoi(getenv("TP_THEME")));
+  }
   bool firstBoot = !strcmp(screen, "starter") || !strcmp(screen, "starterj") ||
                    !strcmp(screen, "region");
   if (pet.awaitingStarter() && !firstBoot) pet.chooseStarter(4);
@@ -273,6 +277,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     extern uint8_t clockPage;
     clockOpen = true; clockPage = 2; levelSpeedSet(20); farewellLevelSet(60);
   }
+  else if (!strcmp(screen, "settheme")) { extern uint8_t clockPage; clockOpen = true; clockPage = 3; }
   else if (!strcmp(screen, "menu"))    menuOpen = true;
   else if (!strcmp(screen, "jukebox")) {
     pet.tunes = (uint16_t)((1u << TUNE_COUNT) - 1) & ~(1u << TUNE_ROUTE1) & ~(1u << TUNE_WILD);
