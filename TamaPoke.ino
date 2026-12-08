@@ -10817,11 +10817,23 @@ void renderCatch() {
 // it goes. Tilt the watch toward where it should lean, or hold a finger on that
 // side. A point for every second spent steady in the green; three falls and it
 // is over.
+//
+// Fork: forgiving where it was unfair. After a fall the creature is put back
+// in the middle and the log held still for a moment (STEADY...) before the
+// next lurch, and "level" is re-read from how you hold the watch then. While
+// it rides steady near the middle, level slowly follows your wrist too, so a
+// drifting arm does not become a constant shove toward one edge. Less tilt is
+// needed for a full correction, and near the edge the outward slide is
+// damped, so a lean caught in time can be pulled back.
 #define BAL_MS 30000UL
 #define BAL_LOG_Y 330
 #define BAL_LOG_S 4
 #define BAL_LIVES 3
 #define BAL_STEADY 0.45f
+#define BAL_RESET_MS 1700        // after a fall: knocked off, then STEADY in the middle
+#define BAL_HURT_MS 650          // ...of which this long knocked off
+#define BAL_TILT_GAIN 4.0f       // g of tilt -> lean asked for (full at ~14 degrees)
+#define BAL_EDGE 0.6f            // past this, sliding further out is damped
 
 uint64_t balUntil = 0, balOverUntil = 0;
 float balB = 0, balV = 0, balRoll = 0;
@@ -10829,6 +10841,7 @@ uint16_t balScore = 0;
 uint8_t balGain = 0, balLives = 0;
 bool balNewHi = false;
 uint32_t balStartMs = 0, balLastMs = 0, balNextLurch = 0, balFallAt = 0, balSteadyMs = 0;
+float balZero = 0;   // the tilt reading that counts as level
 
 void startBalanceGame() {
   if (pet.isEgg() || pet.sleeping || pet.ceremony) return;
@@ -10836,7 +10849,7 @@ void startBalanceGame() {
   balUntil = deadlineIn(BAL_MS);
   balOverUntil = 0;
   balScore = 0; balGain = 0; balNewHi = false;
-  balLives = BAL_LIVES; balB = balV = balRoll = 0; balSteadyMs = 0; balFallAt = 0;
+  balLives = BAL_LIVES; balB = balV = balRoll = 0; balSteadyMs = 0; balFallAt = 0; balZero = 0;
   balStartMs = balLastMs = millis();
   balNextLurch = balStartMs + 1500;
   forkAccelBegin();
@@ -10866,12 +10879,16 @@ void renderBalance() {
   float dt = (now - balLastMs) / 1000.0f;
   balLastMs = now;
   if (dt > 0.06f) dt = 0.06f;
-  const bool recovering = balFallAt && now - balFallAt < 900;
+  const bool recovering = balFallAt && now - balFallAt < BAL_RESET_MS;
+  const bool knocked = recovering && now - balFallAt < BAL_HURT_MS;
+  const bool tiltLive = tiltAccAt && now - tiltAccAt < 300;
 
   if (!recovering) {
     float u = 0;   // the lean asked for, -1..1
-    if (tiltAccAt && now - tiltAccAt < 300) {
-      u = tiltAccX * 2.5f;
+    if (tiltLive) {
+      // riding steady near the middle: let level follow the wrist (~3 s)
+      if (fabsf(balB) < 0.3f && fabsf(balV) < 0.4f) balZero += (tiltAccX - balZero) * dt / 3.0f;
+      u = (tiltAccX - balZero) * BAL_TILT_GAIN;
       u = u < -1 ? -1 : u > 1 ? 1 : u;
     } else if (gGameTouch && gGameTY >= 72) {
       u = gGameTX < CX ? -1.0f : 1.0f;
@@ -10882,7 +10899,9 @@ void renderBalance() {
       const uint32_t g = 2400 - (el > 30000 ? 1400 : el * 1400 / 30000);
       balNextLurch = now + g / 2 + random(g / 2);
     }
-    const float acc = 1.6f * balB + 3.2f * u - 1.2f * balV;
+    // near the edge and still sliding out: more grip, so it can be caught
+    const float damp = (balB * balV > 0 && fabsf(balB) > BAL_EDGE) ? 3.0f : 1.2f;
+    const float acc = 1.6f * balB + 3.2f * u - damp * balV;
     balV += acc * dt;
     balB += balV * dt;
     balRoll -= balV * dt * 2.0f;
@@ -10893,8 +10912,11 @@ void renderBalance() {
       balFallAt = now;
       sfxPlay(SFX_DENY);
     }
-  } else if (now - balFallAt >= 880) {
+  } else if (!knocked) {
+    // back in the middle, held still: settle your wrist, it becomes level
     balB = balV = 0;
+    if (tiltLive) balZero = tiltAccX;
+    if (balNextLurch < balFallAt + BAL_RESET_MS + 1200) balNextLurch = balFallAt + BAL_RESET_MS + 1200;
   }
 
   const int frame = ((int)floorf(balRoll * 4.0f)) & 3;
@@ -10902,8 +10924,10 @@ void renderBalance() {
   // on top of the log, sliding round it as it tips
   const float th = (balB < -1.2f ? -1.2f : balB > 1.2f ? 1.2f : balB) * 0.9f;
   const int px = CX + (int)(sinf(th) * 54), py = BAL_LOG_Y - (int)(cosf(th) * 54) + 4;
-  if (!(recovering && ((now / 90) & 1)))
-    drawGamePet(px, py, recovering ? PMD_HURT : (balV > 0.4f ? PMD_WALKR : balV < -0.4f ? PMD_WALKL : PMD_IDLE), 3);
+  if (!(knocked && ((now / 90) & 1)))
+    drawGamePet(px, py, knocked ? PMD_HURT : (balV > 0.4f ? PMD_WALKR : balV < -0.4f ? PMD_WALKL : PMD_IDLE), 3);
+  if (recovering && !knocked)
+    uiDrawTextCenter(CX, 170, 32, 300, UIT_MID, UIT_SMALL, T(S_BAL_STEADY), forkInk());
 
   forkHud(balScore, balUntil, BAL_MS);
   // where it stands: the green zone and a marker

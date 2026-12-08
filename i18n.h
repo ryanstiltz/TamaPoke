@@ -248,6 +248,7 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_SUMO_EDGE_FMT,  // fork: how much longer your push lasts, "%u.%u s"
   S_SUMO_FOE_TIRED, // fork: the opponent is spent and you are not
   S_TRAIN_AT_LIMIT, // fork: result card, the stat is at its IV ceiling
+  S_BAL_STEADY,     // fork: balance, back in the middle after a fall
   STR_COUNT
 };
 
