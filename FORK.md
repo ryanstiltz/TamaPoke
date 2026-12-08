@@ -41,8 +41,9 @@ eperdeme; features live on their own branches and are merged in from there.
     zone (gold for double); the zone narrows and the hand speeds up.
   - **Catch** (Speed): hold where to run to catch berries and candy and dodge
     thorn pods and rocks. No clock: the first hazard caught ends it.
-  - **Brace** (Defence): hold to harden to stone as rocks land, which come faster
-    and faster; a stamina bar limits how long you can hold.
+  - **Brace** (Defence): hold to harden to stone as rocks land on your
+    creature, straight from above and faster and faster; a stamina bar limits
+    how long you can hold, so it is about timing each one.
   - **Balance** (Defence): keep your Pokemon on a rolling log by tilting, or by
     holding a side.
   - The second five have original pixel-art backgrounds (day and night) and

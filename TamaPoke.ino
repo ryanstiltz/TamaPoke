@@ -10137,9 +10137,11 @@ static void forkAccelEnd() {
 // Rocks fall, and they come faster and more often as the session goes on. Hold
 // a finger down to harden -- the creature turns to stone -- as a rock lands on
 // it. Hardening drains a stamina bar; let go and it refills, and running it dry
-// means letting go before you can brace again. Not every rock is aimed at you:
-// bracing for the ones that miss only wastes stamina. A rock braced is 1, a
-// brace started just before impact is 2; three rocks taken and it is over.
+// means letting go before you can brace again. Every rock falls straight onto
+// the creature, faster and closer together as the session goes on, so the
+// game is timing: harden just as each one lands and let go in between to keep
+// stamina. A rock braced is 1, a brace started just before impact is 2; three
+// rocks taken and it is over.
 #define BRACE_MS 30000UL
 #define BRACE_LIVES 3
 #define BRACE_ROCKS 8
@@ -10219,8 +10221,8 @@ void renderBrace() {
     for (int i = 0; i < BRACE_ROCKS; i++) {
       if (braceRock[i].live) continue;
       BraceRock &r = braceRock[i];
-      r.aimed = random(100) < 65;
-      r.x = r.aimed ? CX + (int)random(-18, 19) : CX + (random(2) ? 1 : -1) * (int)random(110, 170);
+      r.aimed = true;   // fork: every rock lands on the creature
+      r.x = CX;
       r.y = 70; r.live = true;
       break;
     }
