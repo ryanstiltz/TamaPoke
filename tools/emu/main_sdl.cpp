@@ -145,6 +145,8 @@ void pickDefault(uint8_t cap);
 extern bool pickHard;
 void startSpeedGame();
 void startMemoGame();
+void startGame();
+void startSack();
 void setup();
 void loop();
 void render();
@@ -394,6 +396,8 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   else if (!strcmp(screen, "gymshard")) { gymOpen = true; gymHard = true; pet.badgesHard = 0x03; }
   else if (!strcmp(screen, "speed")) { startSpeedGame(); }
   else if (!strcmp(screen, "quiz")) { startMemoGame(); }
+  else if (!strcmp(screen, "ball")) { startGame(); }     // ball rally (DEF)
+  else if (!strcmp(screen, "bag")) { startSack(); }      // training bag (ATK)
   else if (!strcmp(screen, "avatars")) {
     pet.renameTrainer("DYLAN");
     playerOpen = true;
