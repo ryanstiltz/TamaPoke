@@ -384,6 +384,13 @@ public:
   uint16_t tiltHi = 0;
   uint16_t laneHi = 0;
   uint16_t rhyHi = 0;
+  // The second batch: same contract, same scaling reference.
+  uint8_t trainBrace(uint16_t score);    // DEF: harden as the rocks land
+  uint8_t trainSumo(uint16_t points);    // ATK: points already weigh the opponent's strength
+  uint8_t trainStrike(uint16_t score);   // ATK: tap when the hand is in the zone
+  uint8_t trainCatch(uint16_t score);    // SPE: catch what falls, dodge hazards
+  uint8_t trainBalance(uint16_t score);  // DEF: stay on the rolling log
+  uint16_t braceHi = 0, sumoHi = 0, strikeHi = 0, catchHi = 0, balHi = 0;
 
   // stats de combate: base real de gen 1 + nivel + IV + entrenamiento
   uint16_t atkStat() const;

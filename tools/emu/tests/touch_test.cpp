@@ -45,7 +45,7 @@ void uiTrainNavRect(int dir, int *x, int *y, int *w, int *h);
 int uiTrainPageOf(int i);
 extern uint8_t trainPage;
 void onSwipe(int dir);
-extern bool tiltOpen, laneOpen, rhyOpen, seqOpen;
+extern bool tiltOpen, laneOpen, rhyOpen, seqOpen, braceOpen, sumoOpen, strikeOpen, catchOpen, balOpen;
 int uiBagRowCenterY(int i);
 extern uint8_t movePickSlot, movePickPage;
 extern bool battleOpen, btlOver, btlWon;
@@ -172,18 +172,23 @@ int main(int argc, char **argv) {
   // of reading it, which is the shape CLAUDE.md warns about and exactly why
   // uiMenuRowCenterY() a few lines down exists at all.
   {
-    // Fork: eight games over four pages, reached with the right arrow from page
-    // one, each row asked for its rectangle.
+    // Fork: thirteen games over four pages, reached with the right arrow from
+    // page one, each row asked for its rectangle. In TrainGame order.
     struct Route { int row; bool *flag; const char *what; };
     const Route route[] = {
       { 0, &sackOpen, "BAG routes to the punching bag" },
       { 1, &tiltOpen, "TILT routes to the tilt game" },
-      { 2, &spdOpen,  "REACT routes to the reaction test" },
-      { 3, &laneOpen, "LANES routes to the lanes game" },
-      { 4, &rhyOpen,  "RHYTHM routes to the rhythm game" },
-      { 5, &gameOpen, "BALL routes to the ball game" },
-      { 6, &seqOpen,  "MEMORY routes to the memory game" },
-      { 7, &memoOpen, "TYPES routes to the type quiz" },
+      { 2, &sumoOpen, "SUMO routes to the sumo game" },
+      { 3, &strikeOpen, "STRIKE routes to precision strike" },
+      { 4, &spdOpen,  "REACT routes to the reaction test" },
+      { 5, &laneOpen, "LANES routes to the lanes game" },
+      { 6, &rhyOpen,  "RHYTHM routes to the rhythm game" },
+      { 7, &catchOpen, "CATCH routes to the catch game" },
+      { 8, &gameOpen, "BALL routes to the ball game" },
+      { 9, &seqOpen,  "MEMORY routes to the memory game" },
+      { 10, &braceOpen, "BRACE routes to the brace game" },
+      { 11, &balOpen, "BALANCE routes to the balance game" },
+      { 12, &memoOpen, "TYPES routes to the type quiz" },
     };
     for (const Route &r : route) {
       if (!trainOpen) click(tbx, tby);

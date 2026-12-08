@@ -204,6 +204,12 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_LANE_HINT,      // lanes game
   S_RHY_HINT,       // rhythm game
   S_RHY_PERFECT, S_RHY_GOOD, S_RHY_MISS,
+  // the second batch of games
+  S_TG_BRACE, S_TG_SUMO, S_TG_STRIKE, S_TG_CATCH, S_TG_BALANCE,
+  S_BRACE_HINT, S_SUMO_HINT, S_STRIKE_HINT, S_CATCH_HINT, S_BAL_HINT,
+  S_SUMO_ROUND_FMT, // "ROUND %u"
+  S_SUMO_VS_FMT,    // "vs %s", the opponent
+  S_SUMO_OUT,       // a sumo round is decided
   STR_COUNT
 };
 

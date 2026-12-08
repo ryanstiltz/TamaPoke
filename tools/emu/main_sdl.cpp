@@ -151,6 +151,11 @@ void startTiltGame();
 void startLanesGame();
 void startRhythmGame();
 void startMemoryGame();
+void startBraceGame();
+void startSumoGame();
+void startStrikeGame();
+void startCatchGame();
+void startBalanceGame();
 extern bool gGameTouch;
 extern int16_t gGameTX, gGameTY;
 int g_shotMs = 0;   // --ms: let a shot run this long before capturing (games)
@@ -416,6 +421,15 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   else if (!strcmp(screen, "lanes")) { startLanesGame(); }
   else if (!strcmp(screen, "rhythm")) { startRhythmGame(); }
   else if (!strcmp(screen, "memory")) { startMemoryGame(); }
+  else if (!strcmp(screen, "brace")) {                    // braced, finger held mid-screen
+    startBraceGame(); gGameTouch = true; gGameTX = 233; gGameTY = 300;
+  }
+  else if (!strcmp(screen, "sumo")) { startSumoGame(); }
+  else if (!strcmp(screen, "strike")) { startStrikeGame(); }
+  else if (!strcmp(screen, "catch")) {                    // running toward a finger on the left
+    startCatchGame(); gGameTouch = true; gGameTX = 150; gGameTY = 380;
+  }
+  else if (!strcmp(screen, "balance")) { startBalanceGame(); }
   else if (!strcmp(screen, "avatars")) {
     pet.renameTrainer("DYLAN");
     playerOpen = true;

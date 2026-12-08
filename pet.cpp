@@ -189,7 +189,8 @@ static constexpr size_t PLAYER_FIXED_V3 = 50;   // v3: + calmToday (44), reserve
 static constexpr size_t PLAYER_FIXED_V4 = 52;   // v4: + quizHi at offset 50
 static constexpr size_t PLAYER_FIXED_V5 = 60;   // v5: + tunes (52), listenMin (54), res (55), listenDay (56)
 static constexpr size_t PLAYER_FIXED_V6 = 72;   // v6: + stepCount (60), stepDay (64), stepClaim (68), res (69..71)
-static constexpr size_t PLAYER_FIXED = 80;      // v7 (fork): + tiltHi (72), laneHi (74), rhyHi (76), res (78..79)
+static constexpr size_t PLAYER_FIXED = 92;      // v7 (fork): + tiltHi (72), laneHi (74), rhyHi (76), braceHi (78),
+                                                //   sumoHi (80), strikeHi (82), catchHi (84), balHi (86), res (88..91)
 static constexpr size_t PLAYER_CAP = 1024;   // 512 before the four origin dexes
 static constexpr size_t PLAYER_DEX_BYTES = (DEX_COUNT + 7) / 8;
 // DERIVED from the tables, never restated: CLAUDE.md § "sizeof(PartyMon) is
@@ -247,6 +248,11 @@ bool Pet::savePlayerSnapshot() {
   ckptWr16(buf + 72, tiltHi);                     // v7
   ckptWr16(buf + 74, laneHi);                     // v7
   ckptWr16(buf + 76, rhyHi);                      // v7
+  ckptWr16(buf + 78, braceHi);                    // v7
+  ckptWr16(buf + 80, sumoHi);                     // v7
+  ckptWr16(buf + 82, strikeHi);                   // v7
+  ckptWr16(buf + 84, catchHi);                    // v7
+  ckptWr16(buf + 86, balHi);                      // v7
   buf[69] = buf[70] = buf[71] = 0;                // v6, reserved
 
   CkptCursor cur{ buf, PLAYER_FIXED, PLAYER_CAP - CKPT_CRC };
@@ -362,6 +368,11 @@ bool Pet::loadPlayerSnapshot() {
     tiltHi = ckptRd16(buf + 72);
     laneHi = ckptRd16(buf + 74);
     rhyHi = ckptRd16(buf + 76);
+    braceHi = ckptRd16(buf + 78);
+    sumoHi = ckptRd16(buf + 80);
+    strikeHi = ckptRd16(buf + 82);
+    catchHi = ckptRd16(buf + 84);
+    balHi = ckptRd16(buf + 86);
   }
 
   CkptCursor cur{ buf, fixed, body };
@@ -428,6 +439,7 @@ void Pet::begin() {
   stepDay = 0;
   stepClaim = 0;
   tiltHi = laneHi = rhyHi = 0;
+  braceHi = sumoHi = strikeHi = catchHi = balHi = 0;
   stepsUnsaved = 0;
   stepToastUntil = 0;
   stepToastSteps = 0;
@@ -2175,6 +2187,44 @@ uint8_t Pet::trainMemory(uint16_t best) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (best > memoHi) memoHi = best;
   return applyTraining(1, (uint8_t)min<uint16_t>(best, 255), 6, 2, 0, 4 + best);
+}
+
+// Brace, 30 s with rocks coming faster and faster: a rock braced is 1, a
+// perfectly timed brace 2. ~21 is usual.
+uint8_t Pet::trainBrace(uint16_t score) {
+  if (ceremony != CER_NONE || isEgg()) return 0;
+  if (score > braceHi) braceHi = score;
+  return applyTraining(1, (uint8_t)min<uint16_t>(score / 3, 255), 10, 4, score / 4, 5);
+}
+
+// Sumo, best of three. A round won is worth 10 points times the opponent's
+// attack over yours (0.5x..2x), so two wins against an equal is 20 -> 7, and
+// beating something twice your strength is worth twice as much.
+uint8_t Pet::trainSumo(uint16_t points) {
+  if (ceremony != CER_NONE || isEgg()) return 0;
+  if (points > sumoHi) sumoHi = points;
+  return applyTraining(0, (uint8_t)min<uint16_t>((points * 7 + 10) / 20, 255), 12, 5, 6, 6);
+}
+
+// Precision strike, 20 s: a hit is 1, a hit on the gold centre 2. ~21 is usual.
+uint8_t Pet::trainStrike(uint16_t score) {
+  if (ceremony != CER_NONE || isEgg()) return 0;
+  if (score > strikeHi) strikeHi = score;
+  return applyTraining(0, (uint8_t)min<uint16_t>(score / 3, 255), 8, 3, score / 6, 5);
+}
+
+// Catch, 25 s and 3 lives: a berry is 1, a candy 2. ~21 is usual.
+uint8_t Pet::trainCatch(uint16_t score) {
+  if (ceremony != CER_NONE || isEgg()) return 0;
+  if (score > catchHi) catchHi = score;
+  return applyTraining(2, (uint8_t)min<uint16_t>(score / 3, 255), 10, 2, score / 4, 5);
+}
+
+// Balance, 30 s and 3 falls: a point per second spent steady. ~21 is usual.
+uint8_t Pet::trainBalance(uint16_t score) {
+  if (ceremony != CER_NONE || isEgg()) return 0;
+  if (score > balHi) balHi = score;
+  return applyTraining(1, (uint8_t)min<uint16_t>(score / 3, 255), 8, 3, score / 5, 5);
 }
 
 void Pet::play() {

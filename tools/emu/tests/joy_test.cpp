@@ -88,6 +88,11 @@ int main(){
       { "lanes (SPE)",    2, 21, 200 },
       { "rhythm (SPE)",   2, 28, 200 },
       { "memory (DEF)",   1,  7, 200 },
+      { "brace (DEF)",    1, 21, 200 },
+      { "sumo (ATK)",     0, 20, 200 },   // two wins over an equal opponent
+      { "strike (ATK)",   0, 21, 200 },
+      { "catch (SPE)",    2, 21, 200 },
+      { "balance (DEF)",  1, 21, 200 },
     };
     auto run = [](Pet &p, int i, uint16_t s) -> uint8_t {
       switch (i) {
@@ -95,10 +100,15 @@ int main(){
         case 1: return p.trainTilt(s);
         case 2: return p.trainLanes(s);
         case 3: return p.trainRhythm(s);
-        default: return p.trainMemory(s);
+        case 4: return p.trainMemory(s);
+        case 5: return p.trainBrace(s);
+        case 6: return p.trainSumo(s);
+        case 7: return p.trainStrike(s);
+        case 8: return p.trainCatch(s);
+        default: return p.trainBalance(s);
       }
     };
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 10; i++) {
       Pet p; p.begin(); p.dbgHatchAs(25, false);
       p.ivAtk = p.ivDef = p.ivSpe = p.ivHp = 31;
       p.trAtk = p.trDef = p.trSpe = 0;

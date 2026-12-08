@@ -300,10 +300,10 @@ int main() {
 
     const char *slot = newerSlot("plyA", "plyB");
     std::vector<uint8_t> v3 = slotBytes(slot);
-    // fork: 80, not 72 -- v7 appends the tilt, lanes and rhythm records
-    ck(v3.size() > 80 && v3[19] == 80, "the current player checkpoint has the appended quiz, jukebox, step and fork-record fields");
-    if (v3.size() > 80 && v3[19] == 80) {
-      v3.erase(v3.begin() + 50, v3.begin() + 80);
+    // fork: 92, not 72 -- v7 appends the records of the fork's nine games
+    ck(v3.size() > 92 && v3[19] == 92, "the current player checkpoint has the appended quiz, jukebox, step and fork-record fields");
+    if (v3.size() > 92 && v3[19] == 92) {
+      v3.erase(v3.begin() + 50, v3.begin() + 92);
       v3[19] = 50;
       const uint16_t version = 3;
       memcpy(v3.data() + 4, &version, 2);
