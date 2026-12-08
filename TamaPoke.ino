@@ -14176,16 +14176,18 @@ void drawButtons() {
 #define EAT_BITES 4
 void drawEatFood() {
   if (!pet.eating()) return;
-  static const char *const *const ICONS[4] = { SPR_ICON_FOOD, SPR_ICON_BERRY_B,
-                                               SPR_ICON_BERRY_G, SPR_ICON_CANDY };
-  const char *const *ic = ICONS[eatItem < 4 ? eatItem : 0];
+  // Fork: the same pictures the feed menu shows (the bag's item icons, in the
+  // menu's order), so what is picked is what gets eaten.
+  static const ItemKey FOODS[4] = { IT_SWEETAPPLE, IT_ORANBERRY, IT_LUMBERRY, IT_SWEETHEART };
+  const ItemIcon &ic = ITEM_ICONS[FOODS[eatItem < 4 ? eatItem : 0]];
+  if (!ic.px) return;
   uint32_t el = EAT_ANIM_MS - pet.eatLeftMs();
   // bite k lands at BITE_AT[k] ms and the food jolts for 160 ms after it
   static const uint16_t BITE_AT[EAT_BITES] = { 350, 900, 1450, 2000 };
-  // chunk taken by each bite: centre and radius, in icon pixels
-  static const int8_t BITE_X[EAT_BITES] = { 13, 3, 12, 8 };
-  static const int8_t BITE_Y[EAT_BITES] = { 5, 7, 12, 8 };
-  static const uint8_t BITE_R[EAT_BITES] = { 5, 5, 6, 10 };
+  // chunk taken by each bite: centre and radius, in pixels of the 32 px frame
+  static const int8_t BITE_X[EAT_BITES] = { 26, 6, 24, 16 };
+  static const int8_t BITE_Y[EAT_BITES] = { 10, 14, 24, 16 };
+  static const uint8_t BITE_R[EAT_BITES] = { 10, 10, 12, 20 };
   uint8_t bites = 0;
   int jolt = 0;
   for (uint8_t k = 0; k < EAT_BITES; k++) {
@@ -14197,17 +14199,22 @@ void drawEatFood() {
   }
   if (bites >= EAT_BITES) return;   // the last bite finished it
   int cx = pmd.loaded ? (int)beh.x : CX;
-  const int S = 4, x0 = cx - 8 * S, y0 = PET_GROUND - 88 + jolt;
-  for (int r = 0; r < 16; r++)
-    for (int c = 0; c < 16; c++) {
-      char ch = ic[r][c];
-      if (ch == '.') continue;
+  // a 32 px frame at 2x: the same 64 px square the old 16 px food filled at 4x
+  const int S = 2, x0 = cx - ITEM_ICON_FRAME / 2 * S, y0 = PET_GROUND - 88 + jolt;
+  uint16_t crumb = ic.ncol ? ic.pal[ic.ncol / 2] : UI_WHITE;
+  for (int y = 0; y < ic.h; y++)
+    for (int x = 0; x < ic.w; x++) {
+      const uint32_t at = (uint32_t)y * ic.w + x;
+      const uint8_t c = (ic.px[at >> 1] >> ((at & 1) ? 0 : 4)) & 0x0F;
+      if (!c || c > ic.ncol) continue;
+      const int fx = ic.x + x, fy = ic.y + y;
       bool gone = false;
       for (uint8_t k = 0; k < bites && !gone; k++) {
-        int dx = c - BITE_X[k], dy = r - BITE_Y[k];
+        const int dx = fx - BITE_X[k], dy = fy - BITE_Y[k];
         gone = dx * dx + dy * dy <= BITE_R[k] * BITE_R[k];
       }
-      if (!gone) gfx->fillRect(x0 + c * S, y0 + r * S, S, S, spriteColor(ch));
+      if (!gone) gfx->fillRect(x0 + fx * S, y0 + fy * S, S, S, ic.pal[c - 1]);
+      if (fx == 16 && fy == 16) crumb = ic.pal[c - 1];   // the colour at its heart
     }
   // crumbs: a short spray from the bite that just landed
   for (uint8_t k = 0; k < bites; k++) {
@@ -14215,9 +14222,9 @@ void drawEatFood() {
     if (since >= 380) continue;
     int bx = x0 + BITE_X[k] * S, by = y0 + BITE_Y[k] * S;
     for (int i = 0; i < 3; i++) {
-      int dx = (i - 1) * (6 + (int)(since / 14)) + (BITE_X[k] > 8 ? 6 : -6);
+      int dx = (i - 1) * (6 + (int)(since / 14)) + (BITE_X[k] > 16 ? 6 : -6);
       int dy = -4 + (int)(since * since / 3600) - i * 3;
-      gfx->fillRect(bx + dx, by + dy, 3, 3, spriteColor(ic[8][8] == '.' ? 'w' : ic[8][8]));
+      gfx->fillRect(bx + dx, by + dy, 3, 3, crumb);
     }
   }
 }
