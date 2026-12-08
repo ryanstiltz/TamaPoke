@@ -41,6 +41,10 @@ extern bool bagOpen, playerOpen;
 int uiMenuRowCenterY(int i);
 // The training menu's geometry, read from the firmware rather than restated here.
 void uiTrainTileRect(int i, int *x, int *y, int *w, int *h);
+void uiTrainNavRect(int dir, int *x, int *y, int *w, int *h);
+int uiTrainPageOf(int i);
+extern uint8_t trainPage;
+void onSwipe(int dir);
 extern bool tiltOpen, laneOpen, rhyOpen, seqOpen;
 int uiBagRowCenterY(int i);
 extern uint8_t movePickSlot, movePickPage;
@@ -168,7 +172,8 @@ int main(int argc, char **argv) {
   // of reading it, which is the shape CLAUDE.md warns about and exactly why
   // uiMenuRowCenterY() a few lines down exists at all.
   {
-    // Fork: a grid of eight, asked for each button's rectangle in game order.
+    // Fork: eight games over four pages, reached with the right arrow from page
+    // one, each row asked for its rectangle.
     struct Route { int row; bool *flag; const char *what; };
     const Route route[] = {
       { 0, &sackOpen, "BAG routes to the punching bag" },
@@ -182,6 +187,14 @@ int main(int argc, char **argv) {
     };
     for (const Route &r : route) {
       if (!trainOpen) click(tbx, tby);
+      trainPage = 0;
+      int nx, ny, nw, nh;
+      uiTrainNavRect(1, &nx, &ny, &nw, &nh);
+      for (int k = 0; k < uiTrainPageOf(r.row); k++) click(nx + nw / 2, ny + nh / 2);
+      if (trainPage != uiTrainPageOf(r.row) || !trainOpen) {
+        printf("FAIL: the right arrow did not reach page %d\n", uiTrainPageOf(r.row));
+        return 1;
+      }
       int bx, by, bw, bh;
       uiTrainTileRect(r.row, &bx, &by, &bw, &bh);
       click(bx + bw / 2, by + bh / 2);
@@ -193,6 +206,18 @@ int main(int argc, char **argv) {
       *r.flag = false;
     }
   }
+  // a horizontal swipe pages the menu rather than closing it, and bumps at the ends
+  click(tbx, tby);
+  trainPage = 0;
+  onSwipe(-1);
+  const bool paged = trainOpen && trainPage == 1;
+  onSwipe(1); onSwipe(1);
+  if (!paged || !trainOpen || trainPage != 0) {
+    printf("FAIL: swipes should page the training menu (paged=%d open=%d page=%u)\n",
+           (int)paged, (int)trainOpen, (unsigned)trainPage);
+    return 1;
+  }
+  printf("PASS: a swipe pages the training menu and bumps at the first page\n");
   trainOpen = false;
 
   click(233, 60);                        // name/status band opens the menu

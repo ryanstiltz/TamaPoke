@@ -1025,23 +1025,26 @@ static inline bool btlCellHit(int i, int16_t x, int16_t y) {
 #define TRAIN_H 326
 #define TRAIN_ROW_H UI_TAP_MIN
 #define TRAIN_ROW_GAP 10
-// Fork (ryanstiltz): eight games no longer fit as eight rows, so the panel is a
-// grid. One group per stat -- a label and its progress bar, then that stat's
-// games as buttons side by side -- and the quiz, which trains nothing, last.
-// Buttons are still UI_TAP_MIN tall. Group pitch 66: label 16, gap 2, button
-// 44, gap 4; the last group ends at y 380, clear of the hint at 382 and of the
-// panel's bottom at 404. Games are referred to by name, never by index.
+uint8_t trainPage = 0;   // fork: which page, kept while the device runs
+// Fork (ryanstiltz): the menu is PAGED, one page per stat -- its name and
+// progress bar at the top, then up to four of its games as full-width rows,
+// the same rows the original menu had. The last page holds the quiz, which
+// trains nothing. A row of arrows and page dots sits at the bottom; a
+// horizontal swipe pages too. Rows end at y 342, and the arrows run 348..392,
+// whose outer corners sit at radius 211 of 233. Games are referred to by name,
+// never by index.
 enum TrainGame : uint8_t {
-  TG_BAG, TG_TILT,                 // ATK
-  TG_REACT, TG_LANES, TG_RHYTHM,   // SPE
-  TG_BALL, TG_MEMORY,              // DEF
-  TG_QUIZ,                         // joy
+  TG_BAG, TG_TILT,                 // page 0: ATK
+  TG_REACT, TG_LANES, TG_RHYTHM,   // page 1: SPE
+  TG_BALL, TG_MEMORY,              // page 2: DEF
+  TG_QUIZ,                         // page 3: joy
   TG_COUNT
 };
-#define TRAIN_GROUPS 4
-#define TRAIN_GRP_Y(g) (TRAIN_Y + 42 + (g) * 66)
-#define TRAIN_LBL_H 16
-#define TRAIN_TILE_GAP 8
+#define TRAIN_PAGES 4
+#define TRAIN_PER_PAGE 4
+#define TRAIN_ROW_Y(i) (TRAIN_Y + 58 + (i) * (TRAIN_ROW_H + TRAIN_ROW_GAP))
+#define TRAIN_NAV_Y 348
+#define TRAIN_NAV_W 52
 #define TRAIN_ROWS TG_COUNT
 
 // Settings page 2's rows. See the essay above renderClockOptions().
@@ -2940,7 +2943,7 @@ void onSwipe(int dir) {
   // Off the axis are modals -- pickers, sheets, minigames. None of them page
   // any more, so here horizontal simply backs out.
   if (pickOpen) { pickOpen = false; return; }
-  if (trainOpen) { trainOpen = false; return; }
+  if (trainOpen) { trainTurn(-dir); return; }   // fork: pages, the content follows the finger
   if (bagOpen) { bagOpen = false; return; }
   if (evoPickOpen) return;
   if (movePickOpen) { movePickOpen = false; return; }
@@ -3133,6 +3136,8 @@ void onTap(int16_t x, int16_t y) {
     bool inPanel = (x >= TRAIN_X && x <= TRAIN_X + TRAIN_W &&
                     y >= TRAIN_Y && y <= TRAIN_Y + TRAIN_H);
     if (!inPanel) { trainOpen = false; return; }   // tap outside = back to the pet
+    const int nav = trainNavAt(x, y);
+    if (nav) { trainTurn(nav); return; }
     const int g = trainTileAt(x, y);
     if (g < 0) return;
     sfxPlay(SFX_TAP);
@@ -6066,6 +6071,9 @@ int uiBrightDefault() { return BRIGHT_DEFAULT; }
 int uiTrainRows() { return TRAIN_ROWS; }
 int uiTrainRowH() { return TRAIN_ROW_H; }
 void uiTrainTileRect(int i, int *x, int *y, int *w, int *h) { trainTileRect(i, x, y, w, h); }
+void uiTrainNavRect(int dir, int *x, int *y, int *w, int *h) { trainNavRect(dir, x, y, w, h); }
+int uiTrainPageOf(int i) { return trainPageOf(i); }
+int uiTrainPages() { return TRAIN_PAGES; }
 int uiTrainPanelTop() { return TRAIN_Y; }
 int uiTrainPanelBot() { return TRAIN_Y + TRAIN_H; }
 int uiTrainPanelHalfW() { return TRAIN_W / 2; }
@@ -10714,28 +10722,48 @@ static uint8_t trainPct(uint8_t cur, uint8_t cap) {
   return cap ? (uint8_t)((uint16_t)cur * 100 / cap) : 0;
 }
 
-// Which group each game sits in, and ONE answer for where its button is: the
-// draw path and the tap path both ask.
-static const uint8_t TG_GROUP[TG_COUNT] = { 0, 0, 1, 1, 1, 2, 2, 3 };
+// Which page each game is on, and ONE answer for where its row is: the draw
+// path and the tap path both ask.
+static const uint8_t TG_PAGE[TG_COUNT] = { 0, 0, 1, 1, 1, 2, 2, 3 };
+int trainPageOf(int i) { return TG_PAGE[i]; }
 void trainTileRect(int i, int *x, int *y, int *w, int *h) {
-  const uint8_t g = TG_GROUP[i];
-  int first = i, n = 0;
-  while (first > 0 && TG_GROUP[first - 1] == g) first--;
-  for (int k = 0; k < TG_COUNT; k++) if (TG_GROUP[k] == g) n++;
-  const int span = TRAIN_W - 36;
-  const int tw = (span - (n - 1) * TRAIN_TILE_GAP) / n;
-  if (x) *x = TRAIN_X + 18 + (i - first) * (tw + TRAIN_TILE_GAP);
-  if (y) *y = TRAIN_GRP_Y(g) + TRAIN_LBL_H + 2;
-  if (w) *w = tw;
+  int k = 0;
+  for (int j = 0; j < i; j++) if (TG_PAGE[j] == TG_PAGE[i]) k++;
+  if (x) *x = TRAIN_X + 18;
+  if (y) *y = TRAIN_ROW_Y(k);
+  if (w) *w = TRAIN_W - 36;
   if (h) *h = TRAIN_ROW_H;
 }
 int trainTileAt(int16_t x, int16_t y) {
   for (int i = 0; i < TG_COUNT; i++) {
+    if (TG_PAGE[i] != trainPage) continue;
     int bx, by, bw, bh;
     trainTileRect(i, &bx, &by, &bw, &bh);
     if (x >= bx && x < bx + bw && y >= by && y <= by + bh) return i;
   }
   return -1;
+}
+// dir -1 is the left arrow (previous page), +1 the right one.
+void trainNavRect(int dir, int *x, int *y, int *w, int *h) {
+  if (x) *x = dir < 0 ? TRAIN_X + 18 : TRAIN_X + TRAIN_W - 18 - TRAIN_NAV_W;
+  if (y) *y = TRAIN_NAV_Y;
+  if (w) *w = TRAIN_NAV_W;
+  if (h) *h = UI_TAP_MIN;
+}
+int trainNavAt(int16_t x, int16_t y) {
+  for (int d = -1; d <= 1; d += 2) {
+    int bx, by, bw, bh;
+    trainNavRect(d, &bx, &by, &bw, &bh);
+    if (x >= bx && x < bx + bw && y >= by && y <= by + bh) return d;
+  }
+  return 0;
+}
+// Turning past either end bumps rather than wrapping or closing.
+void trainTurn(int dir) {
+  const int n = (int)trainPage + dir;
+  if (n < 0 || n >= TRAIN_PAGES) { sfxPlay(SFX_DENY); return; }
+  trainPage = (uint8_t)n;
+  sfxPlay(SFX_TAP);
 }
 
 void renderTrain() {
@@ -10745,48 +10773,58 @@ void renderTrain() {
   gfx->fillRoundRect(TRAIN_X, TRAIN_Y, TRAIN_W, TRAIN_H, 18, UI_WHITE);
   gfx->drawRoundRect(TRAIN_X, TRAIN_Y, TRAIN_W, TRAIN_H, 18, UI_INK);
 
-  gfx->setTextColor(UI_INK);
-  gfx->setTextSize(2);
-  gfx->setCursor(CX - (int)strlen(T(S_TRAIN)) * 6, TRAIN_Y + 16);
-  gfx->print(T(S_TRAIN));
-
-  // Group headers: the stat and its progress toward the IV-capped ceiling. The
-  // quiz trains nothing, so its header says what it pays in instead of a bar.
-  const char *glbl[TRAIN_GROUPS] = { T(S_TR_ATK), T(S_TR_SPE), T(S_TR_DEF), T(S_PLUS_JOY) };
-  const uint8_t cur[3] = { pet.trAtk, pet.trSpe, pet.trDef };
-  const uint8_t cap[3] = { pet.trMaxAtk(), pet.trMaxSpe(), pet.trMaxDef() };
-  const int lx = TRAIN_X + 22, bx = TRAIN_X + 132, bw = TRAIN_W - 18 - 132;
-  for (int g = 0; g < TRAIN_GROUPS; g++) {
-    const int y = TRAIN_GRP_Y(g);
-    uiDrawTextLeft(lx, y, TRAIN_LBL_H, bx - lx - 6, UIT_TINY, UIT_MICRO, glbl[g], UI_INK_SOFT);
-    if (g == 3) continue;
-    const uint8_t pct = trainPct(cur[g], cap[g]);
-    gfx->fillRoundRect(bx, y + 4, bw, 9, 4, UI_TRACK);
+  // The page's stat and its progress toward the IV-capped ceiling. The quiz's
+  // page trains nothing, so it says what it pays in and has no bar.
+  if (trainPage >= TRAIN_PAGES) trainPage = 0;
+  const char *title[TRAIN_PAGES] = { T(S_TR_ATK), T(S_TR_SPE), T(S_TR_DEF), T(S_PLUS_JOY) };
+  uiDrawTextCenter(CX, TRAIN_Y + 10, 24, TRAIN_W - 60, UIT_SMALL, UIT_TINY, title[trainPage], UI_INK);
+  if (trainPage < 3) {
+    const uint8_t cur[3] = { pet.trAtk, pet.trSpe, pet.trDef };
+    const uint8_t cap[3] = { pet.trMaxAtk(), pet.trMaxSpe(), pet.trMaxDef() };
+    const uint8_t pct = trainPct(cur[trainPage], cap[trainPage]);
+    const int bx = TRAIN_X + 32, bw = TRAIN_W - 64, by = TRAIN_Y + 38;
+    gfx->fillRoundRect(bx, by, bw, 10, 4, UI_TRACK);
     const int fw = (bw - 4) * pct / 100;
     if (fw > 0)
-      gfx->fillRoundRect(bx + 2, y + 6, fw, 5, 2, pct >= 100 ? UI_BAR_OK : UI_BAR_WARN);
+      gfx->fillRoundRect(bx + 2, by + 2, fw, 6, 3, pct >= 100 ? UI_BAR_OK : UI_BAR_WARN);
   }
 
-  // The games, each with its record under its name.
+  // The page's games: name on the left, record on the right.
   const StrId name[TG_COUNT] = { S_TG_BAG, S_TG_TILT, S_TG_REACT, S_TG_LANES,
                                  S_TG_RHYTHM, S_TG_BALL, S_TG_MEMORY, S_MEMO };
   const uint16_t hi[TG_COUNT] = { pet.strHi, pet.tiltHi, pet.spdHi, pet.laneHi,
                                   pet.rhyHi, pet.gameHi, pet.memoHi, pet.quizHi };
   for (int i = 0; i < TG_COUNT; i++) {
+    if (TG_PAGE[i] != trainPage) continue;
     int x, y, w, h;
     trainTileRect(i, &x, &y, &w, &h);
-    gfx->fillRoundRect(x, y, w, h, 10, UI_BG_DAY);
-    gfx->drawRoundRect(x, y, w, h, 10, UI_INK);
-    uiDrawTextCenter(x + w / 2, y + 3, 22, w - 10, UIT_SMALL, UIT_MICRO, T(name[i]), UI_INK);
+    gfx->fillRoundRect(x, y, w, h, 12, UI_BG_DAY);
+    gfx->drawRoundRect(x, y, w, h, 12, UI_INK);
+    uiDrawTextLeft(x + 14, y, h, w - 110, UIT_SMALL, UIT_TINY, T(name[i]), UI_INK);
     char r[16];
     snprintf(r, sizeof(r), T(S_REC_FMT), hi[i]);
-    uiDrawTextCenter(x + w / 2, y + 26, 14, w - 10, UIT_MICRO, UIT_MICRO, r, UI_INK_SOFT);
+    uiDrawTextRight(x + w - 14, y, h, 90, UIT_TINY, UIT_MICRO, r, UI_INK_SOFT);
   }
 
-  gfx->setTextColor(UI_INK);
-  gfx->setTextSize(1);
-  gfx->setCursor(CX - (int)strlen(T(S_TR_DEF_HINT)) * 3, TRAIN_Y + TRAIN_H - 20);
-  gfx->print(T(S_TR_DEF_HINT));
+  // Arrows (greyed at the ends), the page dots, and the passive-growth hint.
+  for (int d = -1; d <= 1; d += 2) {
+    int x, y, w, h;
+    trainNavRect(d, &x, &y, &w, &h);
+    const bool can = d < 0 ? trainPage > 0 : trainPage + 1 < TRAIN_PAGES;
+    const uint16_t c = can ? UI_INK : UI_TRACK;
+    gfx->fillRoundRect(x, y, w, h, 12, UI_BG_DAY);
+    gfx->drawRoundRect(x, y, w, h, 12, c);
+    const int ax = x + w / 2, ay = y + h / 2;
+    if (d < 0) gfx->fillTriangle(ax - 8, ay, ax + 6, ay - 10, ax + 6, ay + 10, c);
+    else gfx->fillTriangle(ax + 8, ay, ax - 6, ay - 10, ax - 6, ay + 10, c);
+  }
+  for (int p = 0; p < TRAIN_PAGES; p++) {
+    const int dx = CX + (p * 2 - (TRAIN_PAGES - 1)) * 9;
+    if (p == trainPage) gfx->fillCircle(dx, TRAIN_NAV_Y + 10, 4, UI_INK);
+    else gfx->drawCircle(dx, TRAIN_NAV_Y + 10, 4, UI_INK_SOFT);
+  }
+  uiDrawTextCenter(CX, TRAIN_NAV_Y + 22, 16, TRAIN_W - 36 - 2 * TRAIN_NAV_W - 16,
+                   UIT_MICRO, UIT_MICRO, T(S_TR_DEF_HINT), UI_INK);
   gfx->flush();   // without this the panel never updates and the screen freezes
 }
 

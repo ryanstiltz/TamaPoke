@@ -13,8 +13,8 @@ eperdeme; features live on their own branches and are merged in from there.
   setting is kept in its own NVS namespace (`tpdisp`), so RESET GAME / `WIPE`
   does not undo it.
 - **Four more training games** (branch `minigames`), drawn only with this
-  firmware's own art. The training menu is a grid: one row per stat with its
-  progress bar, and that stat's games underneath.
+  firmware's own art. The training menu has one page per stat, with the
+  stat's progress bar and its games; page with the arrows or a sideways swipe.
   - **Tilt** (Attack): tilt the watch to roll the Poke Ball into berries. A held
     finger pulls the ball if the accelerometer is not available.
   - **Lanes** (Speed): dodge falling rocks across three lanes and catch berries.

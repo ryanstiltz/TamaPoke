@@ -280,6 +280,10 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     pet.setStepsToday(4321);
   }
   else if (!strcmp(screen, "train"))   trainOpen = true;
+  else if (!strncmp(screen, "train", 5) && screen[5] >= '2' && screen[5] <= '4' && !screen[6]) {
+    extern uint8_t trainPage;          // fork: train2..train4 are the later pages
+    trainOpen = true; trainPage = (uint8_t)(screen[5] - '1');
+  }
   else if (!strcmp(screen, "moves"))   { cardOpen = true; cardPage = 2; }
   else if (!strcmp(screen, "movepick")) {
     if (lvl <= 1) pet.ageMinutes = 49UL * MINUTES_PER_LEVEL;

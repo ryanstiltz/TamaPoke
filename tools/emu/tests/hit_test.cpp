@@ -53,6 +53,8 @@ int uiQuizOpts();
 void quizOptRect(int i, int *x, int *y, int *w, int *h);
 int quizOptAt(int16_t x, int16_t y);
 void uiTrainTileRect(int i, int *x, int *y, int *w, int *h);
+void uiTrainNavRect(int dir, int *x, int *y, int *w, int *h);
+int uiTrainPageOf(int i);
 int uiTrainRows();
 int uiTrainRowH();
 int uiTrainPanelTop();
@@ -529,23 +531,35 @@ int main(){
     // The training menu grew a fourth row, so its pitch was retuned. The rows must
     // not overlap each other and must stay inside the panel that draws them.
     int overlap = 0, outside = 0;
-    // Fork: the training panel is a grid, so overlap is rectangle against
-    // rectangle, and "inside" is all four sides, not just top and bottom.
+    // Fork: the training menu is paged. On each page its rows and the two
+    // arrows must not overlap, all must be full tap targets inside the panel,
+    // and the arrows' outer corners must be on the glass.
     const int pl = 233 - uiTrainPanelHalfW(), pr = 233 + uiTrainPanelHalfW();
-    for (int i = 0; i < uiTrainRows(); i++) {
-      int x, y, w, h;
-      uiTrainTileRect(i, &x, &y, &w, &h);
-      if (h < 44) overlap++;   // still a full tap target
-      for (int j = 0; j < i; j++) {
-        int x2, y2, w2, h2;
-        uiTrainTileRect(j, &x2, &y2, &w2, &h2);
-        if (x < x2 + w2 && x2 < x + w && y < y2 + h2 && y2 < y + h) overlap++;
+    struct R { int x, y, w, h; };
+    auto inside = [&](const R &r) {
+      return r.y >= uiTrainPanelTop() && r.y + r.h <= uiTrainPanelBot() && r.x >= pl && r.x + r.w <= pr;
+    };
+    for (int pg = 0; pg < 4; pg++) {
+      R rs[12]; int n = 0;
+      for (int i = 0; i < uiTrainRows(); i++)
+        if (uiTrainPageOf(i) == pg) { uiTrainTileRect(i, &rs[n].x, &rs[n].y, &rs[n].w, &rs[n].h); n++; }
+      for (int d = -1; d <= 1; d += 2) { uiTrainNavRect(d, &rs[n].x, &rs[n].y, &rs[n].w, &rs[n].h); n++; }
+      for (int i = 0; i < n; i++) {
+        if (rs[i].h < 44) overlap++;
+        if (!inside(rs[i])) outside++;
+        for (int j = 0; j < i; j++)
+          if (rs[i].x < rs[j].x + rs[j].w && rs[j].x < rs[i].x + rs[i].w &&
+              rs[i].y < rs[j].y + rs[j].h && rs[j].y < rs[i].y + rs[i].h) overlap++;
       }
-      if (y < uiTrainPanelTop() || y + h > uiTrainPanelBot() || x < pl || x + w > pr) outside++;
+      for (int d = -1; d <= 1; d += 2) {
+        int x, y, w, h; uiTrainNavRect(d, &x, &y, &w, &h);
+        const int cx = d < 0 ? x : x + w, cy = y + h;
+        if ((cx - 233) * (cx - 233) + (cy - 233) * (cy - 233) > 233 * 233) outside++;
+      }
     }
-    printf("      training buttons: %d, panel %d..%d\n",
+    printf("      training games: %d over 4 pages, panel %d..%d\n",
            uiTrainRows(), uiTrainPanelTop(), uiTrainPanelBot());
-    ck(overlap == 0, "no two training buttons overlap, and each is a full tap target");
+    ck(overlap == 0, "on every training page no row or arrow overlaps, and each is a full tap target");
     ck(outside == 0, "and every one of them is inside its own panel");
     // Every corner of the panel must be on the glass -- the first attempt at
     // fitting a fourth row made it 332 tall and hung the bottom pair off the bezel.
