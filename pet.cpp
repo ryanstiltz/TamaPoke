@@ -2183,20 +2183,25 @@ bool Pet::exploreSpend() {
   return true;
 }
 
-void Pet::exploreResult(bool won, uint8_t *dJoy, uint8_t *dBond) {
+void Pet::exploreResult(bool won, uint8_t pct, uint8_t *dJoy, uint8_t *dBond) {
   uint8_t j = 0, bd = 0;
-  if (!isEgg() && ceremony == CER_NONE) {
+  if (pct > 100) pct = 100;
+  auto part = [pct](uint8_t full) { return (uint8_t)((full * pct + 50) / 100); };   // joy: rounded
+  auto bondPart = [pct](uint8_t full) { return (uint8_t)(full * pct / 100); };      // bond: rounded down,
+                                                    // so a lopsided win cannot farm it
+  if (!isEgg() && ceremony == CER_NONE && pct) {
     if (won) {
       const uint8_t j0 = joy, b0 = bond;
-      joy = clamp100(joy + EXPLORE_WIN_JOY);
-      heartUntil = deadlineIn(HEART_MS);
-      addBond(EXPLORE_WIN_BOND, false);   // a fight is not care: no streak
+      joy = clamp100(joy + part(EXPLORE_WIN_JOY));
+      if (pct >= 50) heartUntil = deadlineIn(HEART_MS);
+      if (bondPart(EXPLORE_WIN_BOND)) addBond(bondPart(EXPLORE_WIN_BOND), false);   // a fight is not care: no streak
       j = joy - j0;
       bd = bond - b0;
     } else {
-      j = joy < EXPLORE_LOSE_JOY ? joy : EXPLORE_LOSE_JOY;
+      const uint8_t lj = part(EXPLORE_LOSE_JOY), lb = bondPart(EXPLORE_LOSE_BOND);
+      j = joy < lj ? joy : lj;
       joy -= j;
-      bd = bond < EXPLORE_LOSE_BOND ? bond : EXPLORE_LOSE_BOND;
+      bd = bond < lb ? bond : lb;
       bond -= bd;
     }
     save();

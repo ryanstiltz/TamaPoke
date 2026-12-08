@@ -100,6 +100,19 @@ int main() {
   ck(exploreRegion == 2, "the selector skips a region whose pack is missing");
 
   gRegionArt = 0xFFFF;
+  {   // fork: Explore fights with the whole team, whatever the gym picker last chose
+    extern uint16_t squadMask;
+    extern uint8_t btlSquadN;
+    extern bool battleOpen;
+    PartyMon a = pet.toPartyMon(), b = pet.toPartyMon();
+    party.slots[0] = a; party.slots[1] = b;
+    const uint16_t keep = squadMask;
+    squadMask = 1;   // the picker left only the pet chosen
+    ck(startWildBattle(1, false) && btlSquadN == 3, "Explore sends the pet and the whole party, not the gym team");
+    battleOpen = false;
+    squadMask = keep;
+    party.slots[0] = PartyMon(); party.slots[1] = PartyMon();
+  }
   ck(startWildBattle(1, false), "an installed selected region starts an encounter");
   ck(wildDex >= REGIONS[1].lo && wildDex <= REGIONS[1].hi,
      "the encounter comes from the selected region, not the egg region");

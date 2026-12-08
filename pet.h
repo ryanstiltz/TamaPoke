@@ -230,6 +230,25 @@ bool speciesShowable(int16_t d);
 #define EXPLORE_WIN_BOND 2
 #define EXPLORE_LOSE_JOY 10
 #define EXPLORE_LOSE_BOND 2
+#define EXPLORE_BENCH_PCT 50   // a teammate, not the pet, decided it
+
+// How much of the full EXPLORE_* amounts a result is worth, 0..100 percent.
+// Full only when the pet itself was on the field at the end (it landed the KO,
+// was out for the catch, or was the one that went down last); half when a
+// teammate was. And scaled by the level gap between the two that decided it,
+// so it cannot be farmed: beating something far below you is worth less
+// (full from 85% of your level, a quarter at 40% or less), and losing to
+// something far above you hurts less (full up to 110%, a quarter at 160%+).
+inline uint8_t exploreCredit(bool won, bool petActive, uint8_t yourLv, uint8_t foeLv) {
+  if (!yourLv) yourLv = 1;
+  if (!foeLv) foeLv = 1;
+  const uint16_t q = (uint16_t)((uint32_t)foeLv * 100 / yourLv);   // foe as % of you
+  uint16_t pct;
+  if (won) pct = q >= 85 ? 100 : q <= 40 ? 25 : (uint16_t)(25 + (q - 40) * 75 / 45);
+  else pct = q <= 110 ? 100 : q >= 160 ? 25 : (uint16_t)(100 - (q - 110) * 75 / 50);
+  if (!petActive) pct = (uint16_t)(pct * EXPLORE_BENCH_PCT / 100);
+  return (uint8_t)pct;
+}
 
 class Pet {
 public:
@@ -391,12 +410,13 @@ public:
   uint8_t playQuiz(uint16_t best);
   // Fork: Explore has a cost and stakes. Starting one takes EXPLORE_ENERGY;
   // winning (or catching) cheers the pet up, losing (your whole team fainted)
-  // gets it down. Running away, or the wild one fleeing, is neither. The bond
-  // gain goes through addBond(), so it shares the 20-a-day allowance; the loss
-  // is not capped. *dJoy / *dBond report what actually changed.
+  // gets it down, each scaled to `pct` of the full amount (exploreCredit()).
+  // Running away, or the wild one fleeing, is neither. The bond gain goes
+  // through addBond(), so it shares the 20-a-day allowance; the loss is not
+  // capped. *dJoy / *dBond report what actually changed.
   bool exploreCanStart() const { return !isEgg() && ceremony == CER_NONE && energy >= EXPLORE_ENERGY; }
   bool exploreSpend();
-  void exploreResult(bool won, uint8_t *dJoy, uint8_t *dBond);
+  void exploreResult(bool won, uint8_t pct, uint8_t *dJoy, uint8_t *dBond);
   uint8_t playFishing(uint8_t caught, uint16_t totalCm, uint8_t bestCm);   // fork: joy and bond
   // Fork (ryanstiltz): four more trainers, two per stat that had one. Each is
   // scaled against the bag, where ~28 hits -> 7 points is a usual session, so a

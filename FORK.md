@@ -125,11 +125,18 @@ eperdeme; features live on their own branches and are merged in from there.
   Explore, Adventure and the Bag gained a "tap: back" too. `swipe_test` pins the
   order, the rim run through each group, the tabs and the back taps.
 - **Explore has a cost and stakes**: starting one takes 6 energy (the button
-  says so, and greys out with a "Too tired to explore" note below it). Winning
-  or catching cheers the pet up, +8 joy and +2 bond (the bond through the
-  20-a-day allowance, and not counted as daily care for the streak); losing,
-  which is your whole team fainting, costs 10 joy and 2 bond. Running away, or
-  the wild one fleeing, is neither. The last line of the fight says what
+  says so, and greys out with a "Too tired to explore" note below it). It always
+  fights with the whole team, the pet and then the party in order, never with
+  whatever the gym / link picker last chose. A win or a catch is at most +8 joy
+  and +2 bond (the bond through the 20-a-day allowance, and not counted as
+  daily care for the streak); a loss, your whole team fainting, is at most -10
+  joy and -2 bond. Running away, or the wild one fleeing, is neither. The full
+  amount needs the pet itself on the field at the end (it landed the KO, was
+  out for the catch, or went down last); a teammate gets it half. And the level
+  gap scales it (`exploreCredit()`): beating one far below you is worth less
+  (full from 85% of your level, a quarter at 40% or under), and losing to one
+  far above you hurts less (full up to 110%, a quarter at 160% and over). Bond
+  rounds down, so a lopsided win gives none. The fight's last line says what
   changed. `stakes_test` pins the numbers (`EXPLORE_*` in `pet.h`).
 - **Explore, laid out again**: nothing to tap in the top third. Under the
   title, an "In the grass" window shows three creatures the chosen region could

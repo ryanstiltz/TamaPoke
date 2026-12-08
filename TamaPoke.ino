@@ -8194,9 +8194,14 @@ static void btlShipResult(uint8_t yourMove, uint8_t theirMove,
 // bug rather than as luck, the same reasoning that stops rewardTraining()
 // picking a stat with no headroom.
 // Fork: what an Explore result did to the pet, as the last line of narration.
+// Called with the deciding pair still on the field: btlYou landed the KO, was
+// out for the catch, or went down last; btlFoe is the wild one. The pet's own
+// share is exploreCredit(): full only if btlYou IS the pet, and scaled by how
+// far apart their levels are.
 static void exploreOutcome(bool won) {
   uint8_t dj = 0, db = 0;
-  pet.exploreResult(won, &dj, &db);
+  const bool petActive = btlPetIn && btlSquadAt == 0;   // the pet always goes first
+  pet.exploreResult(won, exploreCredit(won, petActive, btlYou.level, btlFoe.level), &dj, &db);
   if (!dj && !db) return;
   const char *nm = pet.nick[0] ? pet.nick : DEX_TBL[pet.speciesId].name;
   char d[24];
@@ -13219,6 +13224,9 @@ void bagTap(int16_t x, int16_t y) {
 // HERE and remembered, because a capture has to hand back the creature that was
 // actually fought. Re-rolling any of it at capture time would mean the thing
 // you caught was not the thing on screen.
+// Fork: Explore always fights with the whole team -- the pet, then the party
+// in its order -- not with whatever the gym / link picker last chose.
+#define EXPLORE_SQUAD_MASK 0xFFFF
 bool startWildBattle(uint8_t region, bool hard) {
   if (pet.isEgg() || pet.ceremony != CER_NONE) return false;
   if (region >= REGION_COUNT || !regionAvailable(region)) return false;
@@ -13248,7 +13256,7 @@ bool startWildBattle(uint8_t region, bool hard) {
   wildCaught = false;
   wildDropN = 0;
 
-  buildSquad(0, TRAINER_TEAM_MAX, squadMask);
+  buildSquad(0, TRAINER_TEAM_MAX, EXPLORE_SQUAD_MASK);
   if (!btlSquadN) return false;
 
   // Built through Pet like every other opponent, so it uses the same stat
