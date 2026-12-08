@@ -87,7 +87,8 @@ eperdeme; features live on their own branches and are merged in from there.
   creature's card for good: each IV as a word, the way later games' judge
   rates them (DECENT 1-15, PRETTY GOOD 16-25, VERY GOOD 26-29, FANTASTIC 30,
   BEST 31) on a four-axis chart, a star on its best, and its overall
-  potential from their sum. The flag is per individual, a spare bit
+  potential from their sum. The Battle page no longer shows IV numbers, so
+  the JUDGE page is the only way to read them. The flag is per individual, a spare bit
   (`PM_JUDGED`) of the flags byte stored records already carry, so it follows
   the creature through the save, the box and back, and evolution, and a new
   egg starts without it. `judge_test` pins it.

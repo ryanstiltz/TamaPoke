@@ -7616,10 +7616,12 @@ void renderCardStats() {
 
   // 360 de tope de barra: a nivel 73 (fin de ciclo) el stat mas alto de toda
   // la dex es la vitalidad de CHANSEY (355). El 260 anterior ya se desbordaba.
-  drawCardStat(104, T(S_STAT_ATK), pet.atkStat(), 360, UI_BAR_BAD, pet.ivAtk);
-  drawCardStat(144, T(S_STAT_DEF), pet.defStat(), 360, 0x4C98, pet.ivDef);
-  drawCardStat(184, T(S_STAT_SPE), pet.speStat(), 360, UI_BAR_WARN, pet.ivSpe);
-  drawCardStat(224, T(S_STAT_VIT), pet.vitStat(), 360, UI_BAR_OK, pet.ivHp);
+  // Fork: no IV numbers here any more. A creature's IVs are read on its JUDGE
+  // page, once a JUDGE LENS has been used on it.
+  drawCardStat(104, T(S_STAT_ATK), pet.atkStat(), 360, UI_BAR_BAD, IV_NONE);
+  drawCardStat(144, T(S_STAT_DEF), pet.defStat(), 360, 0x4C98, IV_NONE);
+  drawCardStat(184, T(S_STAT_SPE), pet.speStat(), 360, UI_BAR_WARN, IV_NONE);
+  drawCardStat(224, T(S_STAT_VIT), pet.vitStat(), 360, UI_BAR_OK, IV_NONE);
   drawCardStat(264, T(S_STAT_WGT), pet.weight, 100, 0xB3C8, IV_NONE);
 
 }
@@ -12508,7 +12510,7 @@ void renderCardProgress() {
 // Fork: pagina 4, the JUDGE, open once a JUDGE LENS has been used on this
 // creature. Each IV as a word, the way later games' judge rates them, on a
 // four-axis chart (ATK up, DEF right, SPE down, HP left), with its overall
-// potential from their sum. The numbers stay on the battle page.
+// potential from their sum. The numbers themselves are shown nowhere.
 static uint8_t judgeGrade(uint8_t iv) {
   return iv >= 31 ? 5 : iv >= 30 ? 4 : iv >= 26 ? 3 : iv >= 16 ? 2 : iv >= 1 ? 1 : 0;
 }
