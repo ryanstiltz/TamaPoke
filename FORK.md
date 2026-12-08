@@ -18,17 +18,23 @@ eperdeme; features live on their own branches and are merged in from there.
   - **Tilt** (Attack): tilt the watch to roll the Poke Ball into berries. A held
     finger pulls the ball if the accelerometer is not available.
   - **Lanes** (Speed): dodge falling rocks across three lanes and catch berries.
-  - **Rhythm** (Speed): tap as each closing ring lands on the target.
+    No clock: the first rock that hits ends the run, and it keeps speeding up.
+  - **Rhythm** (Speed): tap as each closing ring lands on the target. The notes
+    are charted from one of your unlocked jukebox songs (`rhythm_chart.h`), which
+    plays during the game if sound is on, and the game follows the music's own
+    clock so the rings stay on the notes you hear.
   - **Memory** (Defence): the colour-sequence game from before the type quiz
     replaced it, brought back as a trainer.
-  - **Sumo** (Attack): shove an opponent off a clay ring by tapping fast, best
-    of three. The opponent is a random creature from your party or box, or a
-    wild Fighting type, and its Attack against yours sets how hard it pushes
+  - **Sumo** (Attack): shove an opponent off a clay ring, best of three. It goes
+    in bursts: at PUSH! your first tap opens a short window and every tap shoves
+    while the strength meter drains; then both are spent and nobody moves until
+    the meter refills. The opponent is a random creature from your party or box,
+    or a wild Fighting type, and its Attack against yours sets how hard it pushes
     and what a win is worth.
   - **Precision strike** (Attack): tap while the sweeping hand is in the green
     zone (gold for double); the zone narrows and the hand speeds up.
   - **Catch** (Speed): hold where to run to catch berries and candy and dodge
-    thorn pods and rocks.
+    thorn pods and rocks. No clock: the first hazard caught ends it.
   - **Brace** (Defence): hold to harden to stone as rocks land, which come faster
     and faster; a stamina bar limits how long you can hold.
   - **Balance** (Defence): keep your Pokemon on a rolling log by tilting, or by

@@ -118,6 +118,9 @@ bool startWildBattle(uint8_t region, bool hard);
 void onTap(int16_t x, int16_t y);   // the first-boot shots tap their way in
 extern bool exploreOpen, gymOpen, playerOpen, medalsOpen;
 extern bool advOpen;
+extern uint8_t sumoPhase, sumoWindow;
+extern float sumoP, sumoRatio;
+extern uint32_t sumoPhaseAt;
 extern uint8_t advPage, advPickSite, advPickDur;
 uint32_t advNow();
 extern bool galleryDirty;
@@ -445,6 +448,9 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     startBraceGame(); gGameTouch = true; gGameTX = 233; gGameTY = 300;
   }
   else if (!strcmp(screen, "sumo")) { startSumoGame(); }
+  else if (!strcmp(screen, "sumotired")) {                // a window just ran dry, a little ahead
+    startSumoGame(); sumoRatio = 1; sumoPhase = 3; sumoPhaseAt = millis(); sumoP = 0.25f; sumoWindow = 1;
+  }
   else if (!strcmp(screen, "strike")) { startStrikeGame(); }
   else if (!strcmp(screen, "catch")) {                    // running toward a finger on the left
     startCatchGame(); gGameTouch = true; gGameTX = 150; gGameTY = 380;

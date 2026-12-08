@@ -8890,6 +8890,16 @@ static void forkHud(uint16_t score, uint64_t until, uint32_t totalMs) {
   if (fw > 2) gfx->fillRoundRect(CX - bw / 2, 66, fw, 10, 4, left < 5000 ? UI_BAR_WARN : UI_BAR_OK);
 }
 
+// The record to beat, small under the score: the endless games have no clock.
+static void forkRec(uint16_t hi, int y) {
+  char rec[22];
+  snprintf(rec, sizeof(rec), T(S_REC_FMT), hi);
+  gfx->setTextColor(forkInk());
+  gfx->setTextSize(1);
+  gfx->setCursor(CX - (int)strlen(rec) * 3, y);
+  gfx->print(rec);
+}
+
 static void forkHint(StrId s, int y) {
   gfx->setTextColor(forkInk());
   gfx->setTextSize(2);
@@ -9050,15 +9060,18 @@ void renderTilt() {
 
 // ---------- LANES (trains SPEED) ----------
 // Rocks fall down three lanes; tap left or right of the creature to step a lane
-// over. A row of rocks dodged is a point, a berry caught is two, three hits and
-// the run is over. It speeds up as it goes, which is what makes it speed.
-#define LANE_MS 25000UL
+// over. A row of rocks dodged is a point, a berry caught is two. There is no
+// clock: it runs until the first rock hits, and it keeps getting faster --
+// quicker rocks, closer rows, and more rows with two rocks -- so it always does.
+// (LANE_MS is only a backstop so a run cannot go on for ever.)
+#define LANE_MS 300000UL
 #define LANE_ROWS 8
 #define LANE_DX 92             // lane spacing
 #define LANE_TOP 92            // where rows appear
 #define LANE_PET_Y 394         // the creature's feet
 #define LANE_HIT_Y 330         // a row this low has reached the creature
-#define LANE_LIVES 3
+#define LANE_LIVES 1
+#define LANE_HURT_MS 700       // the hit is shown before the result card
 
 struct LaneRow { int16_t y; uint8_t rocks; int8_t berry; bool live; bool scored; };
 uint64_t laneUntil = 0, laneOverUntil = 0;
@@ -9094,7 +9107,7 @@ static void laneFinish() {
 }
 
 void laneTap(int16_t x, int16_t) {
-  if (laneOverUntil) return;
+  if (laneOverUntil || !laneLives) return;
   if (x < (int)lanePetX && laneCur > 0) { laneCur--; sfxPlay(SFX_TAP); }
   else if (x >= (int)lanePetX && laneCur < 2) { laneCur++; sfxPlay(SFX_TAP); }
 }
@@ -9115,25 +9128,32 @@ void renderLanes() {
     gfx->flush();
     return;
   }
-  if (!deadlinePending(laneUntil) || laneLives == 0) { laneFinish(); gfx->flush(); return; }
-
   const uint32_t now = millis();
+  if (!deadlinePending(laneUntil) || (laneLives == 0 && now - laneHurtAt >= LANE_HURT_MS)) {
+    laneFinish(); gfx->flush(); return;
+  }
+  const bool over = laneLives == 0;   // hit: everything stops while it shows
   const uint32_t el = now - laneStartMs;
   float dt = (now - laneLastMs) / 1000.0f;
   laneLastMs = now;
   if (dt > 0.06f) dt = 0.06f;
-  const float speed = 170.0f + el * 0.0065f;               // 170 -> ~330 px/s
-  const uint32_t gap = el < 20000 ? 1000 - el / 40 : 500;   // 1.0 s -> 0.5 s between rows
+  if (over) dt = 0;
+  // 210 px/s, +9 px/s every second, to 760; rows 0.9 s apart down to 0.38 s by
+  // ~26 s; two-rock rows from 4 s, 35% of rows rising to 75%.
+  float speed = 210.0f + el * 0.009f;
+  if (speed > 760.0f) speed = 760.0f;
+  const uint32_t gap = el < 26000 ? 900 - el / 50 : 380;
+  const int twoPct = el < 4000 ? 0 : (int)(35 + (el - 4000) / 650 > 75 ? 75 : 35 + (el - 4000) / 650);
 
-  if (now >= laneNextAt) {
+  if (!over && now >= laneNextAt) {
     laneNextAt = now + gap;
     for (int i = 0; i < LANE_ROWS; i++) {
       if (laneRow[i].live) continue;
       LaneRow &r = laneRow[i];
-      // One rock early on, sometimes two later -- never all three.
+      // One rock early on, often two later -- never all three.
       uint8_t a = (uint8_t)random(3);
       r.rocks = (uint8_t)(1u << a);
-      if (el > 8000 && random(100) < 40) r.rocks |= (uint8_t)(1u << ((a + 1 + random(2)) % 3));
+      if ((int)random(100) < twoPct) r.rocks |= (uint8_t)(1u << ((a + 1 + random(2)) % 3));
       r.berry = -1;
       if (random(100) < 30) {
         for (uint8_t b = 0; b < 3; b++) if (!(r.rocks & (1u << b))) { r.berry = b; if (random(2)) break; }
@@ -9158,7 +9178,8 @@ void renderLanes() {
       if (r.rocks & (1u << laneCur)) {
         laneLives--;
         laneHurtAt = now;
-        sfxPlay(SFX_DENY);
+        sfxPlay(SFX_FAINT);
+        if (!laneLives) break;                   // the run ends on this rock
         r.rocks &= (uint8_t)~(1u << laneCur);   // that rock is spent
       } else {
         laneScore++;
@@ -9180,61 +9201,103 @@ void renderLanes() {
     for (int b = 0; b < 3; b++) if (r.rocks & (1u << b)) laneDrawRock(laneX(b), r.y);
     if (r.berry >= 0) drawMap(SPR_ICON_BERRY_B, 16, laneX(r.berry) - 24, r.y - 24, 3, false);
   }
-  // the creature, blinking for a moment after a hit
-  bool blink = laneHurtAt && now - laneHurtAt < 700 && ((now / 90) & 1);
-  if (!blink) {
+  // the creature: knocked flat by the rock that ends it
+  if (over) {
+    drawGamePet((int)lanePetX, LANE_PET_Y, PMD_HURT, 3);
+  } else {
     uint8_t act = (target > lanePetX + 4) ? PMD_WALKR : (target < lanePetX - 4) ? PMD_WALKL : PMD_IDLE;
     drawGamePet((int)lanePetX, LANE_PET_Y, act, 3);
   }
 
-  forkHud(laneScore, laneUntil, LANE_MS);
-  for (int i = 0; i < LANE_LIVES; i++) {
-    if (i < laneLives) gfx->fillCircle(CX - 28 + i * 28, 90, 6, UI_BAR_BAD);
-    else gfx->drawCircle(CX - 28 + i * 28, 90, 6, UI_TRACK);
-  }
-  if (el < 2500) forkHint(S_LANE_HINT, 110);
+  forkHud(laneScore, 0, 0);
+  forkRec(pet.laneHi, 72);
+  if (el < 2500) forkHint(S_LANE_HINT, 100);
   gfx->flush();
 }
 
 // ---------- RHYTHM (trains SPEED) ----------
 // A ring closes in on the target; tap anywhere as it lands. Within 70 ms is
-// PERFECT (2), within 150 ms GOOD (1). 28 notes: steady beats, then a run of
-// off-beats, then quicker ones. The creature hops on every note.
+// PERFECT (2), within 150 ms GOOD (1). The 28 notes are a song's own notes:
+// one of the jukebox tunes you have unlocked is charted from its two melody
+// channels (rhythm_chart.h: further apart early on, closer together later),
+// and it plays while you tap if sound is on in Settings. With sound
+// on, the game runs on the music's own clock, so the rings stay on the notes
+// you hear. The creature hops on every note.
 #define RHY_NOTES 28
-#define RHY_LEAD 1800          // ms before the first note lands
+#define RHY_FIRST_MS 1800      // no note lands sooner than this into the song
 #define RHY_APPROACH 1200      // how long a ring takes to close
 #define RHY_PERFECT_MS 70
 #define RHY_GOOD_MS 150
+#define RHY_AUDIO_LAG 60       // the codec's queue: a note is heard this long after it is made
 #define RHY_CY 236
 #define RHY_R 46
 
 uint64_t rhyOverUntil = 0;
-uint16_t rhyAt[RHY_NOTES];      // when each note lands, ms after the start
+uint32_t rhyAt[RHY_NOTES];      // when each note lands, ms into the song
 uint8_t rhyJudged[RHY_NOTES];   // 0 pending, 1 miss, 2 good, 3 perfect
 uint16_t rhyScore = 0;
 uint8_t rhyGain = 0, rhyCombo = 0;
 bool rhyNewHi = false;
 uint32_t rhyStartMs = 0, rhyFlashAt = 0;
 uint8_t rhyFlash = 0;           // the last judgement, for the text under the target
+uint8_t rhyTrack = TUNE_ROUTE1, rhyPrevTrack = 0xFF;
+bool rhyMusic = false, rhyHeard = false;
+int32_t rhyLastEl = 0;
+uint32_t rhyLastMs = 0;
+
+// The tune: any unlocked one but the victory fanfare, which is too short.
+static uint8_t rhyPickTrack() {
+  uint8_t pool[TUNE_COUNT], n = 0;
+  for (uint8_t t = 0; t < TUNE_COUNT; t++)
+    if (t != TUNE_WIN && pet.tuneUnlocked(t)) pool[n++] = t;
+  return n ? pool[random(n)] : TUNE_ROUTE1;
+}
+
+// Where the song is, in ms: the music's clock while it sounds, else wall time.
+static int32_t rhyEl() {
+  const uint32_t now = millis();
+  if (rhyMusic) {
+    const int32_t m = audioMusicMs();
+    if (m >= 0) {
+      rhyHeard = true;
+      rhyLastEl = m - RHY_AUDIO_LAG;
+      rhyLastMs = now;
+      return rhyLastEl;
+    }
+    if (!rhyHeard && now - rhyStartMs < 500) return -RHY_AUDIO_LAG;   // the audio task is about to start it
+    // It never started, or something stopped it: carry on by the clock from here.
+    rhyMusic = false;
+    rhyStartMs = now - (uint32_t)(rhyHeard ? rhyLastEl + (int32_t)(now - rhyLastMs) : 0);
+  }
+  return (int32_t)(now - rhyStartMs);
+}
+
+static void rhyStopMusic() {
+  if (!rhyMusic && !rhyHeard) return;
+  rhyMusic = rhyHeard = false;
+  audioMusic(MUS_NONE);
+  if (rhyPrevTrack != 0xFF) audioPlayTrack(rhyPrevTrack);   // put the jukebox back on
+}
 
 void startRhythmGame() {
   if (pet.isEgg() || pet.sleeping || pet.ceremony) return;
   rhyOpen = true;
   rhyOverUntil = 0;
   rhyScore = 0; rhyGain = 0; rhyCombo = 0; rhyNewHi = false; rhyFlashAt = 0;
-  uint16_t t = RHY_LEAD;
-  for (int i = 0; i < RHY_NOTES; i++) {
-    rhyAt[i] = t;
-    rhyJudged[i] = 0;
-    // 100 BPM: 12 on the beat, then 8 that alternate beat and half beat, then
-    // 8 at three-quarters of a beat.
-    t += i < 12 ? 600 : i < 20 ? ((i & 1) ? 300 : 600) : 450;
-  }
-  rhyStartMs = millis();
+  rhyTrack = rhyPickTrack();
+  audioChart(rhyTrack, rhyAt, RHY_NOTES, RHY_FIRST_MS);
+  for (int i = 0; i < RHY_NOTES; i++) rhyJudged[i] = 0;
+  rhyPrevTrack = audioCurrentTrack();
+  rhyMusic = audioEnabled() && audioVolume() > 0;
+  rhyHeard = false;
+  if (rhyMusic) audioPlayTrack(rhyTrack);
+  rhyStartMs = rhyLastMs = millis();
+  rhyLastEl = 0;
 }
 
 static void rhyFinish() {
   if (rhyOverUntil) return;
+  rhyStopMusic();
   rhyNewHi = rhyScore > pet.rhyHi;
   rhyGain = pet.trainRhythm(rhyScore);
   sfxPlay(rhyNewHi && rhyScore ? SFX_MEDAL : SFX_PLAY);
@@ -9252,7 +9315,7 @@ static void rhyJudge(int i, uint8_t j, uint32_t now) {
 void rhyTap(int16_t, int16_t) {
   if (rhyOverUntil) return;
   const uint32_t now = millis();
-  const int32_t el = (int32_t)(now - rhyStartMs);
+  const int32_t el = rhyEl();
   // The nearest note still waiting, if one is close enough to be what was meant.
   int best = -1;
   int32_t bestD = RHY_GOOD_MS + 1;
@@ -9263,8 +9326,11 @@ void rhyTap(int16_t, int16_t) {
     if (d < bestD) { bestD = d; best = i; }
   }
   if (best < 0) return;   // a tap between notes costs nothing
-  if (bestD <= RHY_PERFECT_MS) { rhyJudge(best, 3, now); sfxPlay(SFX_PLAY); }
-  else { rhyJudge(best, 2, now); sfxPlay(SFX_TAP); }
+  const bool perfect = bestD <= RHY_PERFECT_MS;
+  rhyJudge(best, perfect ? 3 : 2, now);
+  // An effect takes the melody voice and holds the song up, so with the music
+  // playing the song is the feedback; the effects are for playing in silence.
+  if (!rhyMusic) sfxPlay(perfect ? SFX_PLAY : SFX_TAP);
 }
 
 void renderRhythm() {
@@ -9276,7 +9342,7 @@ void renderRhythm() {
     return;
   }
   const uint32_t now = millis();
-  const int32_t el = (int32_t)(now - rhyStartMs);
+  const int32_t el = rhyEl();
   for (int i = 0; i < RHY_NOTES; i++)
     if (!rhyJudged[i] && el > (int32_t)rhyAt[i] + RHY_GOOD_MS) { rhyJudge(i, 1, now); }
   if (rhyJudged[RHY_NOTES - 1]) { rhyFinish(); gfx->flush(); return; }
@@ -9330,7 +9396,19 @@ void renderRhythm() {
   int bw = 200, fw = bw * (RHY_NOTES - done) / RHY_NOTES;
   gfx->fillRoundRect(CX - bw / 2, 66, bw, 10, 4, UI_TRACK);
   if (fw > 2) gfx->fillRoundRect(CX - bw / 2, 66, fw, 10, 4, UI_BAR_OK);
-  if (el < RHY_LEAD) forkHint(S_RHY_HINT, 84);
+  // the song, with a note glyph drawn rather than relying on the font
+  {
+    const char *nm = tuneName(rhyTrack);
+    const int w = (int)strlen(nm) * 6 + 16, x0 = CX - w / 2;
+    gfx->fillCircle(x0 + 3, 92, 3, ink);
+    gfx->fillRect(x0 + 5, 82, 2, 10, ink);
+    gfx->fillRect(x0 + 5, 82, 6, 2, ink);
+    gfx->setTextColor(ink);
+    gfx->setTextSize(1);
+    gfx->setCursor(x0 + 16, 86);
+    gfx->print(nm);
+  }
+  if (el < (int32_t)rhyAt[0] - 300) forkHint(S_RHY_HINT, 104);
   gfx->flush();
 }
 
@@ -9696,24 +9774,35 @@ void renderBrace() {
 }
 
 // ---------- SUMO (trains ATTACK) ----------
-// Shove an opponent off the clay ring by tapping fast. The opponent is one of
-// your own creatures -- from the party or the box -- or a wild Fighting type,
-// and its ATTACK against yours sets how hard it pushes back and what a win is
-// worth: a round won is 10 points times that ratio (0.5x..2x). Best of three.
-#define SUMO_PUSH 0.09f          // contact moved per tap
-#define SUMO_BASE 0.085f         // an equal opponent's push, per second
+// Shove an opponent off the clay ring. The bout goes in bursts: when PUSH!
+// shows, your first tap starts a short push window (or the opponent starts it
+// if you wait), and every tap shoves while the strength meter drains. When it
+// runs dry both of them are spent and stand panting; nobody moves until the
+// meter has filled again and the next PUSH! comes. Within a window the opponent
+// pushes steadily -- an equal one about as hard as five and a half taps a
+// second -- and surges once. The opponent is one of your own creatures (party
+// or box) or a wild Fighting type, and its ATTACK against yours (0.5x..2x) sets
+// how hard it pushes (by the square root) and what a win is worth: 10 points
+// times that ratio.
+// Best of three; a round still level after six windows goes to whoever is ahead.
+#define SUMO_PUSH 0.075f         // contact moved per tap
+#define SUMO_FOE 0.41f           // an equal opponent's push, per second of a window
 #define SUMO_RX 170              // contact this far out puts someone off the ring
 #define SUMO_Y 336               // where both stand
-#define SUMO_ROUND_MS 12000
+#define SUMO_WIN_MS 2600         // a push window
+#define SUMO_REST_MS 1600        // spent, both sides
+#define SUMO_WAIT_MS 900         // PUSH! shown this long before the opponent goes anyway
+#define SUMO_WINDOWS 6
 #define SUMO_INTRO_MS 1300
 #define SUMO_OUT_MS 1400
+enum : uint8_t { SUMO_INTRO, SUMO_READY, SUMO_PUSHING, SUMO_SPENT, SUMO_DONE };
 
 uint64_t sumoOverUntil = 0;
-float sumoP = 0, sumoRatio = 1, sumoPts = 0;
-uint8_t sumoWins = 0, sumoLosses = 0, sumoPhase = 0, sumoGain = 0;
+float sumoP = 0, sumoRatio = 1, sumoPts = 0, sumoMeter = 1;
+uint8_t sumoWins = 0, sumoLosses = 0, sumoPhase = 0, sumoGain = 0, sumoWindow = 0;
 bool sumoNewHi = false, sumoWonRound = false;
 uint16_t sumoPoints = 0;
-uint32_t sumoPhaseAt = 0, sumoLastMs = 0, sumoSurgeUntil = 0, sumoNextSurge = 0;
+uint32_t sumoPhaseAt = 0, sumoLastMs = 0, sumoSurgeAt = 0, sumoTapAt = 0;
 char sumoName[16] = "";
 
 // Every Fighting type in the dex, found once.
@@ -9765,12 +9854,21 @@ static void sumoPickOpponent() {
   strncpy(sumoName, "???", sizeof(sumoName));
 }
 
+static void sumoSetPhase(uint8_t ph, uint32_t now) { sumoPhase = ph; sumoPhaseAt = now; }
+
 static void sumoStartRound(uint32_t now) {
   sumoP = 0;
-  sumoPhase = 0;
-  sumoPhaseAt = now;
-  sumoNextSurge = now + SUMO_INTRO_MS + 1500 + random(1500);
-  sumoSurgeUntil = 0;
+  sumoMeter = 1;
+  sumoWindow = 0;
+  sumoSetPhase(SUMO_INTRO, now);
+}
+
+// A push window opens: the meter is full, and the opponent will surge once.
+static void sumoOpenWindow(uint32_t now) {
+  sumoSetPhase(SUMO_PUSHING, now);
+  sumoMeter = 1;
+  sumoWindow++;
+  sumoSurgeAt = now + 500 + random(SUMO_WIN_MS - 1100);
 }
 
 void startSumoGame() {
@@ -9780,6 +9878,7 @@ void startSumoGame() {
   sumoWins = sumoLosses = 0; sumoPts = 0; sumoPoints = 0; sumoGain = 0; sumoNewHi = false;
   sumoPickOpponent();
   sumoLastMs = millis();
+  sumoTapAt = 0;
   sumoStartRound(sumoLastMs);
 }
 
@@ -9794,8 +9893,12 @@ static void sumoFinish() {
 }
 
 void sumoTap(int16_t, int16_t) {
-  if (sumoOverUntil || sumoPhase != 1) return;
+  if (sumoOverUntil) return;
+  const uint32_t now = millis();
+  if (sumoPhase == SUMO_READY) sumoOpenWindow(now);   // your first tap starts the window
+  if (sumoPhase != SUMO_PUSHING) return;              // spent: tapping does nothing
   sumoP += SUMO_PUSH;
+  sumoTapAt = now;
   sfxPlay(SFX_TAP);
 }
 
@@ -9803,8 +9906,25 @@ static void sumoEndRound(bool won, uint32_t now) {
   sumoWonRound = won;
   if (won) { sumoWins++; sumoPts += 10.0f * sumoRatio; sfxPlay(SFX_HIT); }
   else { sumoLosses++; sfxPlay(SFX_FAINT); }
-  sumoPhase = 2;
-  sumoPhaseAt = now;
+  sumoSetPhase(SUMO_DONE, now);
+}
+
+// Panting, for a creature that has it; sitting or standing otherwise.
+static uint8_t sumoSpentAct(bool ours) {
+  if (ours ? pmd.has(PMD_BREATH) : gSumoMon.has(PMD_BREATH)) return PMD_BREATH;
+  if (ours ? pmd.has(PMD_SIT) : gSumoMon.has(PMD_SIT)) return PMD_SIT;
+  return PMD_IDLE;
+}
+
+// Sweat over a spent creature: two drops that slide down and repeat.
+static void sumoSweat(int x, int y, uint32_t now) {
+  const uint16_t c = C565(0x7c, 0xc4, 0xf4);
+  for (int k = 0; k < 2; k++) {
+    const int t = (int)((now / 12 + k * 30) % 60);
+    const int dx = x + (k ? 18 : -18), dy = y + t / 2;
+    gfx->fillCircle(dx, dy, 4, c);
+    gfx->fillTriangle(dx - 4, dy - 1, dx + 4, dy - 1, dx, dy - 9, c);
+  }
 }
 
 void renderSumo() {
@@ -9820,32 +9940,57 @@ void renderSumo() {
   sumoLastMs = now;
   if (dt > 0.06f) dt = 0.06f;
   const uint16_t ink = forkInk();
+  const uint32_t inPhase = now - sumoPhaseAt;
 
-  if (sumoPhase == 0 && now - sumoPhaseAt >= SUMO_INTRO_MS) { sumoPhase = 1; sumoPhaseAt = now; }
-  const bool surge = sumoSurgeUntil && now < sumoSurgeUntil;
-  if (sumoPhase == 1) {
-    if (now >= sumoNextSurge) {
-      sumoSurgeUntil = now + 450;
-      sumoNextSurge = now + 1500 + random(1500);
-    }
-    sumoP -= SUMO_BASE * sumoRatio * (surge ? 3.0f : 1.0f) * dt;
-    if (sumoP >= 1) sumoEndRound(true, now);
-    else if (sumoP <= -1) sumoEndRound(false, now);
-    else if (now - sumoPhaseAt > SUMO_ROUND_MS) sumoEndRound(sumoP > 0, now);
-  } else if (sumoPhase == 2 && now - sumoPhaseAt >= SUMO_OUT_MS) {
-    if (sumoWins >= 2 || sumoLosses >= 2) { sumoFinish(); gfx->flush(); return; }
-    sumoStartRound(now);
+  const bool surge = sumoPhase == SUMO_PUSHING && now >= sumoSurgeAt && now < sumoSurgeAt + 450;
+  switch (sumoPhase) {
+    case SUMO_INTRO:
+      if (inPhase >= SUMO_INTRO_MS) { sumoSetPhase(SUMO_READY, now); sfxPlay(SFX_TAP); }
+      break;
+    case SUMO_READY:
+      if (inPhase >= SUMO_WAIT_MS) sumoOpenWindow(now);   // waited too long: it goes first
+      break;
+    case SUMO_PUSHING:
+      sumoMeter = 1.0f - (float)inPhase / SUMO_WIN_MS;
+      // the push grows with the square root of the strength ratio, so even a
+      // creature twice as strong (~7.7 taps a second) can be out-tapped; what a
+      // win is worth still uses the full ratio
+      sumoP -= SUMO_FOE * sqrtf(sumoRatio) * (surge ? 2.2f : 1.0f) * dt;
+      if (sumoP >= 1) sumoEndRound(true, now);
+      else if (sumoP <= -1) sumoEndRound(false, now);
+      else if (sumoMeter <= 0) {
+        sumoMeter = 0;
+        if (sumoWindow >= SUMO_WINDOWS) sumoEndRound(sumoP > 0, now);
+        else sumoSetPhase(SUMO_SPENT, now);
+      }
+      break;
+    case SUMO_SPENT:
+      sumoMeter = (float)inPhase / SUMO_REST_MS;
+      if (inPhase >= SUMO_REST_MS) { sumoMeter = 1; sumoSetPhase(SUMO_READY, now); sfxPlay(SFX_TAP); }
+      break;
+    case SUMO_DONE:
+      if (inPhase >= SUMO_OUT_MS) {
+        if (sumoWins >= 2 || sumoLosses >= 2) { sumoFinish(); gfx->flush(); return; }
+        sumoStartRound(now);
+      }
+      break;
   }
 
   // the two of them, either side of the contact point
   const float p = sumoP < -1.15f ? -1.15f : sumoP > 1.15f ? 1.15f : sumoP;
   const int cx = CX + (int)(p * SUMO_RX);
-  uint8_t ours = PMD_WALKR, theirs = PMD_WALKL;
-  if (sumoPhase == 0) ours = theirs = PMD_IDLE;
-  else if (sumoPhase == 2) { ours = sumoWonRound ? PMD_POSE : PMD_HURT; theirs = sumoWonRound ? PMD_HURT : PMD_POSE; }
-  else if (surge) theirs = PMD_ATTACK;
+  uint8_t ours = PMD_IDLE, theirs = PMD_IDLE;
+  if (sumoPhase == SUMO_PUSHING) {
+    ours = (sumoTapAt && now - sumoTapAt < 160 && pmd.has(PMD_ATTACK)) ? PMD_ATTACK : PMD_WALKR;
+    theirs = surge ? PMD_ATTACK : PMD_WALKL;
+  } else if (sumoPhase == SUMO_SPENT) {
+    ours = sumoSpentAct(true); theirs = sumoSpentAct(false);
+  } else if (sumoPhase == SUMO_DONE) {
+    ours = sumoWonRound ? PMD_POSE : PMD_HURT; theirs = sumoWonRound ? PMD_HURT : PMD_POSE;
+  }
   drawGamePet(cx - 46, SUMO_Y, ours, 3);
   drawGameMon(gSumoMon, cx + 46, SUMO_Y, theirs, 3);
+  if (sumoPhase == SUMO_SPENT) { sumoSweat(cx - 46, SUMO_Y - 112, now); sumoSweat(cx + 46, SUMO_Y - 112, now); }
 
   // the tug: who is winning, ours from the left
   const int bw = 240, bx = CX - bw / 2;
@@ -9854,13 +9999,25 @@ void renderSumo() {
   if (mx - bx > 4) gfx->fillRoundRect(bx + 2, 30, mx - bx - 2, 10, 5, UI_BAR_WARN);
   gfx->fillCircle(mx, 35, 9, UI_WHITE);
   gfx->drawCircle(mx, 35, 9, UI_INK);
-  for (int i = 0; i < 3; i++) {   // rounds: won filled, lost crossed
-    const int x = CX - 22 + i * 22, y = 62;
-    if (i < sumoWins) gfx->fillCircle(x, y, 6, UI_BAR_BAD);
-    else if (i < sumoWins + sumoLosses) { gfx->drawCircle(x, y, 6, ink); gfx->drawLine(x - 4, y - 4, x + 4, y + 4, ink); }
-    else gfx->drawCircle(x, y, 6, ink);
+  for (int i = 0; i < 3; i++) {   // rounds: won red, lost crossed, to come empty
+    const int x = CX - 22 + i * 22, y = 58;
+    gfx->fillCircle(x, y, 7, UI_WHITE);   // a light rim, so they read on the dusk sky too
+    if (i < sumoWins) gfx->fillCircle(x, y, 5, UI_BAR_BAD);
+    else if (i < sumoWins + sumoLosses) { gfx->fillCircle(x, y, 5, UI_TRACK); gfx->drawLine(x - 4, y - 4, x + 4, y + 4, UI_INK); }
+    else gfx->fillCircle(x, y, 5, UI_TRACK);
   }
-  if (sumoPhase == 0) {
+  // the strength meter: drains through a window, refills while both are spent
+  if (sumoPhase != SUMO_INTRO && sumoPhase != SUMO_DONE) {
+    const int mw = 200, mfx = CX - mw / 2;
+    const float m = sumoMeter < 0 ? 0 : sumoMeter > 1 ? 1 : sumoMeter;
+    gfx->fillRoundRect(mfx, 74, mw, 12, 5, UI_TRACK);
+    const int fw = (int)((mw - 4) * m);
+    // green while pushing (red as it runs out), amber while it refills
+    const uint16_t mc = sumoPhase == SUMO_SPENT ? UI_BAR_WARN : m < 0.3f ? UI_BAR_BAD : UI_BAR_OK;
+    if (fw > 2) gfx->fillRoundRect(mfx + 2, 76, fw, 8, 4, mc);
+  }
+
+  if (sumoPhase == SUMO_INTRO) {
     char b[24];
     snprintf(b, sizeof(b), T(S_SUMO_ROUND_FMT), (unsigned)(sumoWins + sumoLosses + 1));
     gfx->setTextColor(ink);
@@ -9870,7 +10027,18 @@ void renderSumo() {
     snprintf(b, sizeof(b), T(S_SUMO_VS_FMT), sumoName);
     uiDrawTextCenter(CX, 156, 24, 300, UIT_SMALL, UIT_TINY, b, ink);
     if (sumoWins + sumoLosses == 0) forkHint(S_SUMO_HINT, 186);
-  } else if (sumoPhase == 2) {
+  } else if (sumoPhase == SUMO_READY) {
+    const bool on = (inPhase / 150) % 2 == 0;
+    gfx->setTextColor(on ? UI_BAR_BAD : ink);
+    gfx->setTextSize(4);
+    gfx->setCursor(CX - (int)strlen(T(S_SUMO_PUSH)) * 12, 124);
+    gfx->print(T(S_SUMO_PUSH));
+  } else if (sumoPhase == SUMO_SPENT) {
+    gfx->setTextColor(ink);
+    gfx->setTextSize(2);
+    gfx->setCursor(CX - (int)strlen(T(S_SUMO_TIRED)) * 6, 124);
+    gfx->print(T(S_SUMO_TIRED));
+  } else if (sumoPhase == SUMO_DONE) {
     gfx->setTextColor(sumoWonRound ? UI_BAR_OK : UI_BAR_BAD);
     gfx->setTextSize(4);
     gfx->setCursor(CX - (int)strlen(T(S_SUMO_OUT)) * 12, 130);
@@ -9993,12 +10161,14 @@ void renderStrike() {
 
 // ---------- CATCH (trains SPEED) ----------
 // Berries and candy fall through the orchard; hold a finger where the creature
-// should run and catch them. Thorn pods and rocks cost a life. Things fall
-// faster, more often, and more of them are hazards as it goes on.
-#define CATCH_MS 25000UL
-#define CATCH_ITEMS 10
+// should run and catch them. There is no clock: the first thorn pod or rock
+// caught ends it. Things fall faster, more often, and more of them are hazards
+// the longer it goes. (CATCH_MS is only a backstop.)
+#define CATCH_MS 300000UL
+#define CATCH_ITEMS 12
 #define CATCH_PET_Y 398
-#define CATCH_LIVES 3
+#define CATCH_LIVES 1
+#define CATCH_HURT_MS 700
 enum : uint8_t { CI_BERRY_B, CI_BERRY_G, CI_CANDY, CI_THORN, CI_ROCK };
 
 struct CatchItem { float y; int16_t x; uint8_t kind; bool live; };
@@ -10039,18 +10209,24 @@ void renderCatch() {
     gfx->flush();
     return;
   }
-  if (!deadlinePending(catchUntil) || catchLives == 0) { catchFinish(); gfx->flush(); return; }
-
   const uint32_t now = millis();
+  if (!deadlinePending(catchUntil) || (catchLives == 0 && now - catchHurtAt >= CATCH_HURT_MS)) {
+    catchFinish(); gfx->flush(); return;
+  }
+  const bool over = catchLives == 0;
   const uint32_t el = now - catchStartMs;
   float dt = (now - catchLastMs) / 1000.0f;
   catchLastMs = now;
   if (dt > 0.06f) dt = 0.06f;
-  const float speed = 150.0f + el * 0.008f;                           // 150 -> 350 px/s
-  const uint32_t gap = el < 24000 ? 760 - el * 18 / 1000 : 330;       // 0.76 s -> 0.33 s
-  const int hazardPct = 20 + (int)(el / 1250);                        // 20% -> 40%
+  if (over) dt = 0;
+  // 180 px/s, +10 every second, to 620; one thing every 0.7 s down to 0.28 s by
+  // ~23 s; hazards 25% of what falls, +1% a second, to 55%.
+  float speed = 180.0f + el * 0.010f;
+  if (speed > 620.0f) speed = 620.0f;
+  const uint32_t gap = el < 23000 ? 700 - el * 18 / 1000 : 286;
+  const int hazardPct = el < 30000 ? 25 + (int)(el / 1000) : 55;
 
-  if (now >= catchNextAt) {
+  if (!over && now >= catchNextAt) {
     catchNextAt = now + gap;
     for (int i = 0; i < CATCH_ITEMS; i++) {
       if (catchItem[i].live) continue;
@@ -10065,8 +10241,8 @@ void renderCatch() {
   }
   // run toward the finger
   float target = catchPetX;
-  if (gGameTouch && gGameTY >= 72) target = gGameTX < CX - 175 ? CX - 175 : gGameTX > CX + 175 ? CX + 175 : gGameTX;
-  const float step = 460.0f * dt;
+  if (!over && gGameTouch && gGameTY >= 72) target = gGameTX < CX - 175 ? CX - 175 : gGameTX > CX + 175 ? CX + 175 : gGameTX;
+  const float step = 420.0f * dt;
   if (target > catchPetX + step) catchPetX += step;
   else if (target < catchPetX - step) catchPetX -= step;
   else catchPetX = target;
@@ -10077,7 +10253,7 @@ void renderCatch() {
     it.y += speed * dt;
     if (it.y >= CATCH_PET_Y - 90 && it.y <= CATCH_PET_Y - 20 && fabsf(it.x - catchPetX) < 46) {
       it.live = false;
-      if (it.kind >= CI_THORN) { catchLives--; catchHurtAt = now; sfxPlay(SFX_DENY); }
+      if (it.kind >= CI_THORN) { catchLives--; catchHurtAt = now; sfxPlay(SFX_FAINT); if (!catchLives) break; }
       else { catchScore += it.kind == CI_CANDY ? 2 : 1; catchEatAt = now; sfxPlay(SFX_EAT); }
     } else if (it.y > 420) {
       it.live = false;
@@ -10091,15 +10267,14 @@ void renderCatch() {
                          : it.kind == CI_CANDY ? SPR_ICON_CANDY : it.kind == CI_THORN ? SPR_MG_THORN : SPR_MG_ROCK;
     drawMap(m, 16, it.x - 24, (int)it.y - 24, 3, false);
   }
-  const bool hurt = catchHurtAt && now - catchHurtAt < 700;
-  if (!(hurt && ((now / 90) & 1))) {
-    uint8_t act = hurt ? PMD_HURT : (catchEatAt && now - catchEatAt < 300) ? PMD_EAT
+  {
+    uint8_t act = over ? PMD_HURT : (catchEatAt && now - catchEatAt < 300) ? PMD_EAT
                 : target > catchPetX + 2 ? PMD_WALKR : target < catchPetX - 2 ? PMD_WALKL : PMD_IDLE;
     drawGamePet((int)catchPetX, CATCH_PET_Y, act, 3);
   }
-  forkHud(catchScore, catchUntil, CATCH_MS);
-  forkLives(catchLives, CATCH_LIVES, 90);
-  if (el < 2500) forkHint(S_CATCH_HINT, 108);
+  forkHud(catchScore, 0, 0);
+  forkRec(pet.catchHi, 72);
+  if (el < 2500) forkHint(S_CATCH_HINT, 100);
   gfx->flush();
 }
 

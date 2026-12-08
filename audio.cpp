@@ -1,6 +1,7 @@
 #include "audio.h"
 #include "gbsynth.h"
 #include "music.h"
+#include "rhythm_chart.h"
 #include "cry.h"   // per-species chirps, synthesised rather than sampled
 #include "adpcm.h" // sampled microSD cry decoder (TCRY 16 kHz IMA-ADPCM)
 #include "cry_gb.h" // Gen 1-2 authentic Game Boy cries (cries.h)
@@ -152,6 +153,13 @@ static volatile uint8_t gMusic = MUS_NONE;
 // gMusic values from here up are MUSIC_TBL[gMusic - MUS_TRACK0]
 static const uint8_t MUS_TRACK0 = 16;
 static volatile uint8_t gVol = 7;
+// Where the sounding tune has got to, for a game that taps along to it (the
+// rhythm trainer). It is the time RENDERED, which is what the music itself
+// follows: it stops while an effect has the voice, exactly as the tune does.
+static volatile uint32_t gMusicClock = 0;
+static volatile uint8_t gPlaying = 0;      // the gMusic value that clock belongs to
+static volatile uint8_t gMusicGen = 0;     // bumped by audioPlayTrack: restart from the top
+static volatile uint8_t gGenSeen = 0;      // the generation the task has started
 
 static int16_t buf[256 * 2];  // estéreo intercalado (L=R)
 static int16_t mono[256];
@@ -210,7 +218,7 @@ static void audioTask(void *) {
   // where each music channel has got to, and when its current note ends
   uint16_t mi1 = 0, mi2 = 0;
   uint32_t at1 = 0, at2 = 0, clock = 0;
-  uint8_t playing = MUS_NONE;
+  uint8_t playing = MUS_NONE, gen = 0;
   bool ampOn = false;
   // GPIO-only PA gating on Core 0 (never touch Wire/I2C from audioTask): keep the
   // amp off at master volume 0 even while pumping silent timing samples.
@@ -306,10 +314,17 @@ static void audioTask(void *) {
       gSyn.allOff();
       if (ampOn && !gSyn.busy()) { digitalWrite(PA, LOW); ampOn = false; }
       playing = MUS_NONE; mi1 = mi2 = 0; at1 = at2 = clock = 0;
+      gPlaying = MUS_NONE;
       continue;
     }
 
-    if (m != playing) { playing = m; mi1 = mi2 = 0; at1 = at2 = clock = 0; }
+    if (m != playing || gen != gMusicGen) {
+      playing = m; gen = gMusicGen; mi1 = mi2 = 0; at1 = at2 = clock = 0;
+      gSyn.allOff();
+    }
+    gMusicClock = clock;
+    gPlaying = playing;
+    gGenSeen = gen;
     syncAmp(true);
 
     // 0 = the gym leader battle, 3 = the victory fanfare. Anything from
@@ -340,13 +355,23 @@ static void audioTask(void *) {
     if (step > 60) step = 60;                  // stay responsive to an effect
     pump(step);
     clock += step;
+    gMusicClock = clock;
   }
 }
 
 void audioMusic(uint8_t id) { gMusic = (id < 3) ? id : MUS_NONE; }
 
 void audioPlayTrack(uint8_t track) {
+  gMusicGen++;
   gMusic = (track < MUSIC_TRACKS) ? (uint8_t)(MUS_TRACK0 + track) : MUS_NONE;
+}
+uint8_t audioChart(uint8_t track, uint32_t *at, uint8_t count, uint32_t firstMs) {
+  return rhythmChart(MUSIC_TBL[track < MUSIC_TRACKS ? track : 0], at, count, firstMs);
+}
+int32_t audioMusicMs() {
+  const uint8_t m = gMusic;
+  if (m < MUS_TRACK0 || gPlaying != m || gGenSeen != gMusicGen) return -1;
+  return (int32_t)gMusicClock;
 }
 uint8_t audioTrackCount() { return MUSIC_TRACKS; }
 uint8_t audioCurrentTrack() {

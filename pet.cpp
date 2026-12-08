@@ -2193,11 +2193,12 @@ uint8_t Pet::trainTilt(uint16_t score) {
   return applyTraining(0, (uint8_t)min<uint16_t>(score / 2, 255), 11, 5, score / 3, 5);
 }
 
-// Lanes, 25 s and 3 lives: a row dodged is 1, a berry is 2. ~21 is usual.
+// Lanes, endless until the first hit, getting faster: a row dodged is 1, a berry
+// 2. ~42 is usual (about 25 s survived), so 6 = 1 point.
 uint8_t Pet::trainLanes(uint16_t score) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (score > laneHi) laneHi = score;
-  return applyTraining(2, (uint8_t)min<uint16_t>(score / 3, 255), 10, 4, score / 3, 4);
+  return applyTraining(2, (uint8_t)min<uint16_t>(score / 6, 255), 10, 4, score / 6, 4);
 }
 
 // Rhythm, 28 beats: PERFECT 2, GOOD 1, so 56 is flawless; ~28 is usual.
@@ -2233,18 +2234,20 @@ uint8_t Pet::trainSumo(uint16_t points) {
   return applyTraining(0, (uint8_t)min<uint16_t>((points * 7 + 10) / 20, 255), 12, 5, 6, 6);
 }
 
-// Precision strike, 20 s: a hit is 1, a hit on the gold centre 2. ~21 is usual.
+// Precision strike, 20 s: a hit is 1, a hit on the gold centre 2. The hand has
+// to travel to each new zone and speeds up, so ~14 is a usual session: 2 = 1.
 uint8_t Pet::trainStrike(uint16_t score) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (score > strikeHi) strikeHi = score;
-  return applyTraining(0, (uint8_t)min<uint16_t>(score / 3, 255), 8, 3, score / 6, 5);
+  return applyTraining(0, (uint8_t)min<uint16_t>(score / 2, 255), 8, 3, score / 4, 5);
 }
 
-// Catch, 25 s and 3 lives: a berry is 1, a candy 2. ~21 is usual.
+// Catch, endless until the first hazard is caught: a berry is 1, a candy 2.
+// ~18 is usual (about 25 s survived): 7 points for 18, rounded.
 uint8_t Pet::trainCatch(uint16_t score) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (score > catchHi) catchHi = score;
-  return applyTraining(2, (uint8_t)min<uint16_t>(score / 3, 255), 10, 2, score / 4, 5);
+  return applyTraining(2, (uint8_t)min<uint32_t>(((uint32_t)score * 7 + 9) / 18, 255), 10, 2, score / 4, 5);
 }
 
 // Balance, 30 s and 3 falls: a point per second spent steady. ~21 is usual.

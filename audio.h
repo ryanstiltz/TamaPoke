@@ -35,6 +35,13 @@ void audioPlayTrack(uint8_t track);
 uint8_t audioTrackCount();
 uint8_t audioCurrentTrack();
 const char *audioTrackName(uint8_t track);
+// How far into the playing track the music has got, in ms, or -1 while the
+// track asked for is not sounding yet (or at all). audioPlayTrack() restarts the
+// track from the top even when it is already playing.
+int32_t audioMusicMs();
+// The rhythm trainer's notes for a track: `count` landing times, ms into the
+// song (see rhythm_chart.h). Returns how many came from the tune itself.
+uint8_t audioChart(uint8_t track, uint32_t *at, uint8_t count, uint32_t firstMs);
 
 // 0..10. Stored, and applied as the square wave's amplitude; 0 is silence
 // without disabling the system, which is what a mute expects to do.

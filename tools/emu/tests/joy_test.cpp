@@ -85,13 +85,13 @@ int main(){
     const Case cs[] = {
       { "bag (ATK)",      0, 28, 200 },
       { "tilt (ATK)",     0, 14, 200 },
-      { "lanes (SPE)",    2, 21, 200 },
+      { "lanes (SPE)",    2, 42, 400 },   // endless, one hit ends it
       { "rhythm (SPE)",   2, 28, 200 },
       { "memory (DEF)",   1,  7, 200 },
       { "brace (DEF)",    1, 21, 200 },
       { "sumo (ATK)",     0, 20, 200 },   // two wins over an equal opponent
-      { "strike (ATK)",   0, 21, 200 },
-      { "catch (SPE)",    2, 21, 200 },
+      { "strike (ATK)",   0, 14, 200 },
+      { "catch (SPE)",    2, 18, 200 },   // endless, one hazard ends it
       { "balance (DEF)",  1, 21, 200 },
     };
     auto run = [](Pet &p, int i, uint16_t s) -> uint8_t {
