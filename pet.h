@@ -375,11 +375,13 @@ public:
   // The old memory record remains in the checkpoint for save compatibility.
   uint16_t memoHi = 0;
   uint16_t quizHi = 0;    // player-wide type-quiz record
+  uint16_t fishHi = 0;    // fork: the biggest fish landed, in cm
   // The type quiz's reward. Deliberately joy and bond rather than a stat: all
   // three trainable stats already have a game (the bag trains ATK, the reaction
   // test SPE, the ball DEF), so a fourth would be another grind rather than
   // another thing to do. Returns the joy actually gained.
   uint8_t playQuiz(uint16_t best);
+  uint8_t playFishing(uint8_t caught, uint16_t totalCm, uint8_t bestCm);   // fork: joy and bond
   // Fork (ryanstiltz): four more trainers, two per stat that had one. Each is
   // scaled against the bag, where ~28 hits -> 7 points is a usual session, so a
   // usual session of any of them is worth about the same. Same per-session cap

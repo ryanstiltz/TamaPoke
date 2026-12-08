@@ -176,6 +176,8 @@ bool imuBegin() { return false; }
 bool imuPresent() { return false; }
 void imuSetEnabled(bool) {}
 bool imuReadAccel(float &, float &, float &) { return false; }
+bool imuSetGyro(bool) { return false; }
+bool imuReadGyro(float &, float &, float &) { return false; }
 
 // --- NVS headroom (nvsinfo.cpp on the board) ---
 // The emulator's NVS is a std::map in Preferences.h: there is no partition to

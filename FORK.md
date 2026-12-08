@@ -62,6 +62,18 @@ eperdeme; features live on their own branches and are merged in from there.
     is already at its IV ceiling the result card says "at its IV limit", so a +0
     there is not mistaken for a bad session. Tilt counts a target as a point. The new records are in a v7 player checkpoint
     (92 bytes). `StrId` is now 16-bit, because the string table passed 255 entries.
+- **Fishing** (training menu, happiness page; rules in `fishing.h`): the
+  first game built on the motion sensor's gyroscope, which is switched on only
+  while it is open. Flick the watch to cast (harder is further, and further out
+  the fish run bigger), wait without twitching (nibbles tease; jerking early
+  spooks it), jerk your wrist up when the bobber goes under, then circle your
+  wrist to reel, easing off when the tension bar goes red or the line snaps.
+  Every motion has a finger fallback: hold and let go to cast, tap to hook,
+  circle a finger to reel. Three casts a session; each fish is measured in cm
+  (the biggest is kept as the record, in a reserved byte of the v7 player
+  checkpoint), and bigger ones often bring up a care item or the odd Great
+  Ball. It pays in happiness and bond. `FISHLOG` on the console prints the
+  peaks the sensor saw, for tuning the thresholds. `fish_test` pins the rules.
 - **Adventure** (branch `adventure`, on top of `minigames`): a section of the
   OUTING stop, after Explore. Pick a destination (Coast, Forest, Volcano,
   Mountain, Snowfield) and 15 / 30 / 60 minutes for 12 / 20 / 32 energy; the
@@ -117,6 +129,8 @@ eperdeme; features live on their own branches and are merged in from there.
   `swipe_test` pins this.
 - **Console commands**
   - `FLIP`, `FLIP 0`, `FLIP 1`: toggle or set the display flip (saved).
+  - `FISHLOG`, `FISHLOG 0`, `FISHLOG 1`: print what fishing's motion sensor
+    saw (each cast's and hook's peak g and deg/s, the reel rate and tension).
   - `TLOG`, `TLOG 0`, `TLOG 1`: print every touch gesture as it resolves
     (down/up position, travel, duration, and whether it was swallowed). Useful
     for diagnosing a touch panel. Not saved; off after a restart.

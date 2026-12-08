@@ -483,6 +483,10 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     if (!strncmp(screen, "baginfo", 7)) bagInfo = (ItemKey)(*w ? atoi(w) : IT_GREATBALL);
   }
   else if (!strcmp(screen, "sumo")) { startSumoGame(); }
+  else if (!strncmp(screen, "fish", 4) && (!screen[4] || (screen[4] >= '0' && screen[4] <= '5'))) {
+    void fishDbgShow(uint8_t which);   // fork: fish, fish1 .. fish5
+    fishDbgShow(screen[4] ? (uint8_t)(screen[4] - '0') : 0);
+  }
   else if (!strcmp(screen, "sumotired")) {                // a window just ran dry, a little ahead
     startSumoGame(); sumoRatio = 1; sumoPhase = 3; sumoPhaseAt = millis(); sumoP = 0.25f; sumoWindow = 1;
   }

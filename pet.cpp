@@ -191,6 +191,8 @@ static constexpr size_t PLAYER_FIXED_V5 = 60;   // v5: + tunes (52), listenMin (
 static constexpr size_t PLAYER_FIXED_V6 = 72;   // v6: + stepCount (60), stepDay (64), stepClaim (68), res (69..71)
 static constexpr size_t PLAYER_FIXED_V7 = 92;   // v7 (fork): + tiltHi (72), laneHi (74), rhyHi (76), braceHi (78),
                                                 //   sumoHi (80), strikeHi (82), catchHi (84), balHi (86), res (88..91)
+                                                //   fishHi (88) later took two of the reserved bytes: every
+                                                //   earlier write zeroed them, so an old save reads no record
 static constexpr size_t PLAYER_FIXED = 108;     // v8 (fork): + advEnd (92), advSite (96), advMinutes (97),
                                                 //   advFind (98), advBonus (99), advSteps (100), advTrips (102), res (104..107)
 static constexpr size_t PLAYER_CAP = 1024;   // 512 before the four origin dexes
@@ -255,6 +257,7 @@ bool Pet::savePlayerSnapshot() {
   ckptWr16(buf + 82, strikeHi);                   // v7
   ckptWr16(buf + 84, catchHi);                    // v7
   ckptWr16(buf + 86, balHi);                      // v7
+  ckptWr16(buf + 88, fishHi);                     // v7 reserved -> fishing record (cm)
   buf[69] = buf[70] = buf[71] = 0;                // v6, reserved
   ckptWr32(buf + 92, advEnd);                     // v8
   buf[96] = advSite;                              // v8
@@ -382,6 +385,7 @@ bool Pet::loadPlayerSnapshot() {
     strikeHi = ckptRd16(buf + 82);
     catchHi = ckptRd16(buf + 84);
     balHi = ckptRd16(buf + 86);
+    fishHi = ckptRd16(buf + 88);
   }
   if (fixed >= PLAYER_FIXED) {
     advEnd = ckptRd32(buf + 92);
@@ -461,6 +465,7 @@ void Pet::begin() {
   stepClaim = 0;
   tiltHi = laneHi = rhyHi = 0;
   braceHi = sumoHi = strikeHi = catchHi = balHi = 0;
+  fishHi = 0;
   advEnd = 0; advSite = ADV_SITE_NONE; advMinutes = 0;
   advFind = advBonus = ITEM_NONE; advSteps = 0; advTrips = 0;
   stepsUnsaved = 0;
@@ -2164,6 +2169,25 @@ uint8_t Pet::trainStrength(uint16_t hits) {
 // play() rather than on the three trainers, and it obeys the same contract they
 // all do: nothing while an egg or a ceremony is in progress, the daily bond cap
 // still applies, the day is registered, and it saves.
+// Fishing (fork): happiness and bond, no stat, like the quiz. `caught` fish
+// this session, `totalCm` of them together, the biggest `bestCm`. Sitting by
+// the water is restful: a little energy, a little food, no weight burnt.
+uint8_t Pet::playFishing(uint8_t caught, uint16_t totalCm, uint8_t bestCm) {
+  if (ceremony != CER_NONE || isEgg()) return 0;
+  uint16_t g = (uint16_t)(6 + caught * 6 + totalCm / 12);
+  if (g > 40) g = 40;
+  const uint8_t before = joy;
+  joy = clamp100(joy + g);
+  energy = dropTo(energy, 5, 5);
+  fullness = dropTo(fullness, 3, 5);
+  if (caught >= 2) heartUntil = deadlineIn(HEART_MS);
+  if (bestCm > fishHi) fishHi = bestCm;
+  addBond((uint8_t)(2 + caught));
+  registerCare();
+  save();
+  return joy - before;
+}
+
 uint8_t Pet::playQuiz(uint16_t best) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   // More correct answers are worth more, up to the existing reward ceiling.

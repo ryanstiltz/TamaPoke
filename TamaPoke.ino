@@ -15,7 +15,8 @@
 #include "TouchDrvCSTXXX.hpp"
 #include "pin_config.h"
 #include "species.h"
-#include "theme.h"   // fork: UI_BG_DAY / UI_TRACK / UI_ACCENT follow the chosen theme
+#include "theme.h"
+#include "fishing.h"   // fork: the fishing game's rules   // fork: UI_BG_DAY / UI_TRACK / UI_ACCENT follow the chosen theme
 #include "dex.h"
 #include "types.h"
 #include "moves.h"
@@ -681,9 +682,10 @@ bool tiltOpen = false, laneOpen = false, rhyOpen = false, seqOpen = false;
 bool braceOpen = false, sumoOpen = false, strikeOpen = false, catchOpen = false, balOpen = false;
 bool gGameTouch = false;            // a finger is down while one of them is open
 int16_t gGameTX = 0, gGameTY = 0;   // and where it is
+extern bool fishOpen;
 inline bool forkGameOpen() {
   return tiltOpen || laneOpen || rhyOpen || seqOpen ||
-         braceOpen || sumoOpen || strikeOpen || catchOpen || balOpen;
+         braceOpen || sumoOpen || strikeOpen || catchOpen || balOpen || fishOpen;
 }
 // Brace's hardened look: creature sprites draw stone-grey while this is set.
 bool gPmdStone = false;
@@ -1090,7 +1092,7 @@ enum TrainGame : uint8_t {
   TG_TILT, TG_SUMO, TG_STRIKE,                 // page 0: ATK
   TG_LANES, TG_RHYTHM, TG_CATCH,               // page 1: SPE
   TG_MEMORY, TG_BRACE, TG_BALANCE,             // page 2: DEF
-  TG_QUIZ,                                     // page 3: joy
+  TG_FISH, TG_QUIZ,                            // page 3: joy (fishing: fork)
   TG_COUNT
 };
 #define TRAIN_PAGES 4
@@ -1795,10 +1797,15 @@ void loop() {
   }
 
   static StepDetector stepper;
-  if (gStepCounterEnabled || tiltOpen || balOpen) {
+  if (gStepCounterEnabled || tiltOpen || balOpen || fishOpen) {
     float ax, ay, az;
+    if (fishOpen) {   // fork: fishing reads the gyroscope too
+      float gx, gy, gz;
+      if (imuReadGyro(gx, gy, gz)) fishFeedGyro(gx, gy, gz);
+    }
     if (imuReadAccel(ax, ay, az)) {
       if (tiltOpen || balOpen) tiltFeedAccel(ax, ay, now);
+      if (fishOpen) fishFeedAccel(ax, ay, az);
       if (gStepCounterEnabled) pet.addSteps(stepper.feed(ax, ay, az, now));
     }
   }
@@ -2277,6 +2284,11 @@ void handleSerial() {
     if (want != gFlip180) flipToggle();
     Serial.printf("flip=%d\n", gFlip180);
     Serial.println("DONE");
+  } else if (line == "FISHLOG" || line == "FISHLOG 0" || line == "FISHLOG 1") {
+    // fork: print what fishing's motion sensor saw (cast, hook, reel), for tuning
+    extern bool gFishLog;
+    gFishLog = line == "FISHLOG" ? !gFishLog : line == "FISHLOG 1";
+    Serial.printf("fishlog=%d\n", gFishLog);
   } else if (line == "TLOG" || line == "TLOG 0" || line == "TLOG 1") {
     gTouchLog = line == "TLOG" ? !gTouchLog : line == "TLOG 1";
     Serial.printf("tlog=%d\n", gTouchLog);
@@ -3240,6 +3252,7 @@ void onTap(int16_t x, int16_t y) {
       case TG_CATCH:   startCatchGame(); break;
       case TG_BRACE:   startBraceGame(); break;
       case TG_BALANCE: startBalanceGame(); break;
+      case TG_FISH:    startFishingGame(); break;
       default:        startMemoGame(); break;    // the type quiz trains nothing
     }
     return;
@@ -10943,6 +10956,381 @@ void renderBalance() {
   gfx->flush();
 }
 
+// ---------- FISHING (happiness and care items) ----------
+// Fork: the rules are in fishing.h. Flick the watch to cast, wait, jerk up to
+// hook when the bobber goes under, then circle the wrist to reel, easing off
+// when the line goes red. Every motion has a finger fallback (hold and let go
+// to cast, tap to hook, circle a finger to reel), so it plays without the
+// motion sensor and in the emulator. FISHLOG on the console prints what the
+// sensor saw, for tuning the thresholds against a real wrist.
+#define FISH_DOCK_Y 396          // the dock's top
+#define FISH_PET_X 112
+#define FISH_TIP_X 200           // the rod tip
+#define FISH_TIP_Y 300
+#define FISH_NEAR_Y 330          // a weak cast lands here...
+#define FISH_FAR_Y 226           // ...a full one out here
+#define FISH_FLY_MS 700
+#define FISH_RESULT_MS 2200
+#define FISH_SPOOK_MS 1000
+#define FISH_SETTLE_MS 900       // after a cast lands, motion is the cast's own wobble
+enum : uint8_t { FP_READY, FP_CHARGE, FP_FLY, FP_WAIT, FP_BITE, FP_REEL, FP_RESULT, FP_SPOOKED };
+enum : uint8_t { FR_LANDED, FR_SNAPPED, FR_ESCAPED, FR_MISSED };
+
+bool fishOpen = false;
+bool gFishLog = false;           // console FISHLOG
+uint64_t fishOverUntil = 0;
+uint8_t fishPhase = FP_READY, fishCast = 0, fishCaught = 0, fishBestCm = 0, fishResult = 0;
+uint8_t fishSize = 0, fishGain = 0, fishNibbles = 0;
+uint16_t fishTotalCm = 0;
+uint32_t fishPhaseAt = 0, fishWaitMs = 0, fishNibbleAt[2] = { 0, 0 }, fishCastAt = 0, fishLogAt = 0;
+float fishPower = 0, fishBobX = 0, fishBobY = 0;
+float fishPeakG = 0, fishPeakDps = 0, fishG = 1, fishDps = 0, fishReelLP = 0;
+float fishTouchA = 0, fishTouchRate = 0;
+bool fishTouchHad = false, fishNewHi = false;
+ItemKey fishFound = ITEM_NONE;
+ItemKey fishFinds[FISH_CASTS];
+uint8_t fishFindN = 0;
+FishFight fishFight;
+
+static void fishSetPhase(uint8_t ph, uint32_t now) {
+  fishPhase = ph; fishPhaseAt = now;
+  fishPeakG = 0; fishPeakDps = 0;
+}
+
+void startFishingGame() {
+  if (pet.isEgg() || pet.sleeping || pet.ceremony) return;
+  fishOpen = true;
+  fishOverUntil = 0;
+  fishCast = fishCaught = fishBestCm = 0; fishTotalCm = 0; fishGain = 0; fishNewHi = false;
+  fishFindN = 0; fishFound = ITEM_NONE;
+  fishReelLP = 0; fishTouchHad = false;
+  fishSetPhase(FP_READY, millis());
+  tiltStartMs = millis();
+  if (!gStepCounterEnabled) imuSetEnabled(true);
+  imuSetGyro(true);
+}
+
+static void fishFinish() {
+  if (fishOverUntil) return;
+  imuSetGyro(false);
+  if (!gStepCounterEnabled) imuSetEnabled(false);
+  fishNewHi = fishBestCm > pet.fishHi;
+  fishGain = pet.playFishing(fishCaught, fishTotalCm, fishBestCm);
+  sfxPlay(fishNewHi ? SFX_MEDAL : SFX_PLAY);
+  fishOverUntil = deadlineIn(4000);
+}
+
+// The motion, every sample the main loop gets.
+void fishFeedAccel(float ax, float ay, float az) {
+  fishG = sqrtf(ax * ax + ay * ay + az * az);
+  if (fishG > fishPeakG) fishPeakG = fishG;
+}
+void fishFeedGyro(float gx, float gy, float gz) {
+  fishDps = sqrtf(gx * gx + gy * gy + gz * gz);
+  if (fishDps > fishPeakDps) fishPeakDps = fishDps;
+}
+
+static void fishLaunch(float power, uint32_t now) {
+  fishPower = power;
+  fishBobX = CX + 30 + random(-30, 50);
+  fishBobY = FISH_NEAR_Y - power * (FISH_NEAR_Y - FISH_FAR_Y);
+  if (gFishLog) Serial.printf("fish: cast peak %.2f g %.0f dps -> power %.2f\n", fishPeakG, fishPeakDps, power);
+  sfxPlay(SFX_TAP);
+  fishSetPhase(FP_FLY, now);
+}
+
+static void fishStartWait(uint32_t now) {
+  fishWaitMs = 2200 + random(3300);
+  fishNibbles = (uint8_t)random(3);
+  for (uint8_t i = 0; i < fishNibbles; i++) fishNibbleAt[i] = 700 + random(fishWaitMs - 900);
+  fishSetPhase(FP_WAIT, now);
+}
+
+static void fishEndCast(uint8_t result, uint32_t now) {
+  fishResult = result;
+  fishFound = ITEM_NONE;
+  if (result == FR_LANDED) {
+    fishCaught++;
+    fishTotalCm += fishSize;
+    if (fishSize > fishBestCm) fishBestCm = fishSize;
+    fishFound = fishFind(fishSize, ((uint32_t)random(0x10000) << 16) | (uint32_t)random(0x10000));
+    if (fishFound != ITEM_NONE && bag.add(fishFound) && fishFindN < FISH_CASTS) fishFinds[fishFindN++] = fishFound;
+    sfxPlay(fishFound != ITEM_NONE ? SFX_MEDAL : SFX_HEART);
+  } else {
+    sfxPlay(SFX_DENY);
+  }
+  fishCast++;
+  fishSetPhase(FP_RESULT, now);
+}
+
+// A jerk: the hook, or a spooked fish if it comes too early.
+static bool fishJerked() { return fishPeakG >= FISH_JERK_G || fishPeakDps >= FISH_JERK_DPS; }
+
+static void fishHook(uint32_t now) {
+  if (gFishLog) Serial.printf("fish: hook peak %.2f g %.0f dps\n", fishPeakG, fishPeakDps);
+  fishSize = fishSizeCm(fishPower, (uint16_t)random(0x10000));
+  fishFightBegin(fishFight, fishSize, now);
+  fishReelLP = 0; fishTouchHad = false; fishTouchRate = 0;
+  sfxPlay(SFX_HIT);
+  fishSetPhase(FP_REEL, now);
+}
+
+void fishTap(int16_t x, int16_t y) {
+  if (fishOverUntil) return;
+  const uint32_t now = millis();
+  if (fishPhase == FP_READY) fishSetPhase(FP_CHARGE, now);   // hold, then let go
+  else if (fishPhase == FP_BITE) fishHook(now);
+  else if (fishPhase == FP_WAIT && now - fishPhaseAt > FISH_SETTLE_MS) { sfxPlay(SFX_DENY); fishSetPhase(FP_SPOOKED, now); }
+  else if (fishPhase == FP_RESULT && now - fishPhaseAt > 500) fishPhaseAt = now - FISH_RESULT_MS;   // skip on
+}
+
+// An original little fish, its colour by size.
+static void fishDrawFish(int cx, int cy, uint8_t cm, uint32_t now) {
+  const int L = 26 + cm, H = L / 2 - 2;
+  const uint16_t body = cm >= 55 ? C565(0xd8, 0x6a, 0x2c) : cm >= 35 ? C565(0x4f, 0x8f, 0xc8) : C565(0x8a, 0xa8, 0xb8);
+  const uint16_t belly = C565(0xf2, 0xee, 0xd8), dark = C565(0x2a, 0x2a, 0x36);
+  const int wag = ((now / 140) & 1) ? 4 : -4;
+  gfx->fillTriangle(cx + L / 2 - 4, cy, cx + L / 2 + L / 3, cy - H / 2 + wag, cx + L / 2 + L / 3, cy + H / 2 + wag, body);
+  for (int dy = -H / 2; dy <= H / 2; dy++) {   // the body, an ellipse by rows
+    const float t = (float)dy / (H / 2 + 0.5f);
+    const int w = (int)(L / 2 * sqrtf(1 - t * t));
+    gfx->drawFastHLine(cx - w, cy + dy, 2 * w, dy > H / 6 ? belly : body);
+  }
+  gfx->fillTriangle(cx - 4, cy - H / 2 + 1, cx + 10, cy - H / 2 + 1, cx + 6, cy - H / 2 - 8, body);   // fin
+  gfx->fillCircle(cx - L / 2 + 9, cy - 3, 4, UI_WHITE);
+  gfx->fillCircle(cx - L / 2 + 8, cy - 3, 2, dark);
+}
+
+static void fishDrawDock() {
+  const uint16_t wood = C565(0x9a, 0x6a, 0x3c), dark = C565(0x5e, 0x3e, 0x22);
+  for (int x = 40; x <= 220; x += 60) gfx->fillRect(x, FISH_DOCK_Y, 10, 70, dark);   // posts
+  gfx->fillRect(0, FISH_DOCK_Y, 236, 14, wood);
+  for (int x = 0; x < 236; x += 26) gfx->drawFastVLine(x, FISH_DOCK_Y, 14, dark);
+  gfx->drawFastHLine(0, FISH_DOCK_Y + 13, 236, dark);
+}
+
+void renderFishing() {
+  drawForkBg(MG_BG_RIVER);
+  const uint16_t ink = forkInk();
+  if (fishOverUntil) {
+    if (!deadlinePending(fishOverUntil)) { fishOpen = false; gfx->flush(); return; }
+    char b[40];
+    snprintf(b, sizeof(b), T(S_FISH_TOTAL_FMT), (unsigned)fishCaught, (unsigned)fishTotalCm);
+    uiDrawTextCenter(CX, 120, 30, 340, UIT_MID, UIT_SMALL, b, ink);
+    snprintf(b, sizeof(b), T(S_PLUS_JOY_FMT), (unsigned)fishGain);
+    uiDrawTextCenter(CX, 160, 30, 340, UIT_MID, UIT_SMALL, b, UI_CARE_JOY);
+    for (uint8_t i = 0; i < fishFindN; i++) {
+      const int x = CX + (i * 2 - (fishFindN - 1)) * 40;
+      gfx->fillCircle(x, 236, 30, UI_WHITE);
+      drawItemIcon(fishFinds[i], x, 236, 2);
+    }
+    if (fishNewHi) snprintf(b, sizeof(b), "%s", T(S_NEW_RECORD));
+    else snprintf(b, sizeof(b), T(S_FISH_BEST_FMT), (unsigned)pet.fishHi);
+    uiDrawTextCenter(CX, 284, 24, 300, UIT_SMALL, UIT_TINY, b, fishNewHi ? UI_BAR_WARN : ink);
+    gfx->flush();
+    return;
+  }
+  const uint32_t now = millis();
+  const uint32_t in = now - fishPhaseAt;
+
+  // ---- the rules, by phase ----
+  switch (fishPhase) {
+    case FP_READY:
+      // a flick past the threshold, then 220 ms to reach its peak
+      if (!fishCastAt && now - tiltStartMs > 600 && (fishPeakG >= FISH_CAST_G || fishPeakDps >= FISH_CAST_DPS)) fishCastAt = now;
+      if (fishCastAt && now - fishCastAt >= 220) { fishCastAt = 0; fishLaunch(fishCastPower(fishPeakG, fishPeakDps), now); }
+      else if (!fishCastAt) { fishPeakG = 0; fishPeakDps = 0; }   // only the flick's own peak counts
+      break;
+    case FP_CHARGE:
+      if (!gGameTouch) {   // let go: the meter swings 0..1..0 every 1.6 s
+        const float ph = (float)(in % 1600) / 800.0f;
+        fishLaunch(0.15f + 0.85f * (ph < 1 ? ph : 2 - ph), now);
+      }
+      break;
+    case FP_FLY:
+      if (in >= FISH_FLY_MS) { sfxPlay(SFX_EAT); fishStartWait(now); }
+      break;
+    case FP_WAIT:
+      if (in < FISH_SETTLE_MS) { fishPeakG = 0; fishPeakDps = 0; }   // the cast's own wobble
+      else if (fishJerked()) {
+        if (gFishLog) Serial.printf("fish: too soon, %.2f g %.0f dps\n", fishPeakG, fishPeakDps);
+        sfxPlay(SFX_DENY); fishSetPhase(FP_SPOOKED, now);
+      } else if (in >= fishWaitMs) { sfxPlay(SFX_SUPER); fishSetPhase(FP_BITE, now); }
+      break;
+    case FP_SPOOKED:
+      if (in >= FISH_SPOOK_MS) fishStartWait(now);
+      break;
+    case FP_BITE:
+      if (fishJerked()) fishHook(now);
+      else if (in >= FISH_HOOK_MS) fishEndCast(FR_MISSED, now);
+      break;
+    case FP_REEL: {
+      float dt = in > 0 && fishLogAt ? (now - fishLogAt) / 1000.0f : 0.033f;
+      if (dt > 0.08f) dt = 0.08f;
+      fishLogAt = now;
+      // the wrist: a smoothed turn rate (drop the resting noise)
+      const float wr = fishDps > 40 ? fishDps : 0;
+      fishReelLP += (wr - fishReelLP) * (dt * 4 > 1 ? 1 : dt * 4);
+      // the finger: how fast it circles the centre
+      if (gGameTouch && gGameTY >= 72) {
+        const float a = atan2f((float)(gGameTY - CY), (float)(gGameTX - CX));
+        if (fishTouchHad) {
+          float d = a - fishTouchA;
+          if (d > 3.14159f) d -= 6.28318f;
+          if (d < -3.14159f) d += 6.28318f;
+          const float rate = fabsf(d) / (dt > 0.001f ? dt : 0.001f) / 5.0f;   // 0.8 rev/s = 1
+          fishTouchRate += (rate - fishTouchRate) * (dt * 6 > 1 ? 1 : dt * 6);
+        }
+        fishTouchA = a; fishTouchHad = true;
+      } else {
+        fishTouchHad = false;
+        fishTouchRate *= (1 - (dt * 6 > 1 ? 1 : dt * 6));
+      }
+      const float gyroReel = fishReelLP / FISH_REEL_DPS;
+      const float reel = gyroReel > fishTouchRate ? gyroReel : fishTouchRate;
+      if (gFishLog && now / 500 != (now - (uint32_t)(dt * 1000)) / 500)
+        Serial.printf("fish: reel gyro %.0f dps (%.2f) touch %.2f tension %.2f\n", fishReelLP, gyroReel, fishTouchRate, fishFight.tension);
+      const uint8_t r = fishFightStep(fishFight, reel, dt, now, (uint16_t)random(0x10000));
+      if (r == FISH_LANDED) fishEndCast(FR_LANDED, now);
+      else if (r == FISH_SNAPPED) fishEndCast(FR_SNAPPED, now);
+      else if (r == FISH_ESCAPED) fishEndCast(FR_ESCAPED, now);
+      break;
+    }
+    case FP_RESULT:
+      if (in >= FISH_RESULT_MS) {
+        if (fishCast >= FISH_CASTS) { fishFinish(); gfx->flush(); return; }
+        fishCastAt = 0;
+        fishSetPhase(FP_READY, now);
+      }
+      break;
+  }
+  if (fishPhase != FP_REEL) fishLogAt = 0;
+
+  // ---- the scene ----
+  fishDrawDock();
+  drawGamePet(FISH_PET_X, FISH_DOCK_Y + 2, fishPhase == FP_REEL ? PMD_ATTACK : PMD_IDLE, 2);
+  const uint16_t rodC = C565(0x6b, 0x45, 0x26), lineC = C565(0xf4, 0xf4, 0xf0);
+  int tipX = FISH_TIP_X, tipY = FISH_TIP_Y;
+  if (fishPhase == FP_REEL) tipY += (fishFight.tension > 0.6f ? 18 : 8);   // the rod bends
+  for (int k = -1; k <= 1; k++) gfx->drawLine(FISH_PET_X + 30, FISH_DOCK_Y - 36 + k, tipX, tipY + k, rodC);
+  // where the bobber is: flying out, floating, under, or being reeled in
+  float bx = fishBobX, by = fishBobY;
+  bool under = false;
+  if (fishPhase == FP_FLY) {
+    const float t = (float)in / FISH_FLY_MS;
+    bx = tipX + (fishBobX - tipX) * t;
+    by = tipY + (fishBobY - tipY) * t - sinf(t * 3.14159f) * 70;
+  } else if (fishPhase == FP_WAIT || fishPhase == FP_SPOOKED) {
+    by += sinf(now / 300.0f) * 2;
+    for (uint8_t i = 0; i < fishNibbles; i++)
+      if (fishPhase == FP_WAIT && in >= fishNibbleAt[i] && in < fishNibbleAt[i] + 260) by += 6;
+  } else if (fishPhase == FP_BITE) {
+    under = true;
+  } else if (fishPhase == FP_REEL) {
+    const float p = fishFight.progress < 0 ? 0 : fishFight.progress;
+    bx = fishBobX + (tipX + 10 - fishBobX) * p;
+    by = fishBobY + (FISH_DOCK_Y - 20 - fishBobY) * p;
+    under = true;
+    bx += ((now / 90) & 1) ? 2 : -2;   // the fish thrashing
+  }
+  const bool cast = fishPhase != FP_READY && fishPhase != FP_CHARGE && fishPhase != FP_RESULT;
+  if (cast) {
+    gfx->drawLine(tipX, tipY, (int)bx, (int)by, lineC);
+    if (under) {
+      // rings where it went under
+      const int rr = 8 + (int)((now / 60) % 14);
+      gfx->drawCircle((int)bx, (int)by + 2, rr, UI_WHITE);
+      if (fishPhase == FP_REEL) gfx->fillCircle((int)bx, (int)by, 5, C565(0x2a, 0x40, 0x60));
+    } else {
+      gfx->fillCircle((int)bx, (int)by, 8, UI_WHITE);
+      gfx->fillRect((int)bx - 8, (int)by - 8, 17, 8, UI_BAR_BAD);
+      gfx->fillCircle((int)bx, (int)by - 1, 8, UI_BAR_BAD);
+      gfx->fillRect((int)bx - 8, (int)by, 17, 9, UI_WHITE);
+      gfx->drawCircle((int)bx, (int)by, 8, C565(0x2a, 0x2a, 0x36));
+    }
+  }
+
+  // ---- the HUD: casts left, and what each phase asks ----
+  for (uint8_t i = 0; i < FISH_CASTS; i++) {
+    const int x = CX - (FISH_CASTS - 1) * 16 + i * 32;
+    if (i < fishCast) gfx->fillCircle(x, 34, 9, UI_TRACK);
+    else { gfx->fillCircle(x, 34, 9, UI_WHITE); gfx->fillCircle(x, 34, 5, UI_BAR_BAD); }
+    gfx->drawCircle(x, 34, 9, ink);
+  }
+  char b[40];
+  switch (fishPhase) {
+    case FP_READY:
+      uiDrawTextCenter(CX, 66, 30, 320, UIT_MID, UIT_SMALL, T(S_FISH_CAST), ink);
+      uiDrawTextCenter(CX, 98, 20, 320, UIT_SMALL, UIT_TINY, T(S_FISH_CAST2), ink);
+      break;
+    case FP_CHARGE: {
+      const float ph = (float)(in % 1600) / 800.0f, m = 0.15f + 0.85f * (ph < 1 ? ph : 2 - ph);
+      gfx->fillRoundRect(CX - 100, 72, 200, 18, 8, UI_TRACK);
+      gfx->fillRoundRect(CX - 98, 74, (int)(196 * m), 14, 7, m > 0.85f ? UI_BAR_OK : UI_BAR_WARN);
+      uiDrawTextCenter(CX, 98, 20, 320, UIT_SMALL, UIT_TINY, T(S_FISH_CAST2), ink);
+      break;
+    }
+    case FP_WAIT: case FP_FLY:
+      uiDrawTextCenter(CX, 70, 24, 320, UIT_SMALL, UIT_TINY, T(S_FISH_WAIT), ink);
+      break;
+    case FP_SPOOKED:
+      uiDrawTextCenter(CX, 66, 30, 320, UIT_MID, UIT_SMALL, T(S_FISH_SOON), UI_BAR_BAD);
+      break;
+    case FP_BITE: {
+      const bool on = (in / 120) % 2 == 0;
+      uiDrawTextCenter(CX, 60, 40, 320, UIT_BIG, UIT_MID, T(S_FISH_HOOK), on ? UI_BAR_BAD : ink);
+      break;
+    }
+    case FP_REEL: {
+      // tension: green, then the red zone past 1.0; and how far it has to come
+      const int bw = 220, bx0 = CX - bw / 2;
+      gfx->fillRoundRect(bx0, 62, bw, 16, 7, UI_TRACK);
+      const int redX = bx0 + (int)(bw / 1.3f);
+      gfx->fillRect(redX, 64, bx0 + bw - 2 - redX, 12, C565(0xf0, 0xb0, 0xa8));
+      float t = fishFight.tension / 1.3f; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const bool red = fishFight.tension > 1.0f;
+      gfx->fillRoundRect(bx0 + 2, 64, (int)((bw - 4) * t), 12, 6, red ? UI_BAR_BAD : UI_BAR_OK);
+      float p = fishFight.progress / 1.0f; p = p < 0 ? 0 : p > 1 ? 1 : p;
+      gfx->fillRoundRect(bx0 + 30, 84, bw - 60, 8, 4, UI_TRACK);
+      gfx->fillRoundRect(bx0 + 30, 84, (int)((bw - 60) * p), 8, 4, UI_CARE_JOY);
+      uiDrawTextCenter(CX, 100, 24, 320, UIT_SMALL, UIT_TINY, red ? T(S_FISH_EASE) : T(S_FISH_REEL), red ? UI_BAR_BAD : ink);
+      break;
+    }
+    case FP_RESULT:
+      if (fishResult == FR_LANDED) {
+        fishDrawFish(CX + 20, 150, fishSize, now);
+        snprintf(b, sizeof(b), T(S_FISH_CM_FMT), (unsigned)fishSize);
+        uiDrawTextCenter(CX, 64, 32, 300, UIT_MID, UIT_SMALL, b, ink);
+        if (fishFound != ITEM_NONE) {
+          gfx->fillCircle(CX - 60, 222, 26, UI_WHITE);
+          drawItemIcon(fishFound, CX - 60, 222, 2);
+          uiDrawTextLeft(CX - 26, 210, 24, 170, UIT_SMALL, UIT_TINY, itemEntry(fishFound).name, ink);
+        }
+      } else {
+        const StrId s = fishResult == FR_SNAPPED ? S_FISH_SNAP : S_FISH_AWAY;
+        uiDrawTextCenter(CX, 66, 30, 320, UIT_MID, UIT_SMALL, T(s), UI_BAR_BAD);
+      }
+      break;
+  }
+  gfx->flush();
+}
+
+// Emulator shots: put fishing in a given state (0 ready .. 5 session over).
+void fishDbgShow(uint8_t which) {
+  const uint32_t now = millis();
+  startFishingGame();
+  fishPower = 0.8f; fishBobX = CX + 50; fishBobY = FISH_NEAR_Y - 0.8f * (FISH_NEAR_Y - FISH_FAR_Y);
+  if (which == 1) fishStartWait(now);
+  else if (which == 2) fishSetPhase(FP_BITE, now);
+  else if (which == 3) { fishHook(now); fishFight.progress = 0.4f; fishFight.tension = 1.1f; }
+  else if (which == 4) { fishCast = 1; fishSize = 46; fishResult = FR_LANDED; fishFound = IT_ORANBERRY; fishSetPhase(FP_RESULT, now); }
+  else if (which == 5) {
+    fishCast = 3; fishCaught = 2; fishTotalCm = 71; fishBestCm = 46;
+    fishFinds[0] = IT_ORANBERRY; fishFinds[1] = IT_SOAP; fishFindN = 2;
+    fishFinish();
+  }
+}
+
 // ---------- the fork's games, as one ----------
 void forkGameTap(int16_t x, int16_t y) {
   // tilt, brace, catch and balance read the held finger instead of taps
@@ -10951,6 +11339,7 @@ void forkGameTap(int16_t x, int16_t y) {
   else if (seqOpen) seqTap(x, y);
   else if (sumoOpen) sumoTap(x, y);
   else if (strikeOpen) strikeTap(x, y);
+  else if (fishOpen) fishTap(x, y);
 }
 
 // Leaving banks what was earned, as every other game does.
@@ -10964,6 +11353,7 @@ void leaveForkGame() {
   if (strikeOpen) { strikeFinish(); strikeOpen = false; }
   if (catchOpen) { catchFinish(); catchOpen = false; }
   if (balOpen) { balFinish(); balOpen = false; }
+  if (fishOpen) { if (fishCast) fishFinish(); else { imuSetGyro(false); if (!gStepCounterEnabled) imuSetEnabled(false); } fishOpen = false; }
 }
 
 void renderForkGame() {
@@ -10976,6 +11366,7 @@ void renderForkGame() {
   else if (strikeOpen) renderStrike();
   else if (catchOpen) renderCatch();
   else if (balOpen) renderBalance();
+  else if (fishOpen) renderFishing();
 }
 
 // ---------- type quiz (joy and bond, no stat) ----------
@@ -12696,7 +13087,7 @@ static uint8_t trainPct(uint8_t cur, uint8_t cap) {
 
 // Which page each game is on, and ONE answer for where its row is: the draw
 // path and the tap path both ask.
-static const uint8_t TG_PAGE[TG_COUNT] = { 0, 0, 0, 1, 1, 1, 2, 2, 2, 3 };
+static const uint8_t TG_PAGE[TG_COUNT] = { 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3 };
 int trainPageOf(int i) { return TG_PAGE[i]; }
 void trainTileRect(int i, int *x, int *y, int *w, int *h) {
   int k = 0;
@@ -12764,10 +13155,10 @@ void renderTrain() {
   // The page's games: name on the left, record on the right.
   const StrId name[TG_COUNT] = { S_TG_TILT, S_TG_SUMO, S_TG_STRIKE,
                                  S_TG_LANES, S_TG_RHYTHM, S_TG_CATCH,
-                                 S_TG_MEMORY, S_TG_BRACE, S_TG_BALANCE, S_MEMO };
+                                 S_TG_MEMORY, S_TG_BRACE, S_TG_BALANCE, S_TG_FISH, S_MEMO };
   const uint16_t hi[TG_COUNT] = { pet.tiltHi, pet.sumoHi, pet.strikeHi,
                                   pet.laneHi, pet.rhyHi, pet.catchHi,
-                                  pet.memoHi, pet.braceHi, pet.balHi, pet.quizHi };
+                                  pet.memoHi, pet.braceHi, pet.balHi, pet.fishHi, pet.quizHi };
   for (int i = 0; i < TG_COUNT; i++) {
     if (TG_PAGE[i] != trainPage) continue;
     int x, y, w, h;

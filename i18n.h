@@ -249,6 +249,10 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_SUMO_FOE_TIRED, // fork: the opponent is spent and you are not
   S_TRAIN_AT_LIMIT, // fork: result card, the stat is at its IV ceiling
   S_BAL_STEADY,     // fork: balance, back in the middle after a fall
+  S_TG_FISH,        // fork: fishing, the training-menu row
+  S_FISH_CAST, S_FISH_CAST2, S_FISH_WAIT, S_FISH_SOON, S_FISH_HOOK,
+  S_FISH_REEL, S_FISH_EASE, S_FISH_CM_FMT, S_FISH_SNAP, S_FISH_AWAY,
+  S_FISH_TOTAL_FMT, S_FISH_BEST_FMT,
   STR_COUNT
 };
 
