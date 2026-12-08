@@ -55,10 +55,17 @@
 // code is untouched: the framebuffer is reversed on its way to the panel in
 // UiCanvas::flush(), and touch is rotated to match (flipTouch). Saved in its own
 // NVS namespace (see flipLoad), so a game reset leaves it alone.
-bool gFlip180 = true;
+// Only on the board: the desktop emulator's canvas stub (tools/emu) has no panel
+// to rotate into, so there the picture and touch both stay unflipped.
+#ifdef ESP_PLATFORM
+#define FLIP_SUPPORTED 1
+#else
+#define FLIP_SUPPORTED 0
+#endif
+bool gFlip180 = FLIP_SUPPORTED;
 bool gTouchLog = false;   // console TLOG: print every gesture as it resolves
 inline void flipTouch(int16_t &x, int16_t &y) {
-  if (!gFlip180) return;
+  if (!FLIP_SUPPORTED || !gFlip180) return;
   x = LCD_WIDTH - 1 - x;
   y = LCD_HEIGHT - 1 - y;
 }
@@ -74,6 +81,7 @@ class UiCanvas : public Arduino_Canvas {
 public:
   using Arduino_Canvas::Arduino_Canvas;
 
+#if FLIP_SUPPORTED
   void flush(bool force_flush = false) override {
     if (!gFlip180) {
       Arduino_Canvas::flush(force_flush);
@@ -94,6 +102,7 @@ public:
       _output->draw16bitRGBBitmap(0, LCD_HEIGHT - y - rows, band, LCD_WIDTH, rows);
     }
   }
+#endif
 
   static int measureUi(const UiFont &f, const uint8_t *s, size_t len) {
     return uiFontMeasure(f, (const char *)s, len);
@@ -1377,7 +1386,7 @@ void brightLoad() {
 void flipLoad() {
   Preferences p;
   if (!p.begin(FLIP_NS, true)) return;   // no namespace yet: keep default (on)
-  gFlip180 = p.getBool("flip", true);
+  gFlip180 = p.getBool("flip", true) && FLIP_SUPPORTED;
   p.end();
 }
 
@@ -2160,12 +2169,12 @@ void handleSerial() {
     if (ok) { Serial.println("DONE"); delay(100); ESP.restart(); }
   } else if (line == "FLIP" || line == "FLIP 0" || line == "FLIP 1") {
     // FLIP toggles, FLIP 0 / FLIP 1 set the 180 deg display flip (saved)
-    bool want = line == "FLIP" ? !gFlip180 : line.endsWith("1");
+    bool want = line == "FLIP" ? !gFlip180 : line == "FLIP 1";
     if (want != gFlip180) flipToggle();
     Serial.printf("flip=%d\n", gFlip180);
     Serial.println("DONE");
   } else if (line == "TLOG" || line == "TLOG 0" || line == "TLOG 1") {
-    gTouchLog = line == "TLOG" ? !gTouchLog : line.endsWith("1");
+    gTouchLog = line == "TLOG" ? !gTouchLog : line == "TLOG 1";
     Serial.printf("tlog=%d\n", gTouchLog);
     Serial.println("DONE");
   } else if (line == "WIPE") {

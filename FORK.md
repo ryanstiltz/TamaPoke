@@ -31,6 +31,18 @@ arduino-cli compile --fqbn "$FQBN" .
 
 The sketch folder must be named `TamaPoke` to match `TamaPoke.ino`.
 
+## Seeing screens before flashing
+
+The emulator in `tools/emu/` compiles the real firmware for the desktop (needs
+`brew install sdl2`). The display flip is board-only, so the emulator always
+shows the picture unflipped.
+
+```bash
+bash tools/render_gallery.sh            # every screen -> ../renders/index.html
+bash tools/render_gallery.sh ../renders train speed quiz   # just these
+bash tools/emu/build.sh && tools/emu/tamapoke-emu --scale 2   # play it: click = touch
+```
+
 ## Keeping up with upstream
 
 ```bash
