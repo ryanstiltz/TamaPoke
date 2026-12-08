@@ -54,9 +54,42 @@
 // crenberries428/TamaPoke, MIT). Overrides write(buf, len) on Arduino_Canvas so
 // every gfx->print() / printf() at textSize >= 2 draws smooth 4-bit alpha-blended
 // glyphs inside the caller's [cursor_x, cursor_x + len * 6 * textsize_x] box.
+// Display flip (Settings -> clock page, button right of OK): rotates the whole
+// picture 180 deg for a case where the screen is mounted upside down. Drawing
+// code is untouched: the framebuffer is reversed on its way to the panel in
+// flush(), and touch is rotated to match (flipTouch). Saved in NVS as "flip".
+bool gFlip180 = true;
+bool gTouchLog = false;   // console TLOG: print every gesture as it resolves
+inline void flipTouch(int16_t &x, int16_t &y) {
+  if (!gFlip180) return;
+  x = LCD_WIDTH - 1 - x;
+  y = LCD_HEIGHT - 1 - y;
+}
+
 class UiCanvas : public Arduino_Canvas {
 public:
   using Arduino_Canvas::Arduino_Canvas;
+
+  void flush(bool force_flush = false) override {
+    if (!gFlip180) {
+      Arduino_Canvas::flush(force_flush);
+      return;
+    }
+    // 180 deg = reversing the pixel array. Send it in bands of FLIP_ROWS rows:
+    // band [y, y+n) of the canvas, reversed, lands on panel rows [H-y-n, H-y).
+    // Even band heights keep the CO5300's 2-pixel window alignment.
+    static constexpr int FLIP_ROWS = 16;
+    static uint16_t band[FLIP_ROWS * LCD_WIDTH];  // internal RAM, ~15 KB
+    const uint16_t *fb = getFramebuffer();
+    if (!fb || !_output) return;
+    for (int y = 0; y < LCD_HEIGHT; y += FLIP_ROWS) {
+      int rows = min(FLIP_ROWS, LCD_HEIGHT - y);
+      int n = rows * LCD_WIDTH;
+      const uint16_t *src = fb + (size_t)y * LCD_WIDTH + n - 1;
+      for (int i = 0; i < n; i++) band[i] = *src--;
+      _output->draw16bitRGBBitmap(0, LCD_HEIGHT - y - rows, band, LCD_WIDTH, rows);
+    }
+  }
 
   static int measureUi(const UiFont &f, const uint8_t *s, size_t len) {
     int w = 0;
@@ -1255,6 +1288,24 @@ void brightLoad() {
   gBrightLevel = v;
 }
 
+// Kept in its own namespace: it describes how the panel is mounted, not the
+// game, so RESET GAME / WIPE (which clear "tamapoke") must not undo it.
+#define FLIP_NS "tpdisp"
+void flipLoad() {
+  Preferences p;
+  if (!p.begin(FLIP_NS, true)) return;   // no namespace yet: keep default (on)
+  gFlip180 = p.getBool("flip", true);
+  p.end();
+}
+
+void flipToggle() {
+  gFlip180 = !gFlip180;
+  Preferences p;
+  if (!p.begin(FLIP_NS, false)) return;
+  p.putBool("flip", gFlip180);
+  p.end();
+}
+
 void brightSetLevel(uint8_t level) {
   if (level < 1) level = 1;
   if (level > BRIGHT_LEVELS) level = BRIGHT_LEVELS;
@@ -1320,6 +1371,7 @@ void setup() {
   }
   loadLang();  // idioma guardado (ES por defecto)
   brightLoad();  // brillo guardado (por defecto: el de siempre)
+  flipLoad();    // pantalla girada 180 (por defecto: si)
   levelSpeedLoad();     // minutos por nivel (por defecto: 60, el juego original)
   farewellLevelLoad();  // nivel de despedida (por defecto: 73, el juego original)
   eggPreferNewLoad();   // huevos: priorizar lineas nuevas (por defecto: si)
@@ -2023,6 +2075,16 @@ void handleSerial() {
       return;
     }
     if (ok) { Serial.println("DONE"); delay(100); ESP.restart(); }
+  } else if (line == "FLIP" || line == "FLIP 0" || line == "FLIP 1") {
+    // FLIP toggles, FLIP 0 / FLIP 1 set the 180 deg display flip (saved)
+    bool want = line == "FLIP" ? !gFlip180 : line.endsWith("1");
+    if (want != gFlip180) flipToggle();
+    Serial.printf("flip=%d\n", gFlip180);
+    Serial.println("DONE");
+  } else if (line == "TLOG" || line == "TLOG 0" || line == "TLOG 1") {
+    gTouchLog = line == "TLOG" ? !gTouchLog : line.endsWith("1");
+    Serial.printf("tlog=%d\n", gTouchLog);
+    Serial.println("DONE");
   } else if (line == "WIPE") {
     // Set BEFORE the restart, because the restart runs the shutdown handler, and
     // that handler's whole job is to flush a pending save. Without this it would
@@ -2159,6 +2221,7 @@ void handleTouch() {
   gTouchIrq = false;
   int16_t x, y;
   bool pressed = touch.getPoint(&x, &y, 1) > 0;
+  if (pressed) flipTouch(x, y);
 
   // saco de entrenamiento: cada toque cuenta al instante (aporrear rapido)
   if (sackOpen) {
@@ -2172,6 +2235,7 @@ void handleTouch() {
   }
 
   if (pressed && !wasPressed) {  // empieza el gesto
+    if (gTouchLog) Serial.printf("T down %d,%d dim=%d off=%d\n", x, y, dimStage, screenOff);
     tX0 = tXl = x;
     tY0 = tYl = y;
     tStart = millis();
@@ -2223,6 +2287,9 @@ void handleTouch() {
     lastInteract = millis();
     int dx = tXl - tX0, dy = tYl - tY0;
     uint32_t dt = millis() - tStart;
+    if (gTouchLog)
+      Serial.printf("T up   %d,%d dx=%d dy=%d dt=%lu rim=%d/%d hold=%d swallow=%d\n", tXl, tYl,
+                    dx, dy, (unsigned long)dt, rimActive, rimMoved, holdFired, swallowGesture);
     if (rimMoved) { rimActive = false; wasPressed = pressed; return; }   // it was a scroll
     if (!holdFired && !swallowGesture) {
       if (abs(dx) > 80 && abs(dy) < 70 && dt < 800) onSwipe(dx > 0 ? 1 : -1);
@@ -5897,6 +5964,21 @@ int uiQuizOptH() { return QUIZ_OPT_H; }
 
 static const char *const LANG_CODES[LANG_COUNT] = { "ES", "EN", "FR", "DE", "IT", "PT", "NL" };
 
+// Display-flip toggle (right of OK on the clock page): a circular arrow,
+// filled when the picture is flipped.
+#define FLIP_BTN_X 345
+#define FLIP_BTN_Y 311
+#define FLIP_BTN_S 46
+static void drawFlipBtn() {
+  const uint16_t bg = gFlip180 ? UI_INK : UI_WHITE, fg = gFlip180 ? UI_WHITE : UI_INK;
+  gfx->fillRoundRect(FLIP_BTN_X, FLIP_BTN_Y, FLIP_BTN_S, FLIP_BTN_S, 12, bg);
+  gfx->drawRoundRect(FLIP_BTN_X, FLIP_BTN_Y, FLIP_BTN_S, FLIP_BTN_S, 12, UI_INK);
+  const int cx = FLIP_BTN_X + FLIP_BTN_S / 2, cy = FLIP_BTN_Y + FLIP_BTN_S / 2;
+  for (int r = 11; r <= 13; r++) gfx->drawCircle(cx, cy, r, fg);
+  gfx->fillRect(cx + 2, cy - 15, 14, 9, bg);              // gap in the ring
+  gfx->fillTriangle(cx + 2, cy - 17, cx + 2, cy - 7, cx + 10, cy - 12, fg);  // arrow head
+}
+
 // Page 1: the clock.
 static void renderClockTime() {
   gfx->setTextColor(UI_INK);
@@ -5926,6 +6008,7 @@ static void renderClockTime() {
   gfx->setTextSize(3);
   gfx->setCursor(CX - 18, 322);
   gfx->print("OK");
+  drawFlipBtn();
 }
 
 // A stepper row: label, a level bar, and -/+ at the two ends. Volume and
@@ -6368,6 +6451,12 @@ void clockTap(int16_t x, int16_t y) {
     return;
   }
   if (y >= 310 && y <= 358 && x >= 133 && x <= 333) { applyClock(); return; }
+  if (y >= FLIP_BTN_Y - 4 && y <= FLIP_BTN_Y + FLIP_BTN_S + 4 &&
+      x >= FLIP_BTN_X - 4 && x <= FLIP_BTN_X + FLIP_BTN_S + 6) {
+    flipToggle();
+    sfxPlay(SFX_TAP);
+    return;
+  }
 }
 
 // llama + numero de racha arriba a la izquierda
