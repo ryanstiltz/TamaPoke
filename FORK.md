@@ -78,6 +78,13 @@ eperdeme; features live on their own branches and are merged in from there.
   dots follow the bottom curve of the glass, with the pet's stop as a white ring.
   Explore, Adventure and the Bag gained a "tap: back" too. `swipe_test` pins the
   order, the rim run through each group, the tabs and the back taps.
+- **Explore, laid out again**: nothing to tap in the top third. Under the
+  title, an "In the grass" window shows three creatures the chosen region could
+  offer at the level you would meet them (picked by the same code a real
+  encounter uses, a new set each day), in colour if your dex has them and as a
+  shadow if not. Then the region chooser, an EASY | HARD switch that says what a
+  win is worth (1 item / 2 items), and the big EXPLORE button. Explore's and
+  Adventure's titles are a narrower pill the round glass no longer clips.
 - **PWR button pages**: with the screen on, a click goes to the next stop on
   the swipe row and wraps back to the start. A double-click turns the screen off, and a
   click wakes it. Anywhere off the row (a game, a fight, a menu, or a card or

@@ -336,6 +336,14 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     usleep((screen[4] == '_' ? atoi(screen + 5) : 0) * 1000);
   }
   else if (!strcmp(screen, "explore")) exploreOpen = true;
+  // fork: a level-40 trainer in Kanto on HARD with half the dex caught, so the
+  // grass hint shows both the colour (caught) and shadow (not yet) cases
+  else if (!strcmp(screen, "explore2")) {
+    extern bool exploreHard; extern uint8_t exploreRegion;
+    pet.ageMinutes = 39UL * MINUTES_PER_LEVEL;
+    for (int16_t d = 1; d <= 151; d += 2) pet.noteCaught(d, false);
+    exploreHard = true; exploreRegion = 0; exploreOpen = true;
+  }
   // Adventure: the plan page, a trip under way (walked part of the bonus),
   // the pet back with its chest, and the journal.
   else if (!strcmp(screen, "adventure")) { advOpen = true; advPickSite = 2; advPickDur = 1; }

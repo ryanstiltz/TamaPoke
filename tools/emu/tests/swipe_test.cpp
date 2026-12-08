@@ -329,6 +329,17 @@ int main(){
     onSwipe(-1);                       // the first world-facing stop is Explore
     if (!exploreOpen) { printf("FAIL  explore    is not beside the main screen\n"); bad++; }
     else printf("PASS  %-10s is beside the main screen\n", "explore");
+    {
+      // fork: EASY | HARD is a switch -- the half you tap, and tapping the
+      // chosen half again leaves it chosen
+      extern bool exploreHard;
+      exploreHard = false;
+      onTap(300, 266); const bool h1 = exploreHard;
+      onTap(300, 266); const bool h2 = exploreHard;
+      onTap(170, 266); const bool e1 = !exploreHard;
+      if (!h1 || !h2 || !e1) { printf("FAIL  explore    EASY | HARD does not pick the tapped half (%d%d%d)\n", h1, h2, e1); bad++; }
+      else printf("PASS  %-10s EASY | HARD picks the half you tap\n", "explore");
+    }
     onTap(233, 334);                    // the large Explore action
     if (!battleOpen || !btlWild || exploreOpen) {
       printf("FAIL  explore    its primary action does not start a wild battle\n"); bad++;

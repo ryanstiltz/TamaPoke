@@ -920,20 +920,26 @@ uint64_t advGotUntil = 0;
 bool exploreHard = false;
 uint8_t exploreRegion = 0xFF;
 #define EXPLORE_REGION_X 78
-#define EXPLORE_REGION_Y 140   // fork: everything here is 30 px higher (was 170) for the back row
+// fork: nothing to tap in the top third (the hint is only a picture); the
+// region chooser sits mid-screen, then EASY | HARD, then EXPLORE
+#define EXPLORE_HINT_Y 88
+#define EXPLORE_HINT_W 262
+#define EXPLORE_HINT_H 84
+#define EXPLORE_REGION_Y 178
 #define EXPLORE_REGION_W 310
-#define EXPLORE_REGION_H UI_TAP_FINGER
+#define EXPLORE_REGION_H 58
 #define EXPLORE_REGION_ARROW_W UI_TAP_FINGER
 #define EXPLORE_DIF_Y 242
-#define EXPLORE_DIF_H UI_TAP_MIN
+#define EXPLORE_DIF_H 48
+#define EXPLORE_DIF_W 250
 #define EXPLORE_BTN_X 78
-#define EXPLORE_BTN_Y 294
+#define EXPLORE_BTN_Y 298
 #define EXPLORE_BTN_W 310
-#define EXPLORE_BTN_H 72
+#define EXPLORE_BTN_H 70
 #define EXPLORE_BACK_Y 380
 // fork: Adventure's back row: under the walk bonus, higher on the roomier journal
 #define ADV_BACK_Y (advPage == 1 ? 380 : 406)
-#define EXPLORE_BTN_PAD 11
+#define EXPLORE_BTN_PAD 12
 bool bagOpen = false;
 uint8_t bagPage = 0;
 #define BAG_PER_PAGE 5
@@ -3068,8 +3074,8 @@ void onTap(int16_t x, int16_t y) {
       return;
     }
     if (y >= EXPLORE_DIF_Y && y <= EXPLORE_DIF_Y + EXPLORE_DIF_H) {
-      exploreHard = !exploreHard;
-      sfxPlay(SFX_TAP);
+      const bool want = x >= CX;   // fork: EASY | HARD, the half you tap
+      if (want != exploreHard) { exploreHard = want; sfxPlay(SFX_TAP); }
       return;
     }
     if (x >= EXPLORE_BTN_X - EXPLORE_BTN_PAD &&
@@ -5508,7 +5514,9 @@ uint8_t currentExploreRegion() {
 }
 
 int8_t exploreRegionHit(int16_t x, int16_t y) {
-  if (y < EXPLORE_REGION_Y || y > EXPLORE_REGION_Y + EXPLORE_REGION_H ||
+  // fork: the card is drawn 58 tall, but its arrows hit a full finger: the
+  // extra is taken upward, over the hint window, which has nothing to tap
+  if (y < EXPLORE_REGION_Y + EXPLORE_REGION_H - UI_TAP_FINGER || y > EXPLORE_REGION_Y + EXPLORE_REGION_H ||
       x < EXPLORE_REGION_X || x > EXPLORE_REGION_X + EXPLORE_REGION_W) return 0;
   if (x <= EXPLORE_REGION_X + EXPLORE_REGION_ARROW_W) return -1;
   if (x >= EXPLORE_REGION_X + EXPLORE_REGION_W - EXPLORE_REGION_ARROW_W) return 1;
@@ -5528,45 +5536,113 @@ void exploreStepRegion(int8_t step) {
   }
 }
 
+// Fork: a segmented switch -- one pill split n ways, each segment a label and a
+// short note under it, the chosen one filled. Explore's EASY | HARD.
+static void uiSegments(int y, int h, int w, int n, const char *const *lab, const char *const *note, int sel) {
+  const int x0 = CX - w / 2, sw = w / n;
+  gfx->fillRoundRect(x0, y, w, h, 16, UI_BG_DAY);
+  for (int i = 0; i < n; i++) {
+    const int x = x0 + i * sw;
+    if (i == sel) gfx->fillRoundRect(x + 3, y + 3, sw - 6, h - 6, 13, UI_BAR_OK);
+    else if (i > 0 && i - 1 != sel) gfx->drawFastVLine(x, y + 10, h - 20, UI_TRACK);
+    uiDrawTextCenter(x + sw / 2, y + 6, 20, sw - 8, UIT_SMALL, UIT_TINY, lab[i], i == sel ? UI_WHITE : UI_INK);
+    uiDrawTextCenter(x + sw / 2, y + h - 21, 13, sw - 8, UIT_MICRO, UIT_MICRO, note[i], i == sel ? UI_WHITE : UI_INK_SOFT);
+  }
+  gfx->drawRoundRect(x0, y, w, h, 16, UI_INK);
+  gfx->drawRoundRect(x0 + 1, y + 1, w - 2, h - 2, 15, UI_INK);
+}
+
+// Fork: a screen title as a full pill narrow enough that the round glass does
+// not clip its corners (the old 310-wide card at y 28 lost both).
+#define TITLE_PILL_W 262
+#define TITLE_PILL_Y 30
+#define TITLE_PILL_H 50
+void drawTitlePill(const char *t) {
+  const int x = CX - TITLE_PILL_W / 2;
+  gfx->fillRoundRect(x, TITLE_PILL_Y, TITLE_PILL_W, TITLE_PILL_H, TITLE_PILL_H / 2, UI_BG_DAY);
+  gfx->drawRoundRect(x, TITLE_PILL_Y, TITLE_PILL_W, TITLE_PILL_H, TITLE_PILL_H / 2, UI_INK);
+  const int sz = strlen(t) * 18 <= TITLE_PILL_W - 30 ? 3 : 2;
+  gfx->setTextColor(UI_INK);
+  gfx->setTextSize(sz);
+  gfx->setCursor(CX - (int)strlen(t) * 3 * sz, TITLE_PILL_Y + (TITLE_PILL_H - 8 * sz) / 2);
+  gfx->print(t);
+}
+
+// Fork: what might be in the grass. Three species the region could offer at
+// the level you would meet them, a fresh set each day: in colour if your dex
+// has them, a shadow if not. Picked by the same wildPickSpecies() a real
+// encounter uses, so the hint is honest about what is out there.
+void drawThumbFitEx(const uint8_t *b, int cx, int bottomY, int maxW, int maxH, bool sil);
+static void exploreHints(uint8_t region, int topY) {
+  const uint8_t lo = wildLevelMin(pet.level(), exploreHard), hi = wildLevelMax(pet.level(), exploreHard);
+  const uint8_t lvl = (uint8_t)((lo + hi) / 2);
+  uint32_t ep = rtcEpoch();
+  if (!ep) ep = pet.lastSeenEpoch;
+  const uint32_t day = ep / 86400UL;
+  int16_t got[3] = { 0, 0, 0 };
+  static const uint8_t tierOf[3] = { R_COMUN, R_COMUN, R_RARO };
+  for (int i = 0; i < 3; i++) {
+    for (uint32_t t = 0; t < 8 && !got[i]; t++) {
+      const uint32_t roll = (day * 2654435761u) ^ (region * 40503u) ^ (i * 977u + t * 131071u) ^ (exploreHard ? 0x5bd1u : 0);
+      int16_t d = wildPickSpecies(region, tierOf[i], roll, lvl);
+      if (!d) d = wildPickSpecies(region, R_COMUN, roll, lvl);
+      bool dup = false;
+      for (int k = 0; k < i; k++) dup |= got[k] == d;
+      if (d && !dup) got[i] = d;
+    }
+  }
+  // a light window onto the grass, so the shadows read over any scenery
+  const int wx = CX - EXPLORE_HINT_W / 2, wy = topY, ww = EXPLORE_HINT_W, wh = EXPLORE_HINT_H;
+  gfx->fillRoundRect(wx, wy, ww, wh, 18, UI_BG_DAY);
+  const int base = wy + wh - 16;
+  for (int i = 0; i < 3; i++) {
+    if (!got[i]) continue;
+    const uint8_t *th = thumbs.get(got[i]);
+    if (th) drawThumbFitEx(th, CX + (i - 1) * 76, base + 2, 70, wh - 24, !pet.inDex(DEXV_COMPLETE, false, got[i]));
+  }
+  // the grass they stand in, over their feet
+  for (int x = wx + 14; x <= wx + ww - 14; x += 11) {
+    const int h = 10 + ((x * 7) % 7);
+    gfx->fillTriangle(x - 7, base + 8, x + 7, base + 8, x - 1, base + 8 - h, 0x2DC6);
+    gfx->fillTriangle(x - 2, base + 8, x + 10, base + 8, x + 5, base + 12 - h, 0x1C84);
+  }
+  gfx->fillRect(wx + 8, base + 8, ww - 16, wh - (base + 8 - wy) - 6, 0x1C84);
+  gfx->drawRoundRect(wx, wy, ww, wh, 18, UI_INK);
+  gfx->drawRoundRect(wx + 1, wy + 1, ww - 2, wh - 2, 17, UI_INK);
+  const char *lab = T(S_EXPLORE_HINT);
+  uiDrawTextCenter(CX, wy + 5, 12, ww - 40, UIT_MICRO, UIT_MICRO, lab, UI_INK_SOFT);
+}
+
 void renderExplore() {
   int h = sceneHour();
   gNight = pet.sleeping || h < 6 || h >= 20;
   drawScene(sceneBiome(), millis(), gNight);
 
-  gfx->fillRoundRect(78, 28, 310, 54, 14, UI_BG_DAY);
-  gfx->drawRoundRect(78, 28, 310, 54, 14, UI_INK);
-  gfx->setTextColor(UI_INK);
-  gfx->setTextSize(3);
-  gfx->setCursor(CX - (int)strlen(T(S_EXPLORE)) * 9, 44);
-  gfx->print(T(S_EXPLORE));
+  drawTitlePill(T(S_EXPLORE));
+  const uint8_t reg = currentExploreRegion();
+  exploreHints(reg, EXPLORE_HINT_Y);
 
-  drawMap(SPR_ICON_PLAY, 16, CX - 24, 86, 3, false);   // fork: was 5x, to free room below
-  const char *region = REGIONS[currentExploreRegion()].name;
+  const char *region = REGIONS[reg].name;
   gfx->fillRoundRect(EXPLORE_REGION_X, EXPLORE_REGION_Y, EXPLORE_REGION_W,
                      EXPLORE_REGION_H, 16, UI_BG_DAY);
   gfx->drawRoundRect(EXPLORE_REGION_X, EXPLORE_REGION_Y, EXPLORE_REGION_W,
                      EXPLORE_REGION_H, 16, UI_INK);
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(3);
-  gfx->setCursor(EXPLORE_REGION_X + 38, EXPLORE_REGION_Y + 29);
+  const int ty = EXPLORE_REGION_Y + (EXPLORE_REGION_H - 24) / 2;
+  gfx->setCursor(EXPLORE_REGION_X + 30, ty);
   gfx->print("<");
-  gfx->setCursor(EXPLORE_REGION_X + EXPLORE_REGION_W - 56, EXPLORE_REGION_Y + 29);
+  gfx->setCursor(EXPLORE_REGION_X + EXPLORE_REGION_W - 48, ty);
   gfx->print(">");
   gfx->setTextSize(strlen(region) <= 10 ? 3 : 2);
   int regionCharHalf = strlen(region) <= 10 ? 9 : 6;
-  gfx->setCursor(CX - (int)strlen(region) * regionCharHalf,
-                 EXPLORE_REGION_Y + (strlen(region) <= 10 ? 29 : 35));
+  gfx->setCursor(CX - (int)strlen(region) * regionCharHalf, strlen(region) <= 10 ? ty : ty + 4);
   gfx->print(region);
 
-  const char *dif = T(exploreHard ? S_HARD : S_EASY);
-  int dw = (int)strlen(dif) * 12 + 48;
-  if (dw < 140) dw = 140;
-  gfx->fillRoundRect(CX - dw / 2, EXPLORE_DIF_Y, dw, EXPLORE_DIF_H, 12,
-                     exploreHard ? UI_BAR_BAD : UI_TRACK);
-  gfx->setTextColor(exploreHard ? UI_BG_DAY : UI_INK);
-  gfx->setTextSize(2);
-  gfx->setCursor(CX - (int)strlen(dif) * 6, EXPLORE_DIF_Y + 14);
-  gfx->print(dif);
+  // EASY | HARD, each with what a win is worth
+  const char *lab[2] = { T(S_EASY), T(S_HARD) };
+  const char *note[2] = { T(S_EXPLORE_ITEM1), T(S_EXPLORE_ITEM2) };
+  uiSegments(EXPLORE_DIF_Y, EXPLORE_DIF_H, EXPLORE_DIF_W, 2, lab, note, exploreHard ? 1 : 0);
 
   bool live = !pet.isEgg() && pet.ceremony == CER_NONE;
   gfx->fillRoundRect(EXPLORE_BTN_X, EXPLORE_BTN_Y, EXPLORE_BTN_W, EXPLORE_BTN_H,
@@ -5656,10 +5732,8 @@ static void advText(const char *s, int cx, int y, int size, uint16_t col) {
   gfx->print(s);
 }
 
-static void advTitle(const char *s) {
-  advCard(ADV_CARD_X, 28, ADV_CARD_W, 54, UI_BG_DAY, UI_INK);
-  advText(s, CX, 44, strlen(s) <= 14 ? 3 : 2, UI_INK);
-}
+void drawTitlePill(const char *t);
+static void advTitle(const char *s) { drawTitlePill(s); }   // fork: the unclipped pill
 
 static void advOverlays() {
   if (deadlinePending(advGotUntil) && advGotN) {
@@ -12939,7 +13013,11 @@ void keyboardTap(int16_t x, int16_t y) {
 // A thumbnail's opaque pixels, scaled (nearest neighbour, up to 2x) to fit
 // maxW x maxH, centred on cx with their bottom on bottomY. For the party ring,
 // where a slot is a circle and the name sits under the picture.
+void drawThumbFitEx(const uint8_t *b, int cx, int bottomY, int maxW, int maxH, bool sil);
 void drawThumbFit(const uint8_t *b, int cx, int bottomY, int maxW, int maxH) {
+  drawThumbFitEx(b, cx, bottomY, maxW, maxH, false);
+}
+void drawThumbFitEx(const uint8_t *b, int cx, int bottomY, int maxW, int maxH, bool sil) {
   const uint8_t w = b[0], h = b[1], n = b[2];
   const uint8_t *pal = b + 3;
   const uint8_t *d = pal + n * 2;
@@ -12968,7 +13046,7 @@ void drawThumbFit(const uint8_t *b, int cx, int bottomY, int maxW, int maxH) {
       const uint8_t k = row[xx * 256 / q];
       int run = 1;
       while (xx + run < dw && row[(xx + run) * 256 / q] == k) run++;
-      if (k != 0xFF) gfx->drawFastHLine(ox + xx, oy + yy, run, (uint16_t)(pal[k * 2] | (pal[k * 2 + 1] << 8)));
+      if (k != 0xFF) gfx->drawFastHLine(ox + xx, oy + yy, run, sil ? (uint16_t)0x2945 : (uint16_t)(pal[k * 2] | (pal[k * 2 + 1] << 8)));
       xx += run;
     }
   }
