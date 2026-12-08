@@ -230,23 +230,25 @@ bool speciesShowable(int16_t d);
 #define EXPLORE_WIN_BOND 2
 #define EXPLORE_LOSE_JOY 10
 #define EXPLORE_LOSE_BOND 2
-#define EXPLORE_BENCH_PCT 50   // a teammate, not the pet, decided it
+#define EXPLORE_BENCH_PCT 50   // the pet was not the one it happened to
 
 // How much of the full EXPLORE_* amounts a result is worth, 0..100 percent.
-// Full only when the pet itself was on the field at the end (it landed the KO,
-// was out for the catch, or was the one that went down last); half when a
-// teammate was. And scaled by the level gap between the two that decided it,
+// `petInvolved`: for a win, the pet itself landed the KO or was out for the
+// catch; for a loss, the pet itself was knocked out (at any point -- a loss
+// where it was switched out to safety and never fell is a teammate's loss).
+// Full when it was, half when not. And scaled by the level gap between the
+// two that decided it,
 // so it cannot be farmed: beating something far below you is worth less
 // (full from 85% of your level, a quarter at 40% or less), and losing to
 // something far above you hurts less (full up to 110%, a quarter at 160%+).
-inline uint8_t exploreCredit(bool won, bool petActive, uint8_t yourLv, uint8_t foeLv) {
+inline uint8_t exploreCredit(bool won, bool petInvolved, uint8_t yourLv, uint8_t foeLv) {
   if (!yourLv) yourLv = 1;
   if (!foeLv) foeLv = 1;
   const uint16_t q = (uint16_t)((uint32_t)foeLv * 100 / yourLv);   // foe as % of you
   uint16_t pct;
   if (won) pct = q >= 85 ? 100 : q <= 40 ? 25 : (uint16_t)(25 + (q - 40) * 75 / 45);
   else pct = q <= 110 ? 100 : q >= 160 ? 25 : (uint16_t)(100 - (q - 110) * 75 / 50);
-  if (!petActive) pct = (uint16_t)(pct * EXPLORE_BENCH_PCT / 100);
+  if (!petInvolved) pct = (uint16_t)(pct * EXPLORE_BENCH_PCT / 100);
   return (uint8_t)pct;
 }
 

@@ -131,8 +131,9 @@ eperdeme; features live on their own branches and are merged in from there.
   and +2 bond (the bond through the 20-a-day allowance, and not counted as
   daily care for the streak); a loss, your whole team fainting, is at most -10
   joy and -2 bond. Running away, or the wild one fleeing, is neither. The full
-  amount needs the pet itself on the field at the end (it landed the KO, was
-  out for the catch, or went down last); a teammate gets it half. And the level
+  win needs the pet itself to land the KO or be out for the catch, and the full
+  loss is when the pet itself was knocked out; anything else (a teammate won,
+  or the pet was switched out and never fell) is half. And the level
   gap scales it (`exploreCredit()`): beating one far below you is worth less
   (full from 85% of your level, a quarter at 40% or under), and losing to one
   far above you hurts less (full up to 110%, a quarter at 160% and over). Bond

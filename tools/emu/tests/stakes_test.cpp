@@ -65,7 +65,7 @@ int main(){
     ck(exploreCredit(false, true, 50, 50) == 100 && exploreCredit(false, true, 50, 30) == 100,
        "a loss to an equal or weaker one is the full hit");
     ck(exploreCredit(false, true, 20, 90) == 25, "a loss to one far above you is a quarter");
-    ck(exploreCredit(false, false, 50, 50) == EXPLORE_BENCH_PCT, "a loss with a teammate last on the field is half");
+    ck(exploreCredit(false, false, 50, 50) == EXPLORE_BENCH_PCT, "a loss where the pet never went down is half");
     bool mono = true;
     for (int f = 1; f < 100; f++) {
       if (exploreCredit(true, true, 60, f + 1) < exploreCredit(true, true, 60, f)) mono = false;

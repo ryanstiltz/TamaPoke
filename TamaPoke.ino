@@ -8196,12 +8196,21 @@ static void btlShipResult(uint8_t yourMove, uint8_t theirMove,
 // Fork: what an Explore result did to the pet, as the last line of narration.
 // Called with the deciding pair still on the field: btlYou landed the KO, was
 // out for the catch, or went down last; btlFoe is the wild one. The pet's own
-// share is exploreCredit(): full only if btlYou IS the pet, and scaled by how
-// far apart their levels are.
+// share is exploreCredit(): full for a win only if btlYou IS the pet, full for
+// a loss only if the pet itself was knocked out at some point (switched out
+// and never down, it is half); and scaled by how far apart the levels are.
 static void exploreOutcome(bool won) {
   uint8_t dj = 0, db = 0;
-  const bool petActive = btlPetIn && btlSquadAt == 0;   // the pet always goes first
-  pet.exploreResult(won, exploreCredit(won, petActive, btlYou.level, btlFoe.level), &dj, &db);
+  // the pet always goes first, as squad slot 0; btlSquad[0] holds its state
+  // once it has been switched out, btlYou while it is on the field
+  const bool petActive = btlPetIn && btlSquadAt == 0;
+  const Combatant &petC = petActive ? btlYou : btlSquad[0];
+  const bool petDown = btlPetIn && petC.fainted();
+  // the level gap is measured from whoever it happened to: the winner, or for a
+  // loss the pet when it was the one knocked out
+  const uint8_t yourLv = (!won && petDown) ? petC.level : btlYou.level;
+  pet.exploreResult(won, exploreCredit(won, won ? petActive : petDown, yourLv, btlFoe.level),
+                    &dj, &db);
   if (!dj && !db) return;
   const char *nm = pet.nick[0] ? pet.nick : DEX_TBL[pet.speciesId].name;
   char d[24];
