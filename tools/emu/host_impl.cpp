@@ -219,8 +219,8 @@ static bool g_emuSnd = true;
 void audioMusic(uint8_t id) { g_emuMusic = id; }
 #include "../../music.h"
 #include "../../rhythm_chart.h"
-uint8_t audioChart(uint8_t track, uint32_t *at, uint8_t count, uint32_t firstMs) {
-  return rhythmChart(MUSIC_TBL[track < MUSIC_TRACKS ? track : 0], at, count, firstMs);
+uint8_t audioChart(uint8_t track, uint32_t *at, uint8_t count, uint32_t firstMs, uint16_t *freq) {
+  return rhythmChart(MUSIC_TBL[track < MUSIC_TRACKS ? track : 0], at, count, firstMs, RHY_GAPS, freq);
 }
 static uint32_t g_emuMusicAt = 0;
 void audioPlayTrack(uint8_t track) { g_emuMusic = (track < MUSIC_TRACKS) ? 16 + track : 0; g_emuMusicAt = millis(); }

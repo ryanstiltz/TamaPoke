@@ -99,6 +99,7 @@ void stepCounterSet(bool on);
 #define NIGHT_START 0
 #define NIGHT_END 6
 enum : uint8_t { SLEEP_NONE = 0, SLEEP_AUTO, SLEEP_PLAYER };
+#define TRAIN_MIN_GAIN 3   // fork: any score in a fork trainer is worth at least this
 #define DEF_TRAIN_TICKS 60                 // minutos de bienestar por +1 de DEF
 // Passive bond: +1 for every BOND_CALM_TICKS minutes (not necessarily in a row)
 // the active creature spends with every need at or above BOND_CALM_MIN, awake
@@ -396,6 +397,9 @@ public:
   uint8_t trainStrike(uint16_t score);   // ATK: tap when the hand is in the zone
   uint8_t trainCatch(uint16_t score);    // SPE: catch what falls, dodge hazards
   uint8_t trainBalance(uint16_t score);  // DEF: stay on the rolling log
+  // Fork: set by the last fork trainer when the IV ceiling, not the score,
+  // capped what it gave (the result card says so). Not saved.
+  bool trainAtCap = false;
   uint16_t braceHi = 0, sumoHi = 0, strikeHi = 0, catchHi = 0, balHi = 0;
 
   // Adventure (fork): one trip at a time. advEnd 0 = no trip; once the clock
@@ -880,7 +884,7 @@ private:
   void addBond(uint8_t amt);
   // The shared body of the fork's trainers: stat 0 ATK, 1 DEF, 2 SPE.
   uint8_t applyTraining(uint8_t stat, uint8_t gain, uint8_t energyCost,
-                        uint8_t food, int burn, uint8_t joyAdd);
+                        uint8_t food, int burn, uint8_t joyAdd, bool scored);
   void affection(uint8_t joyGain, uint32_t heartMs, uint8_t bondGain);
   uint8_t rollIV(int bonus) const;  // una tirada 8-31 empujada por el cuidado
   void rollIVs();                   // los 4, con las garantias de legendario/shiny

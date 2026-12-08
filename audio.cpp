@@ -365,8 +365,8 @@ void audioPlayTrack(uint8_t track) {
   gMusicGen++;
   gMusic = (track < MUSIC_TRACKS) ? (uint8_t)(MUS_TRACK0 + track) : MUS_NONE;
 }
-uint8_t audioChart(uint8_t track, uint32_t *at, uint8_t count, uint32_t firstMs) {
-  return rhythmChart(MUSIC_TBL[track < MUSIC_TRACKS ? track : 0], at, count, firstMs);
+uint8_t audioChart(uint8_t track, uint32_t *at, uint8_t count, uint32_t firstMs, uint16_t *freq) {
+  return rhythmChart(MUSIC_TBL[track < MUSIC_TRACKS ? track : 0], at, count, firstMs, RHY_GAPS, freq);
 }
 int32_t audioMusicMs() {
   const uint8_t m = gMusic;

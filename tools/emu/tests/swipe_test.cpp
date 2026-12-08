@@ -614,6 +614,24 @@ int main(){
     clockOpen = false;
   }
 
+  // fork: the rhythm game's lanes. A tap only plays the note in its own lane.
+  {
+    extern bool rhyOpen, rhyMusic; extern uint32_t rhyStartMs; extern uint32_t rhyAt[];
+    extern uint8_t rhyLane[], rhyJudged[];
+    void startRhythmGame(); void rhyTap(int16_t, int16_t);
+    clearAll(); startRhythmGame();
+    rhyMusic = false;
+    rhyLane[0] = 2;
+    rhyStartMs = millis() - rhyAt[0];          // note 0 lands now
+    rhyTap(100, 300);                          // the left pad
+    const bool leftIgnored = rhyJudged[0] == 0;
+    rhyTap(370, 300);                          // the right pad
+    const bool rightHit = rhyJudged[0] >= 2;
+    rhyOpen = false;
+    if (!leftIgnored || !rightHit) { printf("FAIL  rhythm     a tap plays only its own lane (%d%d)\n", leftIgnored, rightHit); bad++; }
+    else printf("PASS  rhythm     a tap plays only the note in its own lane\n");
+  }
+
   // Jukebox pages on both the rim and horizontal swipes, clamping at 0 and 1.
   {
     extern bool jukeOpen; extern uint8_t jukePage;

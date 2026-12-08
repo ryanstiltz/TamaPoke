@@ -245,6 +245,9 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_THEME,          // fork: the Settings page title
   S_THEME_WADA_FMT, // fork: "Wada no. %u"
   S_THEME_ORIGINAL, // fork: the first theme's note
+  S_SUMO_EDGE_FMT,  // fork: how much longer your push lasts, "%u.%u s"
+  S_SUMO_FOE_TIRED, // fork: the opponent is spent and you are not
+  S_TRAIN_AT_LIMIT, // fork: result card, the stat is at its IV ceiling
   STR_COUNT
 };
 

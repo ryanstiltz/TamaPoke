@@ -51,6 +51,23 @@ int main() {
   ck(allSpaced, "notes keep the steady-then-busier spacing");
   ck(allRising, "notes are in order");
 
+  // fork: each note comes with its pitch (for its lane): the tune's own pitch
+  // for every note taken from it, and the same times as without
+  {
+    bool pitched = true, same = true;
+    for (uint8_t k = 0; k < MUSIC_TRACKS; k++) {
+      uint32_t a[N], b[N]; uint16_t f[N];
+      const uint8_t got = rhythmChart(MUSIC_TBL[k], a, N, 1800);
+      rhythmChart(MUSIC_TBL[k], b, N, 1800, RHY_GAPS, f);
+      for (uint8_t i = 0; i < N; i++) {
+        if (a[i] != b[i]) same = false;
+        if (i < got && !f[i]) pitched = false;
+      }
+    }
+    ck(pitched, "every charted note carries its pitch");
+    ck(same, "asking for pitches does not move a note");
+  }
+
   // a broken (empty) table still gives a playable chart of steady beats
   {
     static const MusicNote rest[1] = { { 0, 0, 0, 0, 0, 500 } };

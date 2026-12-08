@@ -41,7 +41,8 @@ const char *audioTrackName(uint8_t track);
 int32_t audioMusicMs();
 // The rhythm trainer's notes for a track: `count` landing times, ms into the
 // song (see rhythm_chart.h). Returns how many came from the tune itself.
-uint8_t audioChart(uint8_t track, uint32_t *at, uint8_t count, uint32_t firstMs);
+uint8_t audioChart(uint8_t track, uint32_t *at, uint8_t count, uint32_t firstMs,
+                   uint16_t *freq = nullptr);   // and each note's pitch, for its lane
 
 // 0..10. Stored, and applied as the square wave's amplitude; 0 is silence
 // without disabling the system, which is what a mute expects to do.

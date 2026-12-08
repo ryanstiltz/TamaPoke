@@ -2191,13 +2191,18 @@ uint8_t Pet::playQuiz(uint16_t best) {
 // progress, the IV ceiling is never crossed, the per-session cap is 18, the day
 // counts as care, bond scales with the session, and it saves.
 uint8_t Pet::applyTraining(uint8_t stat, uint8_t gain, uint8_t energyCost,
-                           uint8_t food, int burn, uint8_t joyAdd) {
+                           uint8_t food, int burn, uint8_t joyAdd, bool scored) {
+  // Any score at all is worth TRAIN_MIN_GAIN: having a go counts.
+  if (scored && gain < TRAIN_MIN_GAIN) gain = TRAIN_MIN_GAIN;
   if (gain > 18) gain = 18;
   uint8_t *tr = stat == 0 ? &trAtk : stat == 1 ? &trDef : &trSpe;
   const uint8_t cap = stat == 0 ? trMaxAtk() : stat == 1 ? trMaxDef() : trMaxSpe();
   const uint8_t before = *tr;
   const uint16_t v = (uint16_t)before + gain;
   *tr = v > cap ? cap : (uint8_t)v;
+  // The IV ceiling, not the score, held this session back: the result card
+  // says so, rather than leaving a +0 that reads as a failure.
+  trainAtCap = gain > 0 && v > cap;
   gain = *tr - before;
   energy = dropTo(energy, energyCost, 5);
   fullness = dropTo(fullness, food, 5);
@@ -2215,11 +2220,12 @@ uint8_t Pet::applyTraining(uint8_t stat, uint8_t gain, uint8_t energyCost,
 // usual session for the person this fork is for. Each divisor below is chosen so
 // a usual session of that game also lands near 7, and a great one near 12-14.
 
-// Tilt, 20 s: ~14 targets is usual (one every ~1.4 s), so 2 targets = 1 point.
+// Tilt, 20 s: rolling a ball by tilting is slower going than it looked on
+// paper -- ~7 targets is a usual session -- so a target is a point.
 uint8_t Pet::trainTilt(uint16_t score) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (score > tiltHi) tiltHi = score;
-  return applyTraining(0, (uint8_t)min<uint16_t>(score / 2, 255), 11, 5, score / 3, 5);
+  return applyTraining(0, (uint8_t)min<uint16_t>(score, 255), 11, 5, score / 3, 5, score > 0);
 }
 
 // Lanes, endless until the first hit, getting faster: a row dodged is 1, a berry
@@ -2227,14 +2233,14 @@ uint8_t Pet::trainTilt(uint16_t score) {
 uint8_t Pet::trainLanes(uint16_t score) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (score > laneHi) laneHi = score;
-  return applyTraining(2, (uint8_t)min<uint16_t>(score / 6, 255), 10, 4, score / 6, 4);
+  return applyTraining(2, (uint8_t)min<uint16_t>(score / 6, 255), 10, 4, score / 6, 4, score > 0);
 }
 
 // Rhythm, 28 beats: PERFECT 2, GOOD 1, so 56 is flawless; ~28 is usual.
 uint8_t Pet::trainRhythm(uint16_t score) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (score > rhyHi) rhyHi = score;
-  return applyTraining(2, (uint8_t)min<uint16_t>(score / 4, 255), 8, 3, score / 6, 6);
+  return applyTraining(2, (uint8_t)min<uint16_t>(score / 4, 255), 8, 3, score / 6, 6, score > 0);
 }
 
 // Memory: the score is the longest sequence repeated. Most people top out
@@ -2243,7 +2249,7 @@ uint8_t Pet::trainRhythm(uint16_t score) {
 uint8_t Pet::trainMemory(uint16_t best) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (best > memoHi) memoHi = best;
-  return applyTraining(1, (uint8_t)min<uint16_t>(best, 255), 6, 2, 0, 4 + best);
+  return applyTraining(1, (uint8_t)min<uint16_t>(best, 255), 6, 2, 0, 4 + best, best > 0);
 }
 
 // Brace, 30 s with rocks coming faster and faster: a rock braced is 1, a
@@ -2251,16 +2257,17 @@ uint8_t Pet::trainMemory(uint16_t best) {
 uint8_t Pet::trainBrace(uint16_t score) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (score > braceHi) braceHi = score;
-  return applyTraining(1, (uint8_t)min<uint16_t>(score / 3, 255), 10, 4, score / 4, 5);
+  return applyTraining(1, (uint8_t)min<uint16_t>(score / 3, 255), 10, 4, score / 4, 5, score > 0);
 }
 
-// Sumo, best of three. A round won is worth 10 points times the opponent's
-// attack over yours (0.5x..2x), so two wins against an equal is 20 -> 7, and
-// beating something twice your strength is worth twice as much.
+// Sumo, best of three. A round lost is still 4 points (it wore your creature
+// out); a round won is 10 times the opponent's attack over yours (0.5x..2x),
+// and winning the bout adds 6 times that ratio. So losing 0-2 is 8 -> +3,
+// 1-2 against an equal is 18 -> +6, and 2-0 is 26 -> +9.
 uint8_t Pet::trainSumo(uint16_t points) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (points > sumoHi) sumoHi = points;
-  return applyTraining(0, (uint8_t)min<uint16_t>((points * 7 + 10) / 20, 255), 12, 5, 6, 6);
+  return applyTraining(0, (uint8_t)min<uint16_t>((points * 7 + 10) / 20, 255), 12, 5, 6, 6, points > 0);
 }
 
 // Precision strike, 20 s: a hit is 1, a hit on the gold centre 2. The hand has
@@ -2268,7 +2275,7 @@ uint8_t Pet::trainSumo(uint16_t points) {
 uint8_t Pet::trainStrike(uint16_t score) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (score > strikeHi) strikeHi = score;
-  return applyTraining(0, (uint8_t)min<uint16_t>(score / 2, 255), 8, 3, score / 4, 5);
+  return applyTraining(0, (uint8_t)min<uint16_t>(score / 2, 255), 8, 3, score / 4, 5, score > 0);
 }
 
 // Catch, endless until the first hazard is caught: a berry is 1, a candy 2.
@@ -2276,14 +2283,14 @@ uint8_t Pet::trainStrike(uint16_t score) {
 uint8_t Pet::trainCatch(uint16_t score) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (score > catchHi) catchHi = score;
-  return applyTraining(2, (uint8_t)min<uint32_t>(((uint32_t)score * 7 + 9) / 18, 255), 10, 2, score / 4, 5);
+  return applyTraining(2, (uint8_t)min<uint32_t>(((uint32_t)score * 7 + 9) / 18, 255), 10, 2, score / 4, 5, score > 0);
 }
 
 // Balance, 30 s and 3 falls: a point per second spent steady. ~21 is usual.
 uint8_t Pet::trainBalance(uint16_t score) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (score > balHi) balHi = score;
-  return applyTraining(1, (uint8_t)min<uint16_t>(score / 3, 255), 8, 3, score / 5, 5);
+  return applyTraining(1, (uint8_t)min<uint16_t>(score / 3, 255), 8, 3, score / 5, 5, score > 0);
 }
 
 void Pet::play() {

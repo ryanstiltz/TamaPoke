@@ -9292,6 +9292,9 @@ static bool forkResultCard(uint64_t overUntil, uint16_t score, StrId gainFmt,
   gfx->setTextSize(3);
   gfx->setCursor(CX - strlen(b) * 9, 210);
   gfx->print(b);
+  // the stat is as high as this individual's IV lets it go: say so, so a
+  // small (or zero) gain is not read as a poor session
+  if (pet.trainAtCap) uiDrawTextCenter(CX, 236, 18, 300, UIT_SMALL, UIT_TINY, T(S_TRAIN_AT_LIMIT), UI_BAR_WARN);
   gfx->setTextSize(2);
   if (newHi && score > 0) {
     gfx->setTextColor(UI_BAR_WARN);
@@ -9648,25 +9651,35 @@ void renderLanes() {
 }
 
 // ---------- RHYTHM (trains SPEED) ----------
-// A ring closes in on the target; tap anywhere as it lands. Within 70 ms is
-// PERFECT (2), within 150 ms GOOD (1). The 28 notes are a song's own notes:
-// one of the jukebox tunes you have unlocked is charted from its two melody
-// channels (rhythm_chart.h: further apart early on, closer together later),
-// and it plays while you tap if sound is on in Settings. With sound
-// on, the game runs on the music's own clock, so the rings stay on the notes
-// you hear. The creature hops on every note.
+// Fork: a three-lane note highway. Notes fall down three lanes onto three
+// pads; tap a pad as its note lands. Within 70 ms is PERFECT (2), within 150 ms
+// GOOD (1). The 28 notes are a song's own notes: one of the jukebox tunes you
+// have unlocked is charted from its two melody channels (rhythm_chart.h:
+// further apart early on, closer together later), and each note's pitch picks
+// its lane -- low left, high right -- so the lanes follow the tune. It plays
+// while you tap if sound is on in Settings; with sound on, the game runs on the
+// music's own clock, so the notes stay on what you hear. A tap in a lane with
+// nothing near costs nothing.
 #define RHY_NOTES 28
 #define RHY_FIRST_MS 1800      // no note lands sooner than this into the song
-#define RHY_APPROACH 1200      // how long a ring takes to close
+#define RHY_APPROACH 1300      // how long a note takes to fall to its pad
 #define RHY_PERFECT_MS 70
 #define RHY_GOOD_MS 150
 #define RHY_AUDIO_LAG 60       // the codec's queue: a note is heard this long after it is made
-#define RHY_CY 236
-#define RHY_R 46
+#define RHY_LANES 3
+#define RHY_LANE_DX 96         // lane centres: CX - 96, CX, CX + 96
+#define RHY_TOP 118            // where the notes appear
+#define RHY_HIT_Y 352          // the pads
+#define RHY_PAD_R 34
+#define RHY_NOTE_R 22
+#define RHY_FAR 14              // the highway's far end starts this far above RHY_TOP
 
 uint64_t rhyOverUntil = 0;
 uint32_t rhyAt[RHY_NOTES];      // when each note lands, ms into the song
 uint8_t rhyJudged[RHY_NOTES];   // 0 pending, 1 miss, 2 good, 3 perfect
+uint8_t rhyLane[RHY_NOTES];     // 0 left (low) .. 2 right (high)
+uint32_t rhyPadAt[RHY_LANES];   // when each pad was last pressed, for its flash
+uint8_t rhyFlashLane = 1;
 uint16_t rhyScore = 0;
 uint8_t rhyGain = 0, rhyCombo = 0;
 bool rhyNewHi = false;
@@ -9676,6 +9689,38 @@ uint8_t rhyTrack = TUNE_ROUTE1, rhyPrevTrack = 0xFF;
 bool rhyMusic = false, rhyHeard = false;
 int32_t rhyLastEl = 0;
 uint32_t rhyLastMs = 0;
+
+static int rhyLaneX(int l) { return CX + (l - 1) * RHY_LANE_DX; }
+static const uint16_t RHY_LANE_COL[RHY_LANES] = { C565(0x4c, 0xb0, 0x5a), C565(0xe0, 0x4a, 0x4a), C565(0xf2, 0xb8, 0x22) };
+
+// A lane for each note from its pitch: the tune's lowest third left, its
+// highest third right. If the tune sits on too few pitches for that to spread
+// the notes out (a lane with under a sixth of them), go by rank instead, so all
+// three lanes are used. Filler beats (no pitch) step round the lanes.
+static void rhyAssignLanes(const uint16_t *f, uint8_t fromTune) {
+  uint16_t s[RHY_NOTES];
+  uint8_t n = fromTune;
+  for (uint8_t i = 0; i < n; i++) s[i] = f[i];
+  for (uint8_t i = 1; i < n; i++)
+    for (uint8_t k = i; k > 0 && s[k - 1] > s[k]; k--) { uint16_t t = s[k]; s[k] = s[k - 1]; s[k - 1] = t; }
+  uint8_t cnt[RHY_LANES] = { 0, 0, 0 };
+  if (n) {
+    const uint16_t t1 = s[n / 3], t2 = s[(2 * n) / 3];
+    for (uint8_t i = 0; i < n; i++) {
+      rhyLane[i] = f[i] < t1 ? 0 : f[i] < t2 ? 1 : 2;
+      cnt[rhyLane[i]]++;
+    }
+    if (cnt[0] < n / 6 || cnt[1] < n / 6 || cnt[2] < n / 6) {
+      for (uint8_t i = 0; i < n; i++) {   // rank: notes below, plus equal ones earlier
+        uint8_t r = 0;
+        for (uint8_t k = 0; k < n; k++) if (f[k] < f[i] || (f[k] == f[i] && k < i)) r++;
+        rhyLane[i] = (uint8_t)(r * RHY_LANES / n);
+      }
+    }
+  }
+  static const uint8_t STEP[4] = { 1, 0, 1, 2 };
+  for (uint8_t i = n; i < RHY_NOTES; i++) rhyLane[i] = STEP[i % 4];
+}
 
 // The tune: any unlocked one but the victory fanfare, which is too short.
 static uint8_t rhyPickTrack() {
@@ -9717,8 +9762,12 @@ void startRhythmGame() {
   rhyOverUntil = 0;
   rhyScore = 0; rhyGain = 0; rhyCombo = 0; rhyNewHi = false; rhyFlashAt = 0;
   rhyTrack = rhyPickTrack();
-  audioChart(rhyTrack, rhyAt, RHY_NOTES, RHY_FIRST_MS);
+  {
+    uint16_t f[RHY_NOTES];
+    rhyAssignLanes(f, audioChart(rhyTrack, rhyAt, RHY_NOTES, RHY_FIRST_MS, f));
+  }
   for (int i = 0; i < RHY_NOTES; i++) rhyJudged[i] = 0;
+  for (int l = 0; l < RHY_LANES; l++) rhyPadAt[l] = 0;
   rhyPrevTrack = audioCurrentTrack();
   rhyMusic = audioEnabled() && audioVolume() > 0;
   rhyHeard = false;
@@ -9739,20 +9788,26 @@ static void rhyFinish() {
 static void rhyJudge(int i, uint8_t j, uint32_t now) {
   rhyJudged[i] = j;
   rhyFlash = j;
+  rhyFlashLane = rhyLane[i];
   rhyFlashAt = now;
   if (j >= 2) { rhyScore += j - 1; rhyCombo++; }
   else rhyCombo = 0;
 }
 
-void rhyTap(int16_t, int16_t) {
+// Which lane a tap is in: the screen in three columns, so a pad is easy to hit.
+int rhyLaneAt(int16_t x) { return x < CX - RHY_LANE_DX / 2 ? 0 : x > CX + RHY_LANE_DX / 2 ? 2 : 1; }
+
+void rhyTap(int16_t x, int16_t) {
   if (rhyOverUntil) return;
   const uint32_t now = millis();
   const int32_t el = rhyEl();
-  // The nearest note still waiting, if one is close enough to be what was meant.
+  const int lane = rhyLaneAt(x);
+  rhyPadAt[lane] = now ? now : 1;
+  // The nearest note in that lane still waiting, if close enough to be what was meant.
   int best = -1;
   int32_t bestD = RHY_GOOD_MS + 1;
   for (int i = 0; i < RHY_NOTES; i++) {
-    if (rhyJudged[i]) continue;
+    if (rhyJudged[i] || rhyLane[i] != lane) continue;
     int32_t d = el - (int32_t)rhyAt[i];
     if (d < 0) d = -d;
     if (d < bestD) { bestD = d; best = i; }
@@ -9780,46 +9835,59 @@ void renderRhythm() {
   if (rhyJudged[RHY_NOTES - 1]) { rhyFinish(); gfx->flush(); return; }
 
   const uint16_t ink = forkInk();
-  // the target
-  gfx->fillCircle(CX, RHY_CY, RHY_R, C565(0xff, 0xf4, 0xd6));
-  gfx->drawCircle(CX, RHY_CY, RHY_R, ink);
-  gfx->drawCircle(CX, RHY_CY, RHY_R - 1, ink);
-  drawMap(SPR_ICON_PLAY, 16, CX - 24, RHY_CY - 24, 3, false);
-  // the closing rings, nearest last so it draws on top
+  // the highway: three lanes on a dark band, the pads at the bottom
+  const int hwHalf = RHY_LANE_DX * 3 / 2;
+  for (int y = RHY_TOP - RHY_FAR; y < RHY_HIT_Y; y += 2) {
+    const float t = (float)(y - (RHY_TOP - RHY_FAR)) / (RHY_HIT_Y - RHY_TOP + RHY_FAR);   // narrower far away
+    const int hw = (int)(hwHalf * (0.72f + 0.28f * t));
+    gfx->drawFastHLine(CX - hw, y, 2 * hw, C565(0x24, 0x22, 0x30));
+    gfx->drawFastHLine(CX - hw, y + 1, 2 * hw, C565(0x24, 0x22, 0x30));
+    if ((y / 2) % 2 == 0) for (int k = -1; k <= 1; k += 2) gfx->fillRect(CX + k * hw / 3, y, 1, 1, C565(0x60, 0x5c, 0x74));
+  }
+  gfx->fillRect(CX - hwHalf, RHY_HIT_Y - 2, 2 * hwHalf, 4, UI_WHITE);   // the strike line
+  // the pads: a ring in the lane's colour, lit for a moment when pressed
+  for (int l = 0; l < RHY_LANES; l++) {
+    const int x = rhyLaneX(l);
+    const bool lit = rhyPadAt[l] && now - rhyPadAt[l] < 140;
+    gfx->fillCircle(x, RHY_HIT_Y, RHY_PAD_R, lit ? RHY_LANE_COL[l] : C565(0x24, 0x22, 0x30));
+    gfx->drawCircle(x, RHY_HIT_Y, RHY_PAD_R, RHY_LANE_COL[l]);
+    gfx->drawCircle(x, RHY_HIT_Y, RHY_PAD_R - 1, RHY_LANE_COL[l]);
+    gfx->drawCircle(x, RHY_HIT_Y, RHY_PAD_R - 2, RHY_LANE_COL[l]);
+    gfx->drawCircle(x, RHY_HIT_Y, RHY_PAD_R - 10, lit ? UI_WHITE : RHY_LANE_COL[l]);
+  }
+  // the notes, falling: the nearest drawn last so it is on top
   for (int i = RHY_NOTES - 1; i >= 0; i--) {
     if (rhyJudged[i]) continue;
-    int32_t until = (int32_t)rhyAt[i] - el;
+    const int32_t until = (int32_t)rhyAt[i] - el;
     if (until > RHY_APPROACH) continue;
-    int r = RHY_R + (int)((int32_t)150 * (until > 0 ? until : 0) / RHY_APPROACH);
-    uint16_t c = until < RHY_PERFECT_MS ? UI_BAR_OK : C565(0xd4, 0x52, 0x7e);
-    gfx->drawCircle(CX, RHY_CY, r, c);
-    gfx->drawCircle(CX, RHY_CY, r + 1, c);
-    gfx->drawCircle(CX, RHY_CY, r + 2, c);
+    const int y = RHY_HIT_Y - (int)((int32_t)(RHY_HIT_Y - RHY_TOP) * until / RHY_APPROACH);
+    const float t = (float)(y - (RHY_TOP - RHY_FAR)) / (RHY_HIT_Y - RHY_TOP + RHY_FAR);
+    const int x = CX + (int)((rhyLaneX(rhyLane[i]) - CX) * (0.72f + 0.28f * (t > 1 ? 1 : t)));
+    const int r = RHY_NOTE_R - 6 + (int)(6 * (t > 1 ? 1 : t));
+    gfx->fillCircle(x, y, r, RHY_LANE_COL[rhyLane[i]]);
+    gfx->drawCircle(x, y, r, UI_WHITE);
+    gfx->fillCircle(x - r / 3, y - r / 3, r / 4, UI_WHITE);   // a shine
   }
-  // the judgement and the combo
+  // the judgement, over the lane it was in, and the combo
   if (rhyFlashAt && now - rhyFlashAt < 450) {
     StrId s = rhyFlash == 3 ? S_RHY_PERFECT : rhyFlash == 2 ? S_RHY_GOOD : S_RHY_MISS;
     uint16_t c = rhyFlash == 3 ? UI_BAR_OK : rhyFlash == 2 ? UI_BAR_WARN : UI_BAR_BAD;
-    gfx->setTextColor(c);
-    gfx->setTextSize(3);
-    gfx->setCursor(CX - (int)strlen(T(s)) * 9, RHY_CY + RHY_R + 14);
-    gfx->print(T(s));
+    uiDrawTextCenter(rhyLaneX(rhyFlashLane), RHY_HIT_Y + RHY_PAD_R + 6, 24, 120, UIT_SMALL, UIT_TINY, T(s), c);
   }
   if (rhyCombo >= 3) {
     char b[12];
     snprintf(b, sizeof(b), "x%u", rhyCombo);
-    gfx->setTextColor(ink);
-    gfx->setTextSize(2);
-    gfx->setCursor(CX + RHY_R + 30, RHY_CY - 8);
-    gfx->print(b);
+    uiDrawTextCenter(CX + 96, 30, 24, 80, UIT_SMALL, UIT_TINY, b, ink);   // beside the score
   }
-  // the creature hops on each note: the hop peaks as a note lands
-  int hop = 0;
-  for (int i = 0; i < RHY_NOTES; i++) {
-    int32_t d = el - (int32_t)rhyAt[i];
-    if (d >= -120 && d <= 120) { hop = 14 - (int)(d < 0 ? -d : d) * 14 / 120; break; }
+  // the creature, beside the highway, hops on every note
+  {
+    int hop = 0;
+    for (int i = 0; i < RHY_NOTES; i++) {
+      const int32_t d = el - (int32_t)rhyAt[i];
+      if (d >= -120 && d <= 120) { hop = 12 - (int)(d < 0 ? -d : d) * 12 / 120; break; }
+    }
+    drawGamePet(56, 300 - hop, PMD_IDLE, 2);
   }
-  drawGamePet(CX, 394 - hop, PMD_IDLE, 3);
 
   // progress instead of a clock: how many notes are left
   int done = 0;
@@ -9840,7 +9908,7 @@ void renderRhythm() {
     gfx->setCursor(x0 + 16, 86);
     gfx->print(nm);
   }
-  if (el < (int32_t)rhyAt[0] - 300) forkHint(S_RHY_HINT, 104);
+  if (el < (int32_t)rhyAt[0] - 300) forkHint(S_RHY_HINT, RHY_HIT_Y + RHY_PAD_R + 10);
   gfx->flush();
 }
 
@@ -10217,11 +10285,19 @@ void renderBrace() {
 // how hard it pushes (by the square root) and what a win is worth: 10 points
 // times that ratio.
 // Best of three; a round still level after six windows goes to whoever is ahead.
+//
+// Fork rebalance: the opponent pushes for SUMO_FOE_MS of each window, and your
+// own push lasts longer by your ATTACK IV (sumoWinMs): a good individual has
+// the stamina to keep shoving after the other one is spent. An equal opponent
+// is held at about 3.7 taps a second, so steady tapping wins. Every round is
+// worth something, won or lost, and winning the bout adds a bonus (trainSumo).
 #define SUMO_PUSH 0.075f         // contact moved per tap
-#define SUMO_FOE 0.41f           // an equal opponent's push, per second of a window
+#define SUMO_FOE 0.28f           // an equal opponent's push, per second it pushes
+#define SUMO_FOE_MS 2200         // how long the opponent pushes in each window
+#define SUMO_LOSE_PTS 4.0f       // a round lost still wore your creature out
+#define SUMO_BOUT_PTS 6.0f       // winning the bout: this times the strength ratio
 #define SUMO_RX 170              // contact this far out puts someone off the ring
 #define SUMO_Y 336               // where both stand
-#define SUMO_WIN_MS 2600         // a push window
 #define SUMO_REST_MS 1600        // spent, both sides
 #define SUMO_WAIT_MS 900         // PUSH! shown this long before the opponent goes anyway
 #define SUMO_WINDOWS 6
@@ -10288,6 +10364,9 @@ static void sumoPickOpponent() {
 
 static void sumoSetPhase(uint8_t ph, uint32_t now) { sumoPhase = ph; sumoPhaseAt = now; }
 
+// Your push window: 2.4 s, and 40 ms more per point of ATTACK IV (3.6 s at 31).
+uint32_t sumoWinMs() { return 2400u + 40u * pet.ivAtk; }
+
 static void sumoStartRound(uint32_t now) {
   sumoP = 0;
   sumoMeter = 1;
@@ -10300,7 +10379,7 @@ static void sumoOpenWindow(uint32_t now) {
   sumoSetPhase(SUMO_PUSHING, now);
   sumoMeter = 1;
   sumoWindow++;
-  sumoSurgeAt = now + 500 + random(SUMO_WIN_MS - 1100);
+  sumoSurgeAt = now + 400 + random(SUMO_FOE_MS - 900);
 }
 
 void startSumoGame() {
@@ -10316,6 +10395,7 @@ void startSumoGame() {
 
 static void sumoFinish() {
   if (sumoOverUntil) return;
+  if (sumoWins >= 2) sumoPts += SUMO_BOUT_PTS * sumoRatio;
   sumoPoints = (uint16_t)(sumoPts + 0.5f);
   sumoNewHi = sumoPoints > pet.sumoHi;
   sumoGain = pet.trainSumo(sumoPoints);
@@ -10337,7 +10417,7 @@ void sumoTap(int16_t, int16_t) {
 static void sumoEndRound(bool won, uint32_t now) {
   sumoWonRound = won;
   if (won) { sumoWins++; sumoPts += 10.0f * sumoRatio; sfxPlay(SFX_HIT); }
-  else { sumoLosses++; sfxPlay(SFX_FAINT); }
+  else { sumoLosses++; sumoPts += SUMO_LOSE_PTS; sfxPlay(SFX_FAINT); }
   sumoSetPhase(SUMO_DONE, now);
 }
 
@@ -10375,6 +10455,7 @@ void renderSumo() {
   const uint32_t inPhase = now - sumoPhaseAt;
 
   const bool surge = sumoPhase == SUMO_PUSHING && now >= sumoSurgeAt && now < sumoSurgeAt + 450;
+  const bool foeSpent = sumoPhase == SUMO_PUSHING && inPhase >= SUMO_FOE_MS;   // you outlast it
   switch (sumoPhase) {
     case SUMO_INTRO:
       if (inPhase >= SUMO_INTRO_MS) { sumoSetPhase(SUMO_READY, now); sfxPlay(SFX_TAP); }
@@ -10383,11 +10464,11 @@ void renderSumo() {
       if (inPhase >= SUMO_WAIT_MS) sumoOpenWindow(now);   // waited too long: it goes first
       break;
     case SUMO_PUSHING:
-      sumoMeter = 1.0f - (float)inPhase / SUMO_WIN_MS;
+      sumoMeter = 1.0f - (float)inPhase / sumoWinMs();
       // the push grows with the square root of the strength ratio, so even a
-      // creature twice as strong (~7.7 taps a second) can be out-tapped; what a
-      // win is worth still uses the full ratio
-      sumoP -= SUMO_FOE * sqrtf(sumoRatio) * (surge ? 2.2f : 1.0f) * dt;
+      // creature twice as strong can be out-tapped; what a win is worth still
+      // uses the full ratio. Past SUMO_FOE_MS it is spent and only you push.
+      if (!foeSpent) sumoP -= SUMO_FOE * sqrtf(sumoRatio) * (surge ? 2.2f : 1.0f) * dt;
       if (sumoP >= 1) sumoEndRound(true, now);
       else if (sumoP <= -1) sumoEndRound(false, now);
       else if (sumoMeter <= 0) {
@@ -10414,7 +10495,7 @@ void renderSumo() {
   uint8_t ours = PMD_IDLE, theirs = PMD_IDLE;
   if (sumoPhase == SUMO_PUSHING) {
     ours = (sumoTapAt && now - sumoTapAt < 160 && pmd.has(PMD_ATTACK)) ? PMD_ATTACK : PMD_WALKR;
-    theirs = surge ? PMD_ATTACK : PMD_WALKL;
+    theirs = foeSpent ? sumoSpentAct(false) : surge ? PMD_ATTACK : PMD_WALKL;
   } else if (sumoPhase == SUMO_SPENT) {
     ours = sumoSpentAct(true); theirs = sumoSpentAct(false);
   } else if (sumoPhase == SUMO_DONE) {
@@ -10423,6 +10504,7 @@ void renderSumo() {
   drawGamePet(cx - 46, SUMO_Y, ours, 3);
   drawGameMon(gSumoMon, cx + 46, SUMO_Y, theirs, 3);
   if (sumoPhase == SUMO_SPENT) { sumoSweat(cx - 46, SUMO_Y - 112, now); sumoSweat(cx + 46, SUMO_Y - 112, now); }
+  else if (foeSpent) sumoSweat(cx + 46, SUMO_Y - 112, now);
 
   // the tug: who is winning, ours from the left
   const int bw = 240, bx = CX - bw / 2;
@@ -10438,15 +10520,23 @@ void renderSumo() {
     else if (i < sumoWins + sumoLosses) { gfx->fillCircle(x, y, 5, UI_TRACK); gfx->drawLine(x - 4, y - 4, x + 4, y + 4, UI_INK); }
     else gfx->fillCircle(x, y, 5, UI_TRACK);
   }
-  // the strength meter: drains through a window, refills while both are spent
+  // the strength meters: yours (green) and, under it, the opponent's (red),
+  // to the same scale of time, so you see it run dry first. Both refill while
+  // spent.
   if (sumoPhase != SUMO_INTRO && sumoPhase != SUMO_DONE) {
     const int mw = 200, mfx = CX - mw / 2;
     const float m = sumoMeter < 0 ? 0 : sumoMeter > 1 ? 1 : sumoMeter;
-    gfx->fillRoundRect(mfx, 74, mw, 12, 5, UI_TRACK);
+    gfx->fillRoundRect(mfx, 72, mw, 12, 5, UI_TRACK);
     const int fw = (int)((mw - 4) * m);
-    // green while pushing (red as it runs out), amber while it refills
-    const uint16_t mc = sumoPhase == SUMO_SPENT ? UI_BAR_WARN : m < 0.3f ? UI_BAR_BAD : UI_BAR_OK;
-    if (fw > 2) gfx->fillRoundRect(mfx + 2, 76, fw, 8, 4, mc);
+    // green while pushing (amber as it runs out), amber while it refills
+    const uint16_t mc = sumoPhase == SUMO_SPENT || m < 0.3f ? UI_BAR_WARN : UI_BAR_OK;
+    if (fw > 2) gfx->fillRoundRect(mfx + 2, 74, fw, 8, 4, mc);
+    const int ow = (int)((mw - 4) * (float)SUMO_FOE_MS / sumoWinMs());
+    float om = sumoPhase == SUMO_PUSHING ? 1.0f - (float)inPhase / SUMO_FOE_MS : m;
+    om = om < 0 ? 0 : om > 1 ? 1 : om;
+    gfx->fillRoundRect(mfx, 88, ow + 4, 8, 4, UI_TRACK);
+    const int ofw = (int)(ow * om);
+    if (ofw > 2) gfx->fillRoundRect(mfx + 2, 90, ofw, 4, 2, UI_BAR_BAD);
   }
 
   if (sumoPhase == SUMO_INTRO) {
@@ -10458,7 +10548,13 @@ void renderSumo() {
     gfx->print(b);
     snprintf(b, sizeof(b), T(S_SUMO_VS_FMT), sumoName);
     uiDrawTextCenter(CX, 156, 24, 300, UIT_SMALL, UIT_TINY, b, ink);
-    if (sumoWins + sumoLosses == 0) forkHint(S_SUMO_HINT, 186);
+    if (sumoWins + sumoLosses == 0) {
+      forkHint(S_SUMO_HINT, 186);
+      // what the IV buys: how much longer you push than it does
+      const uint32_t edge = sumoWinMs() - SUMO_FOE_MS;
+      snprintf(b, sizeof(b), T(S_SUMO_EDGE_FMT), (unsigned)(edge / 1000), (unsigned)(edge % 1000 / 100));
+      uiDrawTextCenter(CX, 214, 20, 300, UIT_SMALL, UIT_TINY, b, ink);
+    }
   } else if (sumoPhase == SUMO_READY) {
     const bool on = (inPhase / 150) % 2 == 0;
     gfx->setTextColor(on ? UI_BAR_BAD : ink);
@@ -10470,6 +10566,9 @@ void renderSumo() {
     gfx->setTextSize(2);
     gfx->setCursor(CX - (int)strlen(T(S_SUMO_TIRED)) * 6, 124);
     gfx->print(T(S_SUMO_TIRED));
+  } else if (foeSpent) {
+    const bool on = (inPhase / 150) % 2 == 0;
+    uiDrawTextCenter(CX, 116, 28, 300, UIT_MID, UIT_SMALL, T(S_SUMO_FOE_TIRED), on ? UI_BAR_OK : ink);
   } else if (sumoPhase == SUMO_DONE) {
     gfx->setTextColor(sumoWonRound ? UI_BAR_OK : UI_BAR_BAD);
     gfx->setTextSize(4);

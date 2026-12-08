@@ -84,7 +84,7 @@ int main(){
     struct Case { const char *name; uint8_t stat; uint16_t usual, huge; };
     const Case cs[] = {
       { "bag (ATK)",      0, 28, 200 },
-      { "tilt (ATK)",     0, 14, 200 },
+      { "tilt (ATK)",     0,  7, 200 },   // fork: a target is a point
       { "lanes (SPE)",    2, 42, 400 },   // endless, one hit ends it
       { "rhythm (SPE)",   2, 28, 200 },
       { "memory (DEF)",   1,  7, 200 },
@@ -127,7 +127,29 @@ int main(){
       *qt = Pet::trMaxFor(0) - 2;
       run(q, i, cs[i].huge);
       if (*qt != Pet::trMaxFor(0)) { printf("FAIL: %s crossed or missed the IV ceiling\n", cs[i].name); bad = 1; }
+      if (i && !q.trainAtCap) { printf("FAIL: %s did not flag the IV ceiling for the result card\n", cs[i].name); bad = 1; }
+      // fork: any score at all is worth TRAIN_MIN_GAIN; no score is worth nothing
+      if (i) {
+        Pet m; m.begin(); m.dbgHatchAs(25, false);
+        m.ivAtk = m.ivDef = m.ivSpe = m.ivHp = 31;
+        m.trAtk = m.trDef = m.trSpe = 0;
+        const uint8_t one = run(m, i, 1);
+        if (one != TRAIN_MIN_GAIN || m.trainAtCap) { printf("FAIL: %s score 1 gave +%u, not the minimum %u\n", cs[i].name, one, TRAIN_MIN_GAIN); bad = 1; }
+        const uint8_t none = run(m, i, 0);
+        if (none) { printf("FAIL: %s score 0 gave +%u\n", cs[i].name, none); bad = 1; }
+      }
     }
+    printf("  any score in a fork trainer is worth at least +%u\n", TRAIN_MIN_GAIN);
+  }
+
+  // fork: sumo pays for playing. A lost bout (two rounds at 4) is the minimum,
+  // a 1-2 loss to an equal is about a usual session, a 2-0 win is more.
+  {
+    Pet p; p.begin(); p.dbgHatchAs(25, false);
+    p.ivAtk = 31; p.trAtk = 0;
+    const uint8_t lost = p.trainSumo(8), close = p.trainSumo(18), won = p.trainSumo(26);
+    printf("  sumo: lost 0-2 +%u, lost 1-2 +%u, won 2-0 +%u\n", lost, close, won);
+    if (lost != 3 || close != 6 || won != 9) { printf("FAIL: sumo rewards are not 3 / 6 / 9\n"); bad = 1; }
   }
 
   printf("%s\n", bad ? "FAILURES" : "all good");
