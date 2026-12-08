@@ -524,6 +524,8 @@ uint8_t uiCurrentScreen();
 int uiTileIndex();
 void uiTileGo(int i);
 void onRim(int dir);
+bool uiSectionTap(int16_t x, int16_t y);   // fork: a grouped stop's neighbour tab
+void uiDrawBackPill(int y);
 uint8_t uiRimPages();
 uint8_t uiRimPage();
 bool uiOnRim(int16_t x, int16_t y);
@@ -918,16 +920,19 @@ uint64_t advGotUntil = 0;
 bool exploreHard = false;
 uint8_t exploreRegion = 0xFF;
 #define EXPLORE_REGION_X 78
-#define EXPLORE_REGION_Y 170
+#define EXPLORE_REGION_Y 140   // fork: everything here is 30 px higher (was 170) for the back row
 #define EXPLORE_REGION_W 310
 #define EXPLORE_REGION_H UI_TAP_FINGER
 #define EXPLORE_REGION_ARROW_W UI_TAP_FINGER
-#define EXPLORE_DIF_Y 272
+#define EXPLORE_DIF_Y 242
 #define EXPLORE_DIF_H UI_TAP_MIN
 #define EXPLORE_BTN_X 78
-#define EXPLORE_BTN_Y 326
+#define EXPLORE_BTN_Y 294
 #define EXPLORE_BTN_W 310
 #define EXPLORE_BTN_H 72
+#define EXPLORE_BACK_Y 380
+// fork: Adventure's back row: under the walk bonus, higher on the roomier journal
+#define ADV_BACK_Y (advPage == 1 ? 380 : 406)
 #define EXPLORE_BTN_PAD 11
 bool bagOpen = false;
 uint8_t bagPage = 0;
@@ -940,6 +945,7 @@ uint64_t bagMsgUntil = 0;
 #define BAG_ROW_W 322
 #define BAG_ROW_H 54
 #define BAG_ROW_Y(i) (84 + (i) * 60)
+#define BAG_BACK_Y 406   // fork: the back pill, under the page number
 
 // A wild fight is a different fight, not a trainer fight with a flag: a ball
 // works, the foe can run, and RUN is a roll rather than a certainty. Every one
@@ -1235,8 +1241,10 @@ void uiArc(int cx, int cy, int r, int a0, int a1, int w, uint16_t col) {
 
 // The gesture model. Its tables and handlers live down beside uiCurrentScreen(),
 // but handleTouch() and onSwipe() sit ~1000 lines above them.
-#define TILE_COUNT 9   // PLAYER . MEDALS . PARTY . BAG . [PET] . EXPLORE . ADVENTURE . GYM . DEX
-#define TILE_PET 4
+// Fork: TRAINER holds the trainer card and the medals screen, OUTING holds
+// Explore and Adventure; the rim pages across each pair (TILE_GROUP below).
+#define TILE_COUNT 7   // TRAINER . PARTY . BAG . [PET] . OUTING . GYM . DEX
+#define TILE_PET 3
 #define RIM_R0 186     // a drag starting outside this radius pages, not swipes
 #define RIM_STEP 20    // degrees of arc per page
 #define RIM_BAR_R 222  // where the arc scrollbar is drawn
@@ -3047,6 +3055,7 @@ void onTap(int16_t x, int16_t y) {
     battleTap(x, y);
     return;
   }
+  if (uiSectionTap(x, y)) return;   // fork: a grouped stop's neighbour tab
   if (advOpen) {
     advTap(x, y);
     return;
@@ -3070,7 +3079,9 @@ void onTap(int16_t x, int16_t y) {
       if (!startWildBattle(currentExploreRegion(), exploreHard)) { sfxPlay(SFX_DENY); return; }
       exploreOpen = false;
       sfxPlay(SFX_TAP);
+      return;
     }
+    if (y >= EXPLORE_BACK_Y + 2) uiTileGo(TILE_PET);   // fork: the back pill
     return;
   }
   if (bagOpen) {
@@ -5117,12 +5128,89 @@ uint8_t uiCurrentScreen() {
 // first world-facing stop and the main screen can name it directly.
 struct TileDef { uint8_t scr, alt; };
 static const TileDef TILE[TILE_COUNT] = {
-  { SCR_PLAYER, SCR_PLAYER }, { SCR_MEDALS, SCR_MEDALS }, { SCR_PARTY, SCR_PARTY },
+  { SCR_PLAYER, SCR_MEDALS }, { SCR_PARTY, SCR_PARTY },
   { SCR_BAGSCR, SCR_BAGSCR },
   { SCR_MAIN, SCR_MAIN },
-  { SCR_EXPLORE, SCR_EXPLORE }, { SCR_ADVENTURE, SCR_ADVENTURE }, { SCR_GYM, SCR_GYMPICK },
+  { SCR_EXPLORE, SCR_ADVENTURE }, { SCR_GYM, SCR_GYMPICK },
   { SCR_GALLERY, SCR_DEXPICK },
 };
+
+// ---------------------------------------------------------------------------
+// Fork (ryanstiltz): grouped stops. Two screens share one stop on the swipe row,
+// and the rim pages straight through both as one run of SECTIONS, each named on
+// a tab strip across the top. A section is a screen and a run of its own pages,
+// so the trainer card's one-page-per-region badges stay one section.
+struct TileSection { uint8_t scr, page0, pages; StrId label; };
+struct TileGroup { uint8_t n; TileSection sec[3]; };
+static const TileGroup TILE_GROUP[] = {
+  { 3, { { SCR_PLAYER, 0, PLAYER_PAGES, S_TRAINER }, { SCR_MEDALS, 0, 1, S_GOALS },
+         { SCR_MEDALS, 1, 1, S_MEDALS_TAB } } },
+  { 3, { { SCR_EXPLORE, 0, 1, S_EXPLORE }, { SCR_ADVENTURE, 0, 1, S_ADVENTURE },
+         { SCR_ADVENTURE, 1, 1, S_ADV_JOURNAL } } },
+};
+static_assert(MEDALS_PAGES == 2 && ADV_PAGES == 2, "TILE_GROUP names each of these pages");
+#define TILE_GROUPS (int)(sizeof(TILE_GROUP) / sizeof(TILE_GROUP[0]))
+
+static int tileGroupOf(uint8_t scr) {
+  for (int g = 0; g < TILE_GROUPS; g++)
+    for (int k = 0; k < TILE_GROUP[g].n; k++)
+      if (TILE_GROUP[g].sec[k].scr == scr) return g;
+  return -1;
+}
+// The page variable of a grouped screen (Explore has none: it is one page).
+static uint8_t tileScreenPage(uint8_t scr) {
+  switch (scr) {
+    case SCR_PLAYER: return playerPage;
+    case SCR_MEDALS: return medalsPage;
+    case SCR_ADVENTURE: return advPage;
+    default: return 0;
+  }
+}
+static int tileGroupPages(int g) {
+  int n = 0;
+  for (int k = 0; k < TILE_GROUP[g].n; k++) n += TILE_GROUP[g].sec[k].pages;
+  return n;
+}
+// Where the screen in front of you is in its group: the run-wide page, and
+// which section that is.
+static int tileGroupPos(int g, int *section) {
+  const uint8_t scr = uiCurrentScreen(), pg = tileScreenPage(scr);
+  int pos = 0;
+  for (int k = 0; k < TILE_GROUP[g].n; k++) {
+    const TileSection &s = TILE_GROUP[g].sec[k];
+    if (s.scr == scr && pg >= s.page0 && pg < s.page0 + s.pages) {
+      if (section) *section = k;
+      return pos + (pg - s.page0);
+    }
+    pos += s.pages;
+  }
+  if (section) *section = 0;
+  return 0;
+}
+// Show run-wide page `pos` of group g, switching screens if it is in the other.
+static void tileGroupGo(int g, int pos) {
+  for (int k = 0; k < TILE_GROUP[g].n; k++) {
+    const TileSection &s = TILE_GROUP[g].sec[k];
+    if (pos >= s.pages) { pos -= s.pages; continue; }
+    const uint8_t pg = (uint8_t)(s.page0 + pos);
+    const uint8_t was = uiCurrentScreen();
+    playerOpen = medalsOpen = exploreOpen = advOpen = false;
+    switch (s.scr) {
+      case SCR_PLAYER: playerOpen = true; playerPage = pg; break;
+      case SCR_MEDALS: medalsOpen = true; medalsPage = pg; break;
+      case SCR_EXPLORE: exploreOpen = true; break;
+      case SCR_ADVENTURE:
+        advOpen = true; advPage = pg;
+        if (was != SCR_ADVENTURE) advGotUntil = advMsgUntil = 0;
+        break;
+      default: break;
+    }
+    return;
+  }
+}
+// For the tests: how many sections the stop in front of you has, and which.
+int uiGroupSections() { int g = tileGroupOf(uiCurrentScreen()); return g < 0 ? 0 : TILE_GROUP[g].n; }
+int uiGroupSection() { int g = tileGroupOf(uiCurrentScreen()), k = 0; if (g >= 0) tileGroupPos(g, &k); return k; }
 
 int uiTileIndex() {
   uint8_t s = uiCurrentScreen();
@@ -5223,12 +5311,14 @@ static uint8_t *uiRimTarget(uint8_t *pages) {
 uint8_t uiRimPages() {
   uint8_t n = 1;
   if (rpickModeNow() != 0xFF) return rpickPageCount(rpickModeNow());
+  { const int g = tileGroupOf(uiCurrentScreen()); if (g >= 0) return (uint8_t)tileGroupPages(g); }
   uiRimTarget(&n);
   return n;
 }
 
 uint8_t uiRimPage() {
   if (rpickModeNow() != 0xFF) return rpickPage;
+  { const int g = tileGroupOf(uiCurrentScreen()); if (g >= 0) return (uint8_t)tileGroupPos(g, nullptr); }
   uint8_t *p = uiRimTarget(nullptr);
   return p ? *p : 0;
 }
@@ -5236,6 +5326,20 @@ uint8_t uiRimPage() {
 // dir > 0 is clockwise, which is forwards.
 void onRim(int dir) {
   if (rpickSwipe(-dir)) return;   // the chooser pages itself, and WRAPS
+  {
+    // a grouped stop pages straight through both its screens, and clamps
+    const int g = tileGroupOf(uiCurrentScreen());
+    if (g >= 0) {
+      const int n = tileGroupPages(g), at = tileGroupPos(g, nullptr);
+      int v = at + dir;
+      if (v < 0) v = 0;
+      if (v >= n) v = n - 1;
+      if (v == at) return;
+      tileGroupGo(g, v);
+      sfxPlay(SFX_TAP);
+      return;
+    }
+  }
   uint8_t n = 1;
   uint8_t *p = uiRimTarget(&n);
   if (!p || n < 2) return;
@@ -5268,6 +5372,7 @@ static inline uint16_t uiChromeInk() {
 // nothing on the panel mentions is precisely how Johto and Hoenn came to be
 // built, reachable and completely invisible; an axis nobody can see is that
 // same mistake one level up.
+void uiDrawSectionTabs();
 void uiDrawTileDots() {
   int t = uiTileIndex();
   if (t < 0) return;
@@ -5284,11 +5389,91 @@ void uiDrawTileDots() {
     uiDrawTextLeft(xLeft, 408, 16, lW + 4, UIT_SMALL, UIT_SMALL, left, ink);
     uiDrawTextLeft(xRight, 408, 16, rW + 4, UIT_SMALL, UIT_SMALL, right, ink);
   }
+  // Fork: dots on an arc that follows the bottom rim, so the row fits the
+  // round glass at any count; the pet's stop is a white ring, so home is
+  // always findable. The current stop is the big dark dot.
+  const float R = 216, step = 7.0f;
   for (int i = 0; i < TILE_COUNT; i++) {
-    int x = CX - (TILE_COUNT - 1) * 13 + i * 26;
-    if (i == t) gfx->fillRoundRect(x - 9, TILE_DOT_Y - 3, 18, 7, 3, ink);
-    else gfx->fillCircle(x, TILE_DOT_Y, 3, UI_TRACK);
+    const float a = (90.0f + ((TILE_COUNT - 1) / 2.0f - i) * step) * 0.0174533f;
+    const int x = CX + (int)lroundf(R * cosf(a)), y = CY + (int)lroundf(R * sinf(a));
+    if (i == t) gfx->fillCircle(x, y, 5, ink);
+    else if (i == TILE_PET) { gfx->fillCircle(x, y, 4, UI_WHITE); gfx->drawCircle(x, y, 4, UI_INK); }
+    else gfx->fillCircle(x, y, 3, UI_TRACK);
   }
+  uiDrawSectionTabs();
+}
+
+// Fork: on a grouped stop, the sections either side of this one, named on the
+// back row either side of "tap: back" ("< TODAY  tap: back  MEDALS >"), the
+// same way the pet screen names its neighbours. It says there is more here and
+// what; a tap on one goes there, and so does the rim.
+#define BACK_PILL_H 24
+#define SEC_TAB_H 20
+#define SEC_TAB_GAP 6           // between a tab and the back label
+static int secTabY() {          // the centre of the back row, per screen
+  switch (uiCurrentScreen()) {
+    case SCR_EXPLORE: return EXPLORE_BACK_Y + BACK_PILL_H / 2;
+    case SCR_ADVENTURE: return ADV_BACK_Y + BACK_PILL_H / 2;
+    default: return 400;        // the trainer card's and medals' own "tap: back"
+  }
+}
+static int secBackHalf() { return uiTextWidth(UIT_SMALL, T(S_BACK)) / 2 + 8; }
+// The tab beside the back label on side `dir` (-1 left, +1 right), if any.
+static bool secTab(int dir, int *x, int *w, char *txt, size_t n, int *pos) {
+  const int g = tileGroupOf(uiCurrentScreen());
+  if (g < 0) return false;
+  int cur = 0;
+  tileGroupPos(g, &cur);
+  const int k = cur + dir;
+  if (k < 0 || k >= TILE_GROUP[g].n) return false;
+  const char *l = T(TILE_GROUP[g].sec[k].label);
+  if (dir < 0) snprintf(txt, n, "< %s", l);
+  else snprintf(txt, n, "%s >", l);
+  *w = uiTextWidth(UIT_MICRO, txt) + 12;
+  const int in = secBackHalf() + SEC_TAB_GAP;
+  *x = dir < 0 ? CX - in - *w : CX + in;
+  if (pos) {
+    *pos = 0;
+    for (int i = 0; i < k; i++) *pos += TILE_GROUP[g].sec[i].pages;
+  }
+  return true;
+}
+void uiDrawSectionTabs() {
+  const int y = secTabY();
+  for (int dir = -1; dir <= 1; dir += 2) {
+    char txt[28];
+    int x, w;
+    if (!secTab(dir, &x, &w, txt, sizeof(txt), nullptr)) continue;
+    gfx->fillRoundRect(x, y - SEC_TAB_H / 2, w, SEC_TAB_H, SEC_TAB_H / 2, UI_WHITE);
+    gfx->drawRoundRect(x, y - SEC_TAB_H / 2, w, SEC_TAB_H, SEC_TAB_H / 2, UI_INK);
+    uiDrawTextCenter(x + w / 2, y - 6, 12, w, UIT_MICRO, UIT_MICRO, txt, UI_INK);
+  }
+}
+// The tap half: true if it went to a neighbouring section. The hit box is the
+// tab grown to UI_TAP_MIN tall and out to the glass.
+bool uiSectionTap(int16_t x, int16_t y) {
+  const int g = tileGroupOf(uiCurrentScreen());
+  if (g < 0) return false;
+  const int cy = secTabY();
+  if (y < cy - UI_TAP_MIN / 2 || y > cy + UI_TAP_MIN / 2) return false;
+  const int dir = x < CX ? -1 : 1;
+  char txt[28];
+  int tx, w, pos;
+  if (!secTab(dir, &tx, &w, txt, sizeof(txt), &pos)) return false;
+  if (dir < 0 ? x > tx + w + 4 : x < tx - 4) return false;
+  tileGroupGo(g, pos);
+  sfxPlay(SFX_TAP);
+  return true;
+}
+
+// Fork: "tap: back" on a pill, for the pages over scenery or a list, where the
+// trainer card's bare text would be lost. A tap at or below `y` goes home.
+void uiDrawBackPill(int y) {
+  const char *t = T(S_BACK);
+  const int w = uiTextWidth(UIT_SMALL, t) + 16;
+  gfx->fillRoundRect(CX - w / 2, y, w, BACK_PILL_H, 11, UI_BG_DAY);
+  gfx->drawRoundRect(CX - w / 2, y, w, BACK_PILL_H, 11, UI_INK_SOFT);
+  uiDrawTextCenter(CX, y + 3, BACK_PILL_H - 6, w, UIT_SMALL, UIT_TINY, t, UI_INK_SOFT);
 }
 
 // The arc scrollbar, at 2-4 o'clock, replacing the dot rows the paged screens
@@ -5355,7 +5540,7 @@ void renderExplore() {
   gfx->setCursor(CX - (int)strlen(T(S_EXPLORE)) * 9, 44);
   gfx->print(T(S_EXPLORE));
 
-  drawMap(SPR_ICON_PLAY, 16, CX - 40, 88, 5, false);
+  drawMap(SPR_ICON_PLAY, 16, CX - 24, 86, 3, false);   // fork: was 5x, to free room below
   const char *region = REGIONS[currentExploreRegion()].name;
   gfx->fillRoundRect(EXPLORE_REGION_X, EXPLORE_REGION_Y, EXPLORE_REGION_W,
                      EXPLORE_REGION_H, 16, UI_BG_DAY);
@@ -5390,8 +5575,9 @@ void renderExplore() {
                      16, live ? UI_INK : UI_INK_SOFT);
   gfx->setTextColor(live ? UI_WHITE : UI_INK_SOFT);
   gfx->setTextSize(3);
-  gfx->setCursor(CX - (int)strlen(T(S_EXPLORE)) * 9, EXPLORE_BTN_Y + 24);
+  gfx->setCursor(CX - (int)strlen(T(S_EXPLORE)) * 9, EXPLORE_BTN_Y + (EXPLORE_BTN_H - 24) / 2);
   gfx->print(T(S_EXPLORE));
+  uiDrawBackPill(EXPLORE_BACK_Y);   // fork
   uiChrome();
   gfx->flush();
 }
@@ -5540,8 +5726,8 @@ static void renderAdvPlan(uint32_t now) {
   else
     snprintf(w, sizeof(w), "%s", T(S_ADV_STEPS_OFF));
   int ww = (int)strlen(w) * 12 + 28;
-  advCard(CX - ww / 2, 378, ww, 30, UI_BG_DAY, UI_INK);
-  advText(w, CX, 386, 2, UI_INK);
+  advCard(CX - ww / 2, 372, ww, 28, UI_BG_DAY, UI_INK);   // fork: up 6 for the back pill
+  advText(w, CX, 379, 2, UI_INK);
 }
 
 static void renderAdvTrip(uint32_t now) {
@@ -5656,6 +5842,7 @@ void renderAdventure() {
   if (advPage == 1) renderAdvJournal();
   else if (pet.advOnTrip()) renderAdvTrip(now);
   else renderAdvPlan(now);
+  uiDrawBackPill(ADV_BACK_Y);
   advOverlays();
   uiChrome();
   gfx->flush();
@@ -5667,6 +5854,7 @@ static bool advIn(int x, int y, int rx, int ry, int rw, int rh) {
 
 void advTap(int x, int y) {
   if (deadlinePending(advGotUntil)) { advGotUntil = 0; sfxPlay(SFX_TAP); return; }
+  if (y >= ADV_BACK_Y - 2) { uiTileGo(TILE_PET); return; }   // fork: the back pill
   if (advPage != 0) return;
   uint32_t now = advNow();
   if (pet.advOnTrip()) {
@@ -12049,6 +12237,7 @@ void renderBag() {
     snprintf(pg, sizeof(pg), "%u/%u", bagPage + 1, pages);
     uiDrawTextCenter(CX, BAG_ROW_Y(BAG_PER_PAGE) - 2, 18, 80, UIT_TINY, UIT_TINY, pg, UI_INK_SOFT);
   }
+  if (bagInfo == ITEM_NONE || !bag.count(bagInfo)) uiDrawBackPill(BAG_BACK_Y);
   if (bagInfo != ITEM_NONE && bag.count(bagInfo)) bagDrawCard(bagInfo);
   else bagInfo = ITEM_NONE;
   if (bagMsgUntil && deadlinePending(bagMsgUntil)) {
@@ -12105,6 +12294,7 @@ void bagTap(int16_t x, int16_t y) {
     sfxPlay(SFX_TAP);
     return;
   }
+  if (y >= BAG_BACK_Y - 2) uiTileGo(TILE_PET);   // fork: the back pill
 }
 
 // ---------- wild encounters ----------

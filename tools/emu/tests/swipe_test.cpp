@@ -35,6 +35,7 @@ extern Pet pet;
 extern bool cardOpen, galleryOpen, clockOpen, kbOpen, menuOpen, partyOpen, partyPick;
 extern bool trainOpen, movePickOpen, battleOpen, gymOpen, playerOpen, medalsOpen, boxOpen, pickOpen;
 extern bool exploreOpen, advOpen;
+extern uint8_t advPage;
 extern bool btlWild;
 extern uint8_t medalsPage, cardPage, gymPage, playerPage, movePickPage, boxPage, pickPage, partyDetail;
 extern uint8_t galleryPage; extern bool galleryDirty; extern uint8_t galleryDetail;
@@ -100,8 +101,43 @@ int main(){
 
   clearAll(); cardOpen=true;                      check("card",     &cardOpen,     &cardPage);
   clearAll(); gymOpen=true; gymPick=false;        check("gyms",     &gymOpen,      &gymPage);
-  clearAll(); playerOpen=true;                    check("player",   &playerOpen,   &playerPage);
-  clearAll(); medalsOpen=true;                    check("medals",   &medalsOpen,   &medalsPage);
+  // Fork: the trainer card and the medals screen are one stop (TRAINER), and
+  // Explore and Adventure are another (OUTING): the rim pages straight through
+  // each pair, the sections named on the back row, and it clamps at both ends.
+  {
+    int uiGroupSections(); int uiGroupSection();
+    clearAll(); playerOpen=true;
+    const int PP = uiRimPages() - 2;   // the badge pages; today and medals are one each
+    clearAll(); playerOpen=true; playerPage=0;
+    for (int i = 0; i < PP - 1; i++) onRim(1);
+    const bool lastBadge = playerOpen && playerPage == PP - 1 && uiGroupSection() == 0;
+    onRim(1);
+    const bool today = medalsOpen && !playerOpen && medalsPage == 0 && uiGroupSection() == 1;
+    onRim(1);
+    const bool medals = medalsOpen && medalsPage == 1 && uiGroupSection() == 2;
+    for (int i = 0; i < 4; i++) onRim(1);
+    const bool clampEnd = medalsOpen && medalsPage == 1;
+    for (int i = 0; i < 12; i++) onRim(-1);
+    const bool clampStart = playerOpen && playerPage == 0 && uiGroupSections() == 3;
+    if (!lastBadge || !today || !medals || !clampEnd || !clampStart) {
+      printf("FAIL  trainer    rim does not run badges -> today -> medals and clamp (%d%d%d%d%d)\n",
+             lastBadge, today, medals, clampEnd, clampStart); bad++;
+    } else printf("PASS  %-10s the rim runs the badges, then today, then medals, and clamps\n", "trainer");
+
+    clearAll(); exploreOpen=true;
+    onRim(1);
+    const bool adv = advOpen && !exploreOpen && advPage == 0 && uiGroupSection() == 1;
+    onRim(1);
+    const bool jour = advOpen && advPage == 1 && uiGroupSection() == 2;
+    for (int i = 0; i < 4; i++) onRim(1);
+    const bool oEnd = advOpen && advPage == 1;
+    for (int i = 0; i < 6; i++) onRim(-1);
+    const bool oStart = exploreOpen && !advOpen;
+    if (!adv || !jour || !oEnd || !oStart) {
+      printf("FAIL  outing     rim does not run explore -> adventure -> journal and clamp (%d%d%d%d)\n",
+             adv, jour, oEnd, oStart); bad++;
+    } else printf("PASS  %-10s the rim runs explore, then adventure, then the journal, and clamps\n", "outing");
+  }
   clearAll(); partyOpen=true; boxOpen=true;       check("box",      &boxOpen,      &boxPage);
   {
     const uint8_t last = uiRimPages() - 1;
@@ -245,28 +281,43 @@ int main(){
   // Opening either screen must land on the REGION CHOOSER, not on whichever
   // region happened to be set last. Without it the Johto and Hoenn content is
   // built, reachable only by an invisible gesture, and so looks absent.
-  // The left side, in order: the team beside the pet, then the creature's own
-  // screen (opening on TODAY's checklist, the rim turning to its medals), then
-  // the trainer card at the end.
+  // The left side, in order (fork): the bag beside the pet, the team, then the
+  // TRAINER stop at the end, opening on the card.
   {
     clearAll();
     onSwipe(1);
-    const bool p0 = bagOpen;           // fork: the bag sits between the pet and the team
+    const bool p0 = bagOpen;
     onSwipe(1);
     const bool p1 = partyOpen && p0;
     onSwipe(1);
-    const bool p2 = medalsOpen && medalsPage == 0;
-    onRim(1);
-    const bool p2b = medalsOpen && medalsPage == 1;
-    onSwipe(1);
+    const bool p2 = playerOpen && playerPage == 0;
+    onSwipe(1);                        // the end of the row bumps
     const bool p3 = playerOpen;
-    if (!p1 || !p2 || !p2b || !p3) {
-      printf("FAIL  medals     left side is not BAG, PARTY, MEDALS (today, then medals), PLAYER (%d%d%d%d)\n", p1, p2, p2b, p3); bad++;
-    } else printf("PASS  %-10s left side is PARTY, MEDALS (today first, rim to medals), PLAYER\n", "medals");
-    onSwipe(-1);
-    if (!medalsOpen || medalsPage != 0) {
-      printf("FAIL  medals     reopening did not return to today\n"); bad++;
-    } else printf("PASS  %-10s reopening starts on today\n", "medals");
+    if (!p1 || !p2 || !p3) {
+      printf("FAIL  trainer    left side is not BAG, PARTY, TRAINER (%d%d%d)\n", p1, p2, p3); bad++;
+    } else printf("PASS  %-10s left side is BAG, PARTY, then TRAINER at the end\n", "trainer");
+    // the back row's neighbour tabs: on TODAY, left is the card, right is medals
+    clearAll(); medalsOpen = true; medalsPage = 0;
+    onTap(110, 400);
+    const bool tl = playerOpen && playerPage == 0;
+    clearAll(); medalsOpen = true; medalsPage = 0;
+    onTap(356, 400);
+    const bool tr = medalsOpen && medalsPage == 1;
+    clearAll(); exploreOpen = true;
+    onTap(340, 392);
+    const bool te = advOpen && advPage == 0;
+    if (!tl || !tr || !te) { printf("FAIL  tabs       a neighbour tab did not go to its section (%d%d%d)\n", tl, tr, te); bad++; }
+    else printf("PASS  %-10s a tap on a neighbour tab goes to that section\n", "tabs");
+    // and the back row's middle still goes home, from every grouped screen
+    int notHome = 0;
+    clearAll(); exploreOpen = true; onTap(233, 392); notHome += exploreOpen;
+    clearAll(); advOpen = true; advPage = 0; onTap(233, 418); notHome += advOpen;
+    clearAll(); advOpen = true; advPage = 1; onTap(233, 392); notHome += advOpen;
+    clearAll(); bagOpen = true; onTap(233, 418); notHome += bagOpen;
+    clearAll(); playerOpen = true; onTap(233, 400); notHome += playerOpen;
+    if (notHome) { printf("FAIL  back       %d screens did not go home from tap: back\n", notHome); bad++; }
+    else printf("PASS  %-10s tap: back goes home from explore, adventure, journal, bag and the card\n", "back");
+    clearAll(); medalsOpen = true; medalsPage = 0;
     onTap(233, 233);
     if (medalsOpen || strcmp(SCREEN_NAME[uiCurrentScreen()], "main")) {
       printf("FAIL  medals     tapping did not return to the pet\n"); bad++;
@@ -284,13 +335,7 @@ int main(){
     } else printf("PASS  %-10s starts a wild battle from its primary action\n", "explore");
     clearAll();
     onSwipe(-1);
-    onSwipe(-1);                       // fork: Adventure follows Explore
-    if (!advOpen) { printf("FAIL  adventure  does not follow Explore\n"); bad++; }
-    else printf("PASS  %-10s follows Explore\n", "adventure");
-    clearAll();
-    onSwipe(-1);
-    onSwipe(-1);
-    onSwipe(-1);                       // and Gyms follows Adventure
+    onSwipe(-1);                       // fork: Gyms follows the OUTING stop
     if (!gymOpen || !gymPick) { printf("FAIL  gyms       does not open on the region chooser\n"); bad++; }
     else printf("PASS  %-10s opens on the region chooser\n", "gyms");
     // and a swipe DOWN out of a ladder returns to it -- one step of depth, not

@@ -45,8 +45,8 @@ eperdeme; features live on their own branches and are merged in from there.
     game gives about +7, with the same 18-point session cap and IV ceiling
     (`joy_test` pins this). The new records are in a v7 player checkpoint
     (92 bytes). `StrId` is now 16-bit, because the string table passed 255 entries.
-- **Adventure** (branch `adventure`, on top of `minigames`): a screen on the
-  swipe row right of Explore. Pick a destination (Coast, Forest, Volcano,
+- **Adventure** (branch `adventure`, on top of `minigames`): a section of the
+  OUTING stop, after Explore. Pick a destination (Coast, Forest, Volcano,
   Mountain, Snowfield) and 15 / 30 / 60 minutes for 12 / 20 / 32 energy; the
   pet goes off, the main screen shows where it is and the countdown, and it
   comes back with an item from the bag's own list (the coast heals, the forest
@@ -70,9 +70,16 @@ eperdeme; features live on their own branches and are merged in from there.
   care action better than the free button, and they drop from wild wins, gym
   wins, step goals and Adventure trips. The free feed and clean buttons stay.
   `care_test` pins them.
-- **PWR button pages**: with the screen on, a click goes to the next page on
-  the swipe row (Player, Medals, Party, Bag, pet, Explore, Adventure, Gyms,
-  Dex) and wraps back to the start. A double-click turns the screen off, and a
+- **Grouped swipe row**: seven stops, `TRAINER . PARTY . BAG . [PET] . OUTING .
+  GYMS . DEX`. TRAINER holds the trainer card (one badge page per region), then
+  TODAY, then MEDALS; OUTING holds Explore, then Adventure, then its Journal.
+  Drag along the edge of the screen (the rim) to move through a stop's sections,
+  or tap the small `< NAME` / `NAME >` tabs either side of "tap: back". The page
+  dots follow the bottom curve of the glass, with the pet's stop as a white ring.
+  Explore, Adventure and the Bag gained a "tap: back" too. `swipe_test` pins the
+  order, the rim run through each group, the tabs and the back taps.
+- **PWR button pages**: with the screen on, a click goes to the next stop on
+  the swipe row and wraps back to the start. A double-click turns the screen off, and a
   click wakes it. Anywhere off the row (a game, a fight, a menu, or a card or
   popup open on a page) a click does nothing. Holding it still powers off.
   `swipe_test` pins this.

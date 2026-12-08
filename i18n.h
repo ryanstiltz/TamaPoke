@@ -237,6 +237,8 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_ADV_BONUS_OK,
   S_ADV_DAILY,
   S_ADV_EXPLORING,
+  S_OUTING,         // fork: the swipe-row stop that holds Explore and Adventure
+  S_MEDALS_TAB,     // fork: the medals section's tab, no count
   STR_COUNT
 };
 
