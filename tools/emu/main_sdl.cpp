@@ -247,7 +247,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   menuOpen = partyOpen = partyPick = trainOpen = movePickOpen = false;
   if (!strcmp(screen, "battle"))      { cardOpen = true; cardPage = 1; }
   else if (!strcmp(screen, "profile")){ cardOpen = true; cardPage = 0; }
-  else if (!strcmp(screen, "judge")) { cardOpen = true; cardPage = 4; pet.judged = true; }
+  else if (!strcmp(screen, "judge")) { cardOpen = true; cardPage = 1; pet.judged = true; }   // the battle page, judged
   else if (!strcmp(screen, "profilefull")) {   // fork: a long-raised, nicknamed one
     cardOpen = true; cardPage = 0;
     strcpy(pet.nick, "DRAGOON"); pet.streak = 7; pet.bestStreak = 12; pet.bond = 100;

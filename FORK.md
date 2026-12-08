@@ -80,26 +80,28 @@ eperdeme; features live on their own branches and are merged in from there.
   its first type, then labelled rows: CARE STREAK (days, and the best), BOND,
   FAV. FOOD (as the feed menu draws it, once found), WEIGHT, NATURE with a hint
   of what it is read from ("top: DEF", "all high", "all even") and AGE.
-- **Battle page** (the card's second page): the six stats a fight actually
-  uses, in the games' order, HP, ATTACK, DEFENCE, SP. ATK, SP. DEF, SPEED, as
-  bars in a panel with their TOTAL, under a title pill and the level and type
-  chips. Each is base stat + level + IV x level / 100 + training (HP has +10 in
-  place of training; the specials use the ATK / DEF IV and training). Weight,
-  a care stat, moved to the profile.
-- **JUDGE LENS and the JUDGE page**: a bag item, one step down from the
+- **Battle page** (the card's second page), the way the games' summary draws
+  it: the six stats a fight uses (special moves use SP. ATK against SP. DEF,
+  physical ones ATTACK against DEFENCE) on a six-sided chart, HP at the top and
+  round in the games' order, each corner labelled with its name and value, the
+  shape scaled to the creature's own best stat. Each is base + level + IV x
+  level / 100 + training (HP has +10 in place of training; the specials use the
+  ATTACK / DEFENCE IV and training). Weight, a care stat, is on the profile.
+- **JUDGE LENS**: a bag item, one step down from the
   Master Ball (weight 4, as rare as a Hyper Potion, in the shared drop table
   that wild and gym wins and step goals draw from, and weight 4 on an Adventure
-  trip of 30 minutes or more to any site, 6 on an hour's; Wide Lens sprite from pokesprite). Used on a creature it adds a fifth page to that
-  creature's card for good: each IV as a word, the way later games' judge
-  rates them (DECENT 1-15, PRETTY GOOD 16-25, VERY GOOD 26-29, FANTASTIC 30,
-  BEST 31) on a four-axis chart, a star on its best, and its overall
-  potential from their sum. The Battle page no longer shows IV numbers, so
-  the JUDGE page is the only way to read them, and a vitamin's bag card only
-  says whether training is below or at the IV limit, with the numbers only
-  for a judged creature. The flag is per individual, a spare bit
-  (`PM_JUDGED`) of the flags byte stored records already carry, so it follows
-  the creature through the save, the box and back, and evolution, and a new
-  egg starts without it. `judge_test` pins it.
+  trip of 30 minutes or more to any site, 6 on an hour's; Wide Lens sprite from pokesprite). Used on a creature it adds the judge's read of its
+  IVs to that creature's Battle page for good: its overall potential under the
+  title (from the sum of its four IVs), and at every corner of the chart a
+  rating word (DECENT 1-15, PRETTY GOOD 16-25, VERY GOOD 26-29, FANTASTIC 30,
+  BEST 31), with a star on its best. SP. ATK and SP. DEF read the ATTACK and
+  DEFENCE IVs, so their words match those. An unjudged creature's page says a
+  JUDGE LENS reveals its potential. No screen shows IV numbers, and a
+  vitamin's bag card only says whether training is below or at the IV limit,
+  with the numbers only for a judged creature. The flag is per individual, a
+  spare bit (`PM_JUDGED`) of the flags byte stored records already carry, so it
+  follows the creature through the save, the box and back, and evolution, and
+  a new egg starts without it. `judge_test` pins it.
 - **Adventure** (branch `adventure`, on top of `minigames`): a section of the
   OUTING stop, after Explore. Pick a destination (Coast, Forest, Volcano,
   Mountain, Snowfield) and 15 / 30 / 60 minutes for 12 / 20 / 32 energy; the
