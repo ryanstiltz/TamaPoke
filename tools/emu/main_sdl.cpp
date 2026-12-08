@@ -347,6 +347,10 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     usleep((screen[4] == '_' ? atoi(screen + 5) : 0) * 1000);
   }
   else if (!strcmp(screen, "explore")) exploreOpen = true;
+  else if (!strcmp(screen, "exploretired")) {   // fork: too tired, and the toast
+    extern uint64_t exploreMsgUntil;
+    exploreOpen = true; pet.energy = 2; exploreMsgUntil = deadlineIn(60000);
+  }
   // fork: a level-40 trainer in Kanto on HARD with half the dex caught, so the
   // grass hint shows both the colour (caught) and shadow (not yet) cases
   else if (!strcmp(screen, "explore2")) {

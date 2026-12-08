@@ -224,6 +224,13 @@ uint8_t nextAvailableRegion(uint8_t from);
 // and by every evolution.
 bool speciesShowable(int16_t d);
 
+// Fork: what Explore costs and what a result does to the pet.
+#define EXPLORE_ENERGY 6
+#define EXPLORE_WIN_JOY 8
+#define EXPLORE_WIN_BOND 2
+#define EXPLORE_LOSE_JOY 10
+#define EXPLORE_LOSE_BOND 2
+
 class Pet {
 public:
   Pet() = default;
@@ -382,6 +389,14 @@ public:
   // test SPE, the ball DEF), so a fourth would be another grind rather than
   // another thing to do. Returns the joy actually gained.
   uint8_t playQuiz(uint16_t best);
+  // Fork: Explore has a cost and stakes. Starting one takes EXPLORE_ENERGY;
+  // winning (or catching) cheers the pet up, losing (your whole team fainted)
+  // gets it down. Running away, or the wild one fleeing, is neither. The bond
+  // gain goes through addBond(), so it shares the 20-a-day allowance; the loss
+  // is not capped. *dJoy / *dBond report what actually changed.
+  bool exploreCanStart() const { return !isEgg() && ceremony == CER_NONE && energy >= EXPLORE_ENERGY; }
+  bool exploreSpend();
+  void exploreResult(bool won, uint8_t *dJoy, uint8_t *dBond);
   uint8_t playFishing(uint8_t caught, uint16_t totalCm, uint8_t bestCm);   // fork: joy and bond
   // Fork (ryanstiltz): four more trainers, two per stat that had one. Each is
   // scaled against the bag, where ~28 hits -> 7 points is a usual session, so a
@@ -884,7 +899,9 @@ private:
   void registerCare();   // primer cuidado del dia: racha + vinculo
   void listenTick();     // one awake minute with a song on
   uint16_t stepsUnsaved = 0;
-  void addBond(uint8_t amt);
+  // care = false: a bond gain that is not looking after it (an Explore win),
+  // so it does not count toward the daily care streak.
+  void addBond(uint8_t amt, bool care = true);
   // The shared body of the fork's trainers: stat 0 ATK, 1 DEF, 2 SPE.
   uint8_t applyTraining(uint8_t stat, uint8_t gain, uint8_t energyCost,
                         uint8_t food, int burn, uint8_t joyAdd, bool scored);

@@ -1422,10 +1422,10 @@ void Pet::registerCare() {
   save();
 }
 
-void Pet::addBond(uint8_t amt) {
+void Pet::addBond(uint8_t amt, bool care) {
   const uint32_t d = today();
   if (d != bondDay) { bondDay = d; bondToday = 0; }
-  registerCare();
+  if (care) registerCare();
   if (bondToday >= 20 || bond >= 100) return;
   if (amt > 20 - bondToday) amt = 20 - bondToday;
   if (amt > 100 - bond) amt = 100 - bond;
@@ -2176,6 +2176,35 @@ uint8_t Pet::trainStrength(uint16_t hits) {
 // Fishing (fork): happiness and bond, no stat, like the quiz. `caught` fish
 // this session, `totalCm` of them together, the biggest `bestCm`. Sitting by
 // the water is restful: a little energy, a little food, no weight burnt.
+bool Pet::exploreSpend() {
+  if (!exploreCanStart()) return false;
+  energy -= EXPLORE_ENERGY;
+  save();
+  return true;
+}
+
+void Pet::exploreResult(bool won, uint8_t *dJoy, uint8_t *dBond) {
+  uint8_t j = 0, bd = 0;
+  if (!isEgg() && ceremony == CER_NONE) {
+    if (won) {
+      const uint8_t j0 = joy, b0 = bond;
+      joy = clamp100(joy + EXPLORE_WIN_JOY);
+      heartUntil = deadlineIn(HEART_MS);
+      addBond(EXPLORE_WIN_BOND, false);   // a fight is not care: no streak
+      j = joy - j0;
+      bd = bond - b0;
+    } else {
+      j = joy < EXPLORE_LOSE_JOY ? joy : EXPLORE_LOSE_JOY;
+      joy -= j;
+      bd = bond < EXPLORE_LOSE_BOND ? bond : EXPLORE_LOSE_BOND;
+      bond -= bd;
+    }
+    save();
+  }
+  if (dJoy) *dJoy = j;
+  if (dBond) *dBond = bd;
+}
+
 uint8_t Pet::playFishing(uint8_t caught, uint16_t totalCm, uint8_t bestCm) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   uint16_t g = (uint16_t)(6 + caught * 6 + totalCm / 12);

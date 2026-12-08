@@ -948,6 +948,7 @@ uint8_t exploreRegion = 0xFF;
 // fork: Adventure's back row: under the walk bonus, higher on the roomier journal
 #define ADV_BACK_Y (advPage == 1 ? 380 : 406)
 #define EXPLORE_BTN_PAD 12
+uint64_t exploreMsgUntil = 0;   // fork: "too tired" toast on Explore
 bool bagOpen = false;
 uint8_t bagPage = 0;
 #define BAG_PER_PAGE 5
@@ -3129,7 +3130,13 @@ void onTap(int16_t x, int16_t y) {
       x <= EXPLORE_BTN_X + EXPLORE_BTN_W + EXPLORE_BTN_PAD &&
       y >= EXPLORE_BTN_Y - EXPLORE_BTN_PAD &&
       y <= EXPLORE_BTN_Y + EXPLORE_BTN_H + EXPLORE_BTN_PAD) {
+      if (!pet.exploreCanStart()) {   // fork: exploring costs energy
+        sfxPlay(SFX_DENY);
+        exploreMsgUntil = deadlineIn(2200);
+        return;
+      }
       if (!startWildBattle(currentExploreRegion(), exploreHard)) { sfxPlay(SFX_DENY); return; }
+      pet.exploreSpend();
       exploreOpen = false;
       sfxPlay(SFX_TAP);
       return;
@@ -5689,15 +5696,26 @@ void renderExplore() {
   const char *note[2] = { T(S_EXPLORE_ITEM1), T(S_EXPLORE_ITEM2) };
   uiSegments(EXPLORE_DIF_Y, EXPLORE_DIF_H, EXPLORE_DIF_W, 2, lab, note, exploreHard ? 1 : 0);
 
-  bool live = !pet.isEgg() && pet.ceremony == CER_NONE;
+  bool live = pet.exploreCanStart();   // fork: greyed out when too tired
   gfx->fillRoundRect(EXPLORE_BTN_X, EXPLORE_BTN_Y, EXPLORE_BTN_W, EXPLORE_BTN_H,
                      16, live ? UI_ACCENT : UI_TRACK);
   gfx->drawRoundRect(EXPLORE_BTN_X, EXPLORE_BTN_Y, EXPLORE_BTN_W, EXPLORE_BTN_H,
                      16, live ? UI_INK : UI_INK_SOFT);
   gfx->setTextColor(live ? UI_WHITE : UI_INK_SOFT);
   gfx->setTextSize(3);
-  gfx->setCursor(CX - (int)strlen(T(S_EXPLORE)) * 9, EXPLORE_BTN_Y + (EXPLORE_BTN_H - 24) / 2);
+  gfx->setCursor(CX - (int)strlen(T(S_EXPLORE)) * 9, EXPLORE_BTN_Y + 12);
   gfx->print(T(S_EXPLORE));
+  {   // fork: what it costs
+    char c[32];
+    snprintf(c, sizeof(c), T(S_EXPLORE_COST_FMT), (unsigned)EXPLORE_ENERGY);
+    uiDrawTextCenter(CX, EXPLORE_BTN_Y + 42, 18, EXPLORE_BTN_W - 30, UIT_TINY, UIT_MICRO, c,
+                     live ? UI_WHITE : UI_INK_SOFT);
+  }
+  if (deadlinePending(exploreMsgUntil)) {   // fork: why it would not go
+    gfx->fillRoundRect(66, CY - 26, 334, 52, 12, UI_WHITE);
+    gfx->drawRoundRect(66, CY - 26, 334, 52, 12, UI_INK);
+    uiDrawTextCenter(CX, CY - 26, 52, 310, UIT_SMALL, UIT_TINY, T(S_EXPLORE_TIRED), UI_INK);
+  }
   uiDrawBackPill(EXPLORE_BACK_Y);   // fork
   uiChrome();
   gfx->flush();
@@ -8175,6 +8193,19 @@ static void btlShipResult(uint8_t yourMove, uint8_t theirMove,
 // so a settlement can never list the same item twice -- which would read as a
 // bug rather than as luck, the same reasoning that stops rewardTraining()
 // picking a stat with no headroom.
+// Fork: what an Explore result did to the pet, as the last line of narration.
+static void exploreOutcome(bool won) {
+  uint8_t dj = 0, db = 0;
+  pet.exploreResult(won, &dj, &db);
+  if (!dj && !db) return;
+  const char *nm = pet.nick[0] ? pet.nick : DEX_TBL[pet.speciesId].name;
+  char d[24];
+  if (db) snprintf(d, sizeof(d), T(won ? S_EXP_UP2_FMT : S_EXP_DOWN2_FMT), dj, db);
+  else snprintf(d, sizeof(d), T(won ? S_EXP_UP1_FMT : S_EXP_DOWN1_FMT), dj);
+  btlSay(T(won ? S_EXP_WIN_FMT : S_EXP_LOSE_FMT), nm);
+  btlSay("%s", d);
+}
+
 static void wildGrantDrops() {
   wildDropN = 0;
   uint8_t n = wildDropCount(btlHard, (uint8_t)random(100));
@@ -8244,6 +8275,7 @@ static void btlThrowBall(ItemKey k) {
     sfxPlay(SFX_VICTORY);
     btlSay(T(S_CAUGHT), btlFoe.name);
     wildGrantDrops();
+    exploreOutcome(true);
     return;
   }
   sfxPlay(SFX_DENY);
@@ -8393,9 +8425,10 @@ static void btlResolve(uint8_t yourMove) {
     if (btlLink) { btlSay("%s", btlWon ? T(S_BTL_WIN) : T(S_BTL_LOSE)); return; }
     // A wild win reports its drops as narration rather than on the win screen:
     // that screen is the badge ceremony, and it has no badge to show.
-    if (btlWon && btlWild) { btlSay("%s", T(S_BTL_WIN)); wildGrantDrops(); return; }
+    if (btlWon && btlWild) { btlSay("%s", T(S_BTL_WIN)); wildGrantDrops(); exploreOutcome(true); return; }
     if (btlWon && btlTrainer >= 0) { btlWinUntil = deadlineIn(60000); return; }
     btlSay("%s", T(S_BTL_LOSE));
+    if (btlWild) exploreOutcome(false);   // the whole team went down
   }
 }
 

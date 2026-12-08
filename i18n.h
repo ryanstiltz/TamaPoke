@@ -259,6 +259,8 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_JUDGE, S_JDG_POTENTIAL,                   // fork: the JUDGE page
   S_JDG_G0, S_JDG_G1, S_JDG_G2, S_JDG_G3, S_JDG_G4, S_JDG_G5,
   S_JDG_V0, S_JDG_V1, S_JDG_V2, S_JDG_V3,
+  S_EXPLORE_COST_FMT, S_EXPLORE_TIRED,          // fork: Explore's cost and stakes
+  S_EXP_WIN_FMT, S_EXP_LOSE_FMT, S_EXP_UP1_FMT, S_EXP_UP2_FMT, S_EXP_DOWN1_FMT, S_EXP_DOWN2_FMT,
   STR_COUNT
 };
 

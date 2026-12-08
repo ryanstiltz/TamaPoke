@@ -124,6 +124,13 @@ eperdeme; features live on their own branches and are merged in from there.
   dots follow the bottom curve of the glass, with the pet's stop as a white ring.
   Explore, Adventure and the Bag gained a "tap: back" too. `swipe_test` pins the
   order, the rim run through each group, the tabs and the back taps.
+- **Explore has a cost and stakes**: starting one takes 6 energy (the button
+  says so, and greys out with a "Too tired to explore" note below it). Winning
+  or catching cheers the pet up, +8 joy and +2 bond (the bond through the
+  20-a-day allowance, and not counted as daily care for the streak); losing,
+  which is your whole team fainting, costs 10 joy and 2 bond. Running away, or
+  the wild one fleeing, is neither. The last line of the fight says what
+  changed. `stakes_test` pins the numbers (`EXPLORE_*` in `pet.h`).
 - **Explore, laid out again**: nothing to tap in the top third. Under the
   title, an "In the grass" window shows three creatures the chosen region could
   offer at the level you would meet them (picked by the same code a real
