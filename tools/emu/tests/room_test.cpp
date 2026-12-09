@@ -236,6 +236,16 @@ int main() {
   ck(furnOwned(FURN_PEACH_SPONGE_WALL) == 1 && furnOwned(FURN_SKY_CLOUD_WALL) == 1 && furnOwned(FURN_MINT_PAINT_WALL) == 0,
      "and the medals' (1 and 4, not 8)");
   ck(furnOwned(FURN_STEEL_BOLT_METAL_POSTER) == 0 && furnOwned(FURN_OAK_CHEVRON_FLOOR) == 0, "no Tower, no dex yet: no metal posters, no new floors");
+  ck(furnOwned(FURN_OAK_ROCKING_CHAIR) == 1 && furnOwned(FURN_GREEN_LEAF_PAD) == 1 && furnOwned(FURN_NAVY_MOON_PILLOW) == 1 &&
+     furnOwned(FURN_PINK_BUNTING) == 0, "cozy pieces: the streak's up to 12 days, not 18");
+  ck(furnOwned(FURN_RED_MUSHROOM_CUSHION) == 1 && furnOwned(FURN_TEAL_GLOW_MUSHROOMS) == 1 && furnOwned(FURN_PURPLE_RUNE_PAD) == 0,
+     "fantasy pieces: medals 2 and 5, not 7");
+  ck(furnOwned(FURN_RED_MUSHROOM_STOOL) == 0 && furnOwned(FURN_MAROON_THRONE) == 0, "no Kanto badges: no mushroom stool, no throne");
+  {
+    bool seats = FURN_SHAPE[FS_BENCH].sx2 && FURN_SHAPE[FS_THRONE].seat == FURN_SEAT_SIT && FURN_SHAPE[FS_RUNE_PAD].seat == FURN_SEAT_SIT;
+    ck(seats, "the new chairs and pads are seats (the bench two)");
+    ck(furnLayer(FURN_CREAM_HANGING_PLANT) == FL_WALL && furnCat(FURN_CREAM_HANGING_PLANT) == FC_PLANT, "the hanging plant: a plant, hung on the wall");
+  }
   ck(furnOwned(FURN_GREEN_TENT) == 0 && furnOwned(FURN_GOLD_TROPHY) == 0, "no champion yet: no tent, no trophy");
   ck((furnOwned(FURN_WHITE_SMALL_TABLE) == 1) == (p.dexCountIn(DEXV_HATCHED, false, 1, DEX_COUNT) >= 1),
      "a species raised from an egg: the care row's first piece");
@@ -265,6 +275,7 @@ int main() {
        "a gold trophy: the next champion on HARD not yet beaten (regions 2 and 4 are)");
     ck(roomHow(FURN_STEEL_BOLT_METAL_POSTER, &h) && h.src == RW_TOWER && h.have == 1 && h.need == 2,
        "a metal poster: the Tower's best streak, 1 of 2");
+    ck(roomHow(FURN_MAROON_THRONE, &h) && h.src == RW_CHAMP && h.region == 0 && !h.hard, "the throne: the first region's champion");
     ck(roomHow(FURN_STEEL_METAL_FLOOR, &h) && h.src == RW_DEX && h.need == 225, "the diamond plate: 225 species");
     ck(roomHow(FURN_BLUE_PENNANT, &h) && h.src == RW_REMATCH && h.region == 3 && h.have == 0 && h.need == 1,
        "a pennant: a rematch won in its region");

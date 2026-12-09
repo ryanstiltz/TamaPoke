@@ -363,6 +363,30 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
       roomPlace(A[v], 2, 0); roomPlace(FURN_PINK_WINDOW, 3, 0); roomPlace(C[v], 4, 0); roomPlace(B[v], 5, 0);
       roomActorsSimulate(6000);
     }
+    if (!strcmp(screen, "roomcozy") || !strcmp(screen, "roomfantasy")) {   // fork: the cozy and the fantasy pieces
+      const bool fz = screen[4] == 'f';
+      for (uint16_t k = 0; k < FURN_COUNT; k++) if (!furnOwned(k)) furnGive(k);
+      for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+      if (fz) {
+        roomApply(FURN_STONE_CAVE_WALL); roomApply(FURN_STONE_STONE_FLOOR); roomApply(FURN_WALNUT_PLAIN_TRIM);
+        roomPlace(FURN_RED_BANNER, 2, 0); roomPlace(FURN_WALNUT_WALL_TORCH, 3, 0); roomPlace(FURN_BLUE_SHIELD, 4, 0);
+        roomPlace(FURN_WALNUT_WALL_TORCH, 5, 0); roomPlace(FURN_BLUE_BANNER, 6, 0);
+        roomPlace(FURN_WALNUT_POTION_SHELF, 1, 1); roomPlace(FURN_MAROON_THRONE, 4, 1); roomPlace(FURN_PURPLE_CRYSTAL_FLOWER, 7, 1);
+        roomPlace(FURN_RED_BIG_RUG, 3, 2); roomPlace(FURN_OAK_ROUND_TABLE, 6, 2); roomPlace(FURN_LILAC_CRYSTAL_BALL, 6, 2);
+        roomPlace(FURN_GREEN_CAULDRON, 1, 3); roomPlace(FURN_RED_MUSHROOM_STOOL, 2, 4); roomPlace(FURN_PURPLE_RUNE_PAD, 6, 4);
+        roomPlace(FURN_OAK_TREASURE_CHEST, 7, 3); roomPlace(FURN_TEAL_GLOW_MUSHROOMS, 1, 5); roomPlace(FURN_BLUE_MUSHROOM_CUSHION, 4, 5);
+        roomPlace(FURN_TEAL_CRYSTAL_FLOWER, 7, 5);
+      } else {
+        roomApply(FURN_SAGE_PAINT_WALL); roomApply(FURN_PINE_PLANK_FLOOR); roomApply(FURN_WHITE_BEAD_TRIM);
+        roomPlace(FURN_PINK_BUNTING, 2, 0); roomPlace(FURN_PINK_WINDOW, 4, 0); roomPlace(FURN_RED_WREATH, 5, 0); roomPlace(FURN_CREAM_HANGING_PLANT, 6, 0);
+        roomPlace(FURN_WHITE_MONSTERA, 1, 1); roomPlace(FURN_GREEN_BENCH, 3, 1); roomPlace(FURN_OAK_ORANGE_TREE, 7, 1);
+        roomPlace(FURN_GREEN_ROUND_RUG, 3, 3); roomPlace(FURN_OAK_ROCKING_CHAIR, 1, 3); roomPlace(FURN_SAND_WICKER_CHAIR, 6, 3);
+        roomPlace(FURN_PEACH_POUF, 2, 5); roomPlace(FURN_GREEN_LEAF_PAD, 5, 5); roomPlace(FURN_NAVY_MOON_PILLOW, 6, 5);
+        roomPlace(FURN_SAND_SUNFLOWERS, 7, 4); roomPlace(FURN_RED_TULIPS, 1, 5); roomPlace(FURN_STONE_FERN, 0, 2);
+        roomPlace(FURN_WALNUT_LOG_STOOL, 4, 4);
+      }
+      roomActorsSimulate(14000);
+    }
     if (!strcmp(screen, "roompickart")) { for (uint16_t k = 119; k < FURN_COUNT; k++) furnGive(k); roomEdit = true; roomPick = true; roomPickCat = FC_WALLART; roomPickPage = 1; }
     if (!strcmp(screen, "roompickfloor")) { roomEdit = true; roomPick = true; roomPickCat = FC_FLOOR; roomPickPage = 1; }
     if (!strcmp(screen, "roompickpaper")) { for (uint16_t k = 119; k < FURN_COUNT; k++) furnGive(k); roomEdit = true; roomPick = true; roomPickCat = FC_WALLPAPER; roomPickPage = 1; }
