@@ -1,7 +1,9 @@
 // The home screen's care badges (fork): their pill is a button. A tap anywhere
 // on it (and a little past it) opens the card that says what each effect does,
 // any tap closes it, a long press there does not cuddle the creature, and the
-// pill stays clear of the step pill above it. Real taps through the real sketch.
+// pill stays clear of the step pill above it. The streak guard is the
+// player's: it is drawn by the streak, not in the pill, and tapping the streak
+// opens the same card. Real taps through the real sketch.
 #include "Arduino.h"
 #include "Arduino_GFX_Library.h"
 #include "Preferences.h"
@@ -18,6 +20,7 @@ void setup(); void render();
 void onTap(int16_t x, int16_t y);
 bool mainPetHold(int16_t x, int16_t y);
 bool careBuffsHit(int x, int y);
+bool streakHit(int x, int y);
 extern Pet pet;
 extern uint64_t buffInfoUntil;
 
@@ -38,7 +41,35 @@ int main() {
   onTap(233, Y);
   ck(!buffInfoUntil, "and a tap there opens nothing");
 
-  pet.careFlags |= CF_GUARD;   // one badge: the smallest pill
+  pet.careFlags |= CF_GUARD;   // the guard alone: no pill, it is the streak's
+  pet.streak = 0;
+  render();
+  ck(!careBuffsHit(233, Y), "the streak guard is not a creature effect: no pill for it");
+  ck(!streakHit(200, 20), "no streak, nothing to tap at the top");
+  pet.streak = 8;
+  render();
+  int st = 999, sb = -1;
+  for (int y = 0; y < 80; y++) if (streakHit(200, y)) { if (y < st) st = y; if (y > sb) sb = y; }
+  ck(sb - st + 1 >= 44, "the streak at the top is a 44 px target");
+  // what is drawn is on the round panel -- it used to sit at (26, 16), off it.
+  // The worst case: a 3-digit streak's flame tip (161, 13) and base (154, 30),
+  // and the shield's top corners (255 / 269, 13).
+  {
+    bool on = true;
+    const int pt[][2] = { { 161, 13 }, { 154, 30 }, { 255, 13 }, { 269, 13 } };
+    for (auto &q : pt) {
+      const int x = q[0], y = q[1];
+      const int dx = x - 233, dy = y - 233;
+      if (dx * dx + dy * dy > 233 * 233) { printf("      (%d, %d) is off the round panel\n", x, y); on = false; }
+    }
+    ck(on, "the streak, its flame and the guard's shield are drawn on the round panel");
+  }
+  onTap(200, 20);
+  ck(buffInfoUntil != 0, "tapping the streak opens the card (it lists the guard)");
+  onTap(60, 300);
+  ck(!buffInfoUntil, "and any tap closes it");
+  pet.careFlags &= (uint8_t)~CF_GUARD;
+  pet.buffSoap = 60;   // one badge: the smallest pill
   render();
   int top = 999, bot = -1, left = 999, right = -1;
   for (int y = 100; y < 220; y++) if (careBuffsHit(233, y)) { if (y < top) top = y; if (y > bot) bot = y; }

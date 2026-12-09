@@ -567,6 +567,7 @@ void renderAdventure();
 extern uint64_t buffInfoUntil;      // fork: the care badges' card
 void drawCareBuffInfo();
 bool careBuffsHit(int x, int y);
+bool streakHit(int x, int y);
 // fork: the Battle Tower and the weekly challenge (defined after Adventure)
 void renderTower();
 void towerTap(int16_t x, int16_t y);
@@ -3610,8 +3611,8 @@ void onTap(int16_t x, int16_t y) {
       return;
     }
   }
-  // fork: the care badges explain themselves
-  if (!pet.isEgg() && careBuffsHit(x, y)) {
+  // fork: the care badges, and the streak with its guard, explain themselves
+  if (!pet.isEgg() && (careBuffsHit(x, y) || streakHit(x, y))) {
     buffInfoUntil = deadlineIn(8000);
     sfxPlay(SFX_TAP);
     return;
@@ -7824,18 +7825,40 @@ void clockTap(int16_t x, int16_t y) {
   }
 }
 
-// llama + numero de racha arriba a la izquierda
+// The care streak: a flame and the day count, at the top just left of the
+// battery. Fork: it used to sit at (26, 16), the square frame's corner, which
+// is outside the round panel -- on the watch it was never seen. And since a
+// care item's streak guard belongs to the streak (the player's, not the
+// creature's), its shield is drawn here too, just right of the battery,
+// rather than among the creature's effects. Tapping here opens the effects
+// card (streakHit, drawCareBuffInfo).
+#define STREAK_Y 14        // beside the battery (drawBattery: y 12..23); any higher and a 3-digit streak's flame tip leaves the round panel
+#define STREAK_RIGHT 210   // the number ends here, clear of the battery (x 219)
+#define STREAK_SHIELD_X 262
+static void drawGuardShield(int x, int y, uint16_t edge) {   // a small shield, (x, y) its top centre
+  const uint16_t c = C565(0x4c, 0x98, 0xe0);
+  gfx->fillRoundRect(x - 7, y, 14, 9, 3, c);
+  gfx->fillTriangle(x - 7, y + 6, x + 7, y + 6, x, y + 16, c);
+  gfx->drawLine(x, y + 2, x, y + 12, edge);
+}
 void drawStreakBadge() {
   if (pet.streak < 1) return;
-  int x = 26, y = 16;
-  gfx->fillTriangle(x + 8, y, x + 1, y + 17, x + 15, y + 17, UI_BAR_BAD);
-  gfx->fillTriangle(x + 8, y + 7, x + 4, y + 17, x + 12, y + 17, UI_BAR_WARN);
   char s[6];
   snprintf(s, sizeof(s), "%u", pet.streak);
+  const int nx = STREAK_RIGHT - (int)strlen(s) * 12;
+  const int x = nx - 21, y = STREAK_Y - 1;
+  gfx->fillTriangle(x + 8, y, x + 1, y + 17, x + 15, y + 17, UI_BAR_BAD);
+  gfx->fillTriangle(x + 8, y + 7, x + 4, y + 17, x + 12, y + 17, UI_BAR_WARN);
   gfx->setTextColor(inkColor());
   gfx->setTextSize(2);
-  gfx->setCursor(x + 22, y + 2);
+  gfx->setCursor(nx, STREAK_Y + 1);
   gfx->print(s);
+  if (pet.careFlags & CF_GUARD) drawGuardShield(STREAK_SHIELD_X, STREAK_Y - 1, UI_WHITE);
+}
+// The streak's tap area: the top strip, flame to shield, 44 px tall from the
+// top of the panel.
+bool streakHit(int x, int y) {
+  return pet.streak >= 1 && y >= 0 && y <= 44 && x >= STREAK_RIGHT - 90 && x <= STREAK_SHIELD_X + 30;
 }
 
 // Compact daily step counter pill centered below statusMsg(). Hidden whenever
@@ -15820,7 +15843,6 @@ void drawBars() {
 // pill: an Oran Berry (joy holds), a Lum Berry (hunger holds), a Soap (fresh),
 // a Sweet Heart (the next training +25%), and a shield while the care streak
 // is guarded. The Adventure page shows the lunch and the Sponge.
-static void sumoShield(int x, int y);
 // Fork: the care items' lasting effects, as a row of badges under the status
 // line. Each timed one has a ring that empties as its time runs out; tapping
 // the row opens a card that says, in words, what each one does and for how
@@ -15831,26 +15853,28 @@ static void sumoShield(int x, int y);
 #define BUFF_PILL_H 34     // the pill round the badges
 #define BUFF_PILL_PAD 22   // from the end badges' centres to the pill's ends
 #define BUFF_HIT_PAD 8     // the tap area reaches this far past the pill (>= 44 px tall)
-static uint8_t careBuffList(CareBuff *out) {
+static uint8_t careBuffList(CareBuff *out, bool withGuard = false) {
   uint8_t n = 0;
   if (pet.buffOran) out[n++] = { IT_ORANBERRY, false, S_BUFF_ORAN, pet.buffOran };
   if (pet.buffLum) out[n++] = { IT_LUMBERRY, false, S_BUFF_LUM, pet.buffLum };
   if (pet.buffSoap) out[n++] = { IT_SOAP, false, S_BUFF_SOAP, pet.buffSoap };
   if (pet.careFlags & CF_SWEET) out[n++] = { IT_SWEETHEART, false, S_BUFF_SWEET, 0 };
-  if (pet.careFlags & CF_GUARD) out[n++] = { ITEM_NONE, true, S_BUFF_GUARD, 0 };
+  // the streak guard is the player's, drawn by the streak (drawStreakBadge);
+  // the card lists it last
+  if (withGuard && (pet.careFlags & CF_GUARD)) out[n++] = { ITEM_NONE, true, S_BUFF_GUARD, 0 };
   return n;
 }
 static void drawBuffBadge(const CareBuff &b, int x, int y, uint16_t ink) {
   gfx->fillCircle(x, y, 13, UI_WHITE);
   gfx->drawCircle(x, y, 13, ink);
-  if (b.shield) sumoShield(x, y - 1);
+  if (b.shield) drawGuardShield(x, y - 8, UI_WHITE);
   else drawItemIcon(b.icon, x, y, 1);
 }
 uint64_t buffInfoUntil = 0;   // the card is open until then
 void drawCareBuffs() {
   CareBuff row[BUFF_MAX];
   const uint8_t n = careBuffList(row);
-  if (!n) { buffInfoUntil = 0; return; }
+  if (!n) return;
   const uint16_t ink = inkColor();
   // the pill they sit in, like the step pill above: it reads as one button
   const int pw = (n - 1) * BUFF_GAP + BUFF_PILL_PAD * 2, ph = BUFF_PILL_H;
@@ -15882,7 +15906,7 @@ bool careBuffsHit(int x, int y) {
 void drawCareBuffInfo() {
   if (!deadlinePending(buffInfoUntil)) { buffInfoUntil = 0; return; }
   CareBuff row[BUFF_MAX];
-  const uint8_t n = careBuffList(row);
+  const uint8_t n = careBuffList(row, true);
   if (!n) { buffInfoUntil = 0; return; }
   const int rowH = 40, w = 340, h = 50 + n * rowH + 8;
   const int x0 = CX - w / 2, y0 = CY - h / 2;   // centred: it covers whatever is under it

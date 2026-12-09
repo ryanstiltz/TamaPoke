@@ -176,7 +176,14 @@ eperdeme; features live on their own branches and are merged in from there.
     the favourite berry beside it); `PM_CAREFAV` keeps the find with the
     individual. The bag card says whether an item is the favourite.
   - a streak guard: using any item keeps the care streak through one missed
-    day (shown as a shield badge until it is spent).
+    day. It is the player's, like the streak (a new hatch keeps both), so its
+    shield is drawn beside the streak, not among the creature's effects.
+- **The care streak is on the screen**: its flame and day count were drawn at
+  (26, 16), the square frame's corner, which is off the round panel, so on the
+  watch they were never visible (upstream too). They now sit at the top, left
+  of the battery, with the guard's shield on its right; tapping there opens
+  the effects card, which lists the guard last. `buffs_test` checks they are
+  on the panel even for a 3-digit streak.
   The effects live in a v9 player checkpoint (116 bytes; a v8 save loads with
   none running). `care_test` pins the items, effects, favourite, guard, lunch
   and Sponge; `release_test` the hold; `powerloss_test` the v8 -> v9 load.
