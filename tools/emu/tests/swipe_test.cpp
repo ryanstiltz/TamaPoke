@@ -109,7 +109,7 @@ int main(){
   {
     int uiGroupSections(); int uiGroupSection();
     clearAll(); playerOpen=true;
-    const int PP = uiRimPages() - 3;   // the badge pages; today, medals and stones are one each
+    const int PP = uiRimPages() - 4;   // the badge pages; today, medals, stones and the room are one each
     clearAll(); playerOpen=true; playerPage=0;
     for (int i = 0; i < PP - 1; i++) onRim(1);
     const bool lastBadge = playerOpen && playerPage == PP - 1 && uiGroupSection() == 0;
@@ -119,14 +119,17 @@ int main(){
     const bool medals = medalsOpen && medalsPage == 1 && uiGroupSection() == 2;
     onRim(1);
     const bool stones = medalsOpen && medalsPage == 2 && uiGroupSection() == 3;
+    onRim(1);
+    extern bool roomOpen;
+    const bool roomSec = roomOpen && !medalsOpen && uiGroupSection() == 4;
     for (int i = 0; i < 4; i++) onRim(1);
-    const bool clampEnd = medalsOpen && medalsPage == 2;
+    const bool clampEnd = roomOpen;
     for (int i = 0; i < 14; i++) onRim(-1);
-    const bool clampStart = playerOpen && playerPage == 0 && uiGroupSections() == 4;
-    if (!lastBadge || !today || !medals || !stones || !clampEnd || !clampStart) {
-      printf("FAIL  trainer    rim does not run badges -> today -> medals -> stones and clamp (%d%d%d%d%d%d)\n",
-             lastBadge, today, medals, stones, clampEnd, clampStart); bad++;
-    } else printf("PASS  %-10s the rim runs the badges, today, medals, stones, and clamps\n", "trainer");
+    const bool clampStart = playerOpen && playerPage == 0 && uiGroupSections() == 5;
+    if (!lastBadge || !today || !medals || !stones || !roomSec || !clampEnd || !clampStart) {
+      printf("FAIL  trainer    rim does not run badges -> today -> medals -> stones -> room and clamp (%d%d%d%d%d%d%d)\n",
+             lastBadge, today, medals, stones, roomSec, clampEnd, clampStart); bad++;
+    } else printf("PASS  %-10s the rim runs the badges, today, medals, stones, the room, and clamps\n", "trainer");
 
     clearAll(); exploreOpen=true;
     onRim(1);

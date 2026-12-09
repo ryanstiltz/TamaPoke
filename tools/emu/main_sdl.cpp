@@ -11,6 +11,7 @@
 #include "audio.h"
 #include "inventory.h"
 #include "tower.h"
+#include "room.h"
 #include "challenge.h"
 #include "trainers.h"
 #include "deadline.h"
@@ -293,6 +294,43 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     extern bool chalOpen;
     chalOpen = true;
     for (int i = 0; i < 4; i++) pet.winBadge(0, i, false);
+  }
+  else if (!strcmp(screen, "roombanner")) {   // fork: the furniture banner on the main screen
+    extern void roomRewardTick(); pet.newMedal = 0;
+    roomClearAll(); roomRewardTick();
+  }
+  else if (!strncmp(screen, "room", 4)) {   // fork: the trainer's room: room, roomedit, roompick, roomwall
+    extern bool roomOpen, roomEdit, roomPick; extern int8_t roomSel; extern uint8_t roomPickCat;
+    roomClearAll();
+    for (int i = 0; i < 8; i++) pet.winBadge(0, i, false);
+    pet.winBadge(0, TRAINER_COUNT - 1, true);
+    for (int i = 0; i < 4; i++) pet.winBadge(3, i, false);
+    pet.bestStreak = 31; pet.totalMedals = 12; pet.newMedal = 0;
+    for (int d = 1; d <= 60; d++) pet.dbgHatchAs(d, false);
+    pet.dbgHatchAs(6, false);
+    towerClearAll(); towerStartRun(3); for (int i = 0; i < 15; i++) towerWin(nullptr);
+    roomCheckRewards();
+    roomSetWall(FURN_YELLOW_STRIPE_WALL);
+    roomPlace(FURN_RED_BALL_POSTER, 1, 0);
+    roomPlace(FURN_BLUE_STAR_POSTER, 6, 0);
+    roomPlace(FURN_RED_LONG_DESK, 0, 1);
+    roomPlace(FURN_BLACK_TV, 0, 1);
+    furnGive(FURN_YELLOW_LAMP); roomPlace(FURN_YELLOW_LAMP, 6, 1);
+    roomPlace(FURN_GOLD_TROPHY, 1, 1);
+    roomPlace(FURN_BROWN_BOOKSHELF, 3, 1);
+    roomPlace(FURN_WHITE_BIG_PLANT, 8, 1);
+    roomPlace(FURN_BLUE_PLAIN_MAT, 3, 4);
+    roomPlace(FURN_RED_ARMCHAIR, 1, 4);
+    roomPlace(FURN_BROWN_SMALL_DESK, 6, 4);
+    roomPlace(FURN_DOLL | 25, 6, 4);
+    roomPlace(FURN_RED_STAR_CUSHION, 7, 5);
+    roomPlace(FURN_PINK_FLOWERS, 0, 7);
+    roomPlace(FURN_RED_TENT, 6, 6);
+    roomPlace(FURN_DOLL | 1, 2, 7);
+    roomOpen = true;
+    if (!strcmp(screen, "roomedit")) { roomEdit = true; roomSel = 8; }
+    if (!strcmp(screen, "roompick")) { roomEdit = true; roomPick = true; roomPickCat = FC_CUSHION; }
+    if (!strcmp(screen, "roomdolls")) { roomEdit = true; roomPick = true; roomPickCat = FC_DOLL; }
   }
   else if (!strcmp(screen, "buffs") || !strcmp(screen, "buffinfo")) {   // fork: the care badges
     pet.buffLum = 90; pet.buffOran = 30; pet.careFlags |= CF_GUARD | CF_SWEET;

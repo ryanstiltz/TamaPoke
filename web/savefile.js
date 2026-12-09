@@ -155,7 +155,7 @@ for (const key of ['age', 'seen', 'cday']) GAME_FIELDS.set(key, 6);
 for (const key of ['mvs', 'eggR', 'badgX', 'badhX', 'dexreg', 'dexsh', 'party', 'box']) GAME_FIELDS.set(key, 7);
 for (const key of ['nick', 'tnam']) GAME_FIELDS.set(key, 8);
 // fork: the Battle Tower and the weekly challenge
-for (const [key, kind] of [['twStrk', 4], ['twBest', 4], ['twSeed', 6], ['rmWin', 7], ['chal', 7]]) GAME_FIELDS.set(key, kind);
+for (const [key, kind] of [['twStrk', 4], ['twBest', 4], ['twSeed', 6], ['rmWin', 7], ['chal', 7], ['room', 7], ['furn', 7], ['furnRw', 7]]) GAME_FIELDS.set(key, kind);
 const u16 = (bytes, at) => bytes[at] | (bytes[at + 1] << 8);
 const u32 = (bytes, at) => u16(bytes, at) + u16(bytes, at + 2) * 0x10000;
 const COLLECTION_MAX_BYTES = 96 * 1024;

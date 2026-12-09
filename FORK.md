@@ -278,6 +278,42 @@ eperdeme; features live on their own branches and are merged in from there.
   click wakes it. Anywhere off the row (a game, a fight, a menu, or a card or
   popup open on a page) a click does nothing. Holding it still powers off.
   `swipe_test` pins this.
+- **The room** (TRAINER stop, the last section after STONES): a top-down room
+  of 9x8 tiles (the top row is the wall) to furnish with what you win, and
+  your creature standing in it. EDIT, then tap a bare tile to open the picker
+  (category arrows across the top: desks, chairs, plants, ornaments, mats,
+  posters, dolls, cushions, wallpaper, floors); a pick places the piece as
+  near the tap as it fits and selects it. With a piece selected, the top row
+  is a pad that nudges it a tile at a time (hopping over anything in the way);
+  a tap elsewhere moves it there, PUT AWAY boxes it, DONE finishes. Mats lie
+  under everything; small things (cushions, dolls, trophies, TVs, lamps,
+  bricks) can stand on desks and move with them; posters, windows and clocks
+  go on the wall row only. Up to 20 pieces at once. Purely cosmetic.
+  - **The furniture** is this fork's own pixel art in the spirit of the GBA-era
+    bedroom and secret base, nothing traced or copied. Each piece is a shape
+    plus a colour, so one drawing gives several pieces; mats, wallpaper and
+    floors are patterns drawn in code. `tools/gen_room_art.py` writes
+    `room_art.h` and a catalogue sheet: 47 shapes, 13 colours, 97 pieces, plus
+    a doll of every species in your dex. The catalogue, shapes and colours
+    are append-only (a save names them by index).
+  - **Won by playing**, each once, and an old save is paid at once for what
+    it has already done: a starter kit (desk, chair, plant, cushion, mat,
+    wallpaper, floor); per gym region, in that region's colour, a star
+    cushion at the first badge, an armchair at four and a long desk at eight
+    (gym badges only, either difficulty) and a tent for its champion; a gold
+    trophy for each champion on HARD; the best care streak (3, 7, 10, 14,
+    30, 60, 100 days); the Battle Tower's best streak (1, 3, 5, 7, 10, 14,
+    20, 35, 50, 75); weeks of the weekly challenge (a silver trophy and a mat
+    for the first, then balloons and more); a brick in the region's colour
+    for its first rematch win; medals (3 to 20); the dex (10 to 386 species);
+    Adventure trips (1 to 40). Duplicates stack. A NEW FURNITURE! banner on
+    the home screen says what came.
+  - Saved in three new keys (`room`, `furn`, `furnRw`). A stored room is
+    re-placed through the rules on load, so a piece that no longer fits or
+    is no longer owned is dropped rather than kept half-legal. `room_test`
+    (rules, save, rewards) and `room_ui_test` (real taps) pin it.
+  - Later: the creature walking, sitting and sleeping on the furniture, a
+    second party member, and visiting a friend's room over the link.
 - **Console commands**
   - `FLIP`, `FLIP 0`, `FLIP 1`: toggle or set the display flip (saved).
   - `FISHLOG`, `FISHLOG 0`, `FISHLOG 1`: print what fishing's motion sensor
