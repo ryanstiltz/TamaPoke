@@ -136,7 +136,7 @@ eperdeme; features live on their own branches and are merged in from there.
   the code, destinations and finds are this fork's. The trip lives in a v8
   player checkpoint (108 bytes); older saves load with no trip. `adventure_test`
   pins the rules and `powerloss_test` loads an upstream v6 save.
-- **The bag is a page** on the swipe row, between Party and the pet (it left
+- **The bag is a page** on the swipe row, between Trainer and Party (it left
   the menu). Each item shows its picture (pokesprite's item sprites, via
   `tools/gen_item_icons.py`), name and count. Tapping one opens a card with
   what it is and what it does in numbers: a ball's catch odds and grade, a
@@ -229,9 +229,11 @@ eperdeme; features live on their own branches and are merged in from there.
   allows and filled to six with their type, in order, never a badge. The
   battle bag is allowed. Wins pay a berry (and balls or LEFTOVERS the first
   time) and train the creatures that fought, as gyms do.
-- **Grouped swipe row**: seven stops, `TRAINER . PARTY . BAG . [PET] . OUTING .
+- **Grouped swipe row**: seven stops, `TRAINER . BAG . PARTY . [PET] . OUTING .
   GYMS . DEX`. TRAINER holds the trainer card (one badge page per region), then
-  TODAY, then MEDALS; OUTING holds Explore, then Adventure, then its Journal.
+  TODAY, MEDALS and the streak STONES; OUTING holds Explore, Adventure, its
+  Journal, the Battle Tower and the weekly challenge. The bag is one stop
+  further out than the party, which is checked more often.
   Drag along the edge of the screen (the rim) to move through a stop's sections,
   or tap the small `< NAME` / `NAME >` tabs either side of "tap: back". The page
   dots follow the bottom curve of the glass, with the pet's stop as a white ring.

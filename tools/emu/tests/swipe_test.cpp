@@ -289,21 +289,21 @@ int main(){
   // Opening either screen must land on the REGION CHOOSER, not on whichever
   // region happened to be set last. Without it the Johto and Hoenn content is
   // built, reachable only by an invisible gesture, and so looks absent.
-  // The left side, in order (fork): the bag beside the pet, the team, then the
-  // TRAINER stop at the end, opening on the card.
+  // The left side, in order (fork): the team beside the pet, then the bag
+  // (checked less often), then the TRAINER stop at the end, opening on the card.
   {
     clearAll();
     onSwipe(1);
-    const bool p0 = bagOpen;
+    const bool p0 = partyOpen && !bagOpen;
     onSwipe(1);
-    const bool p1 = partyOpen && p0;
+    const bool p1 = bagOpen && !partyOpen && p0;
     onSwipe(1);
     const bool p2 = playerOpen && playerPage == 0;
     onSwipe(1);                        // the end of the row bumps
     const bool p3 = playerOpen;
     if (!p1 || !p2 || !p3) {
-      printf("FAIL  trainer    left side is not BAG, PARTY, TRAINER (%d%d%d)\n", p1, p2, p3); bad++;
-    } else printf("PASS  %-10s left side is BAG, PARTY, then TRAINER at the end\n", "trainer");
+      printf("FAIL  trainer    left side is not PARTY, BAG, TRAINER (%d%d%d)\n", p1, p2, p3); bad++;
+    } else printf("PASS  %-10s left side is PARTY, BAG, then TRAINER at the end\n", "trainer");
     // the back row's neighbour tabs: on TODAY, left is the card, right is medals
     clearAll(); medalsOpen = true; medalsPage = 0;
     onTap(110, 400);

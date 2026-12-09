@@ -252,9 +252,11 @@ int main(int argc, char **argv) {
   printf("PASS: menu row 1 is its own row, and the bag is no longer in the menu\n");
   extern bool galleryOpen, menuOpen;
   galleryOpen = menuOpen = false;
-  onSwipe(1);   // the bag is the stop just left of the pet
-  if (!bagOpen) { printf("FAIL: swiping right from the pet did not open the bag\n"); return 1; }
-  printf("PASS: the bag is the stop left of the pet\n");
+  extern bool partyOpen;
+  onSwipe(1);   // fork: the party is the stop just left of the pet,
+  onSwipe(1);   // and the bag the one past it
+  if (!bagOpen || partyOpen) { printf("FAIL: two swipes right from the pet did not open the bag\n"); return 1; }
+  printf("PASS: the bag is two stops left of the pet, past the party\n");
 
   pet.trAtk = 0;
   pet.saveNow();

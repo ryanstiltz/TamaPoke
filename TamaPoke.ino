@@ -1325,7 +1325,7 @@ void uiArc(int cx, int cy, int r, int a0, int a1, int w, uint16_t col) {
 // but handleTouch() and onSwipe() sit ~1000 lines above them.
 // Fork: TRAINER holds the trainer card and the medals screen, OUTING holds
 // Explore and Adventure; the rim pages across each pair (TILE_GROUP below).
-#define TILE_COUNT 7   // TRAINER . PARTY . BAG . [PET] . OUTING . GYM . DEX
+#define TILE_COUNT 7   // TRAINER . BAG . PARTY . [PET] . OUTING . GYM . DEX
 #define TILE_PET 3
 #define RIM_R0 186     // a drag starting outside this radius pages, not swipes
 #define RIM_STEP 20    // degrees of arc per page
@@ -5329,8 +5329,10 @@ uint8_t uiCurrentScreen() {
 // first world-facing stop and the main screen can name it directly.
 struct TileDef { uint8_t scr, alt; };
 static const TileDef TILE[TILE_COUNT] = {
-  { SCR_PLAYER, SCR_MEDALS }, { SCR_PARTY, SCR_PARTY },
-  { SCR_BAGSCR, SCR_BAGSCR },
+  // fork: the bag one further out than the party (2026-12-09): the party
+  // is the one checked most, so it sits next to the pet
+  { SCR_PLAYER, SCR_MEDALS }, { SCR_BAGSCR, SCR_BAGSCR },
+  { SCR_PARTY, SCR_PARTY },
   { SCR_MAIN, SCR_MAIN },
   { SCR_EXPLORE, SCR_ADVENTURE }, { SCR_GYM, SCR_GYMPICK },
   { SCR_GALLERY, SCR_DEXPICK },
@@ -5587,7 +5589,7 @@ void uiDrawTileDots() {
   uint16_t ink = uiChromeInk();
   if (t == TILE_PET) {
     char left[28], right[24];
-    snprintf(left, sizeof(left), "< %s", T(S_BAG));
+    snprintf(left, sizeof(left), "< %s", T(S_PARTY));   // TILE[TILE_PET - 1]
     snprintf(right, sizeof(right), "%s >", T(S_EXPLORE));
     const int lW = uiTextWidth(UIT_SMALL, left);
     const int rW = uiTextWidth(UIT_SMALL, right);
