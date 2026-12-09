@@ -58,7 +58,7 @@ enum : uint8_t { CARE_APPLE = 0, CARE_ORAN, CARE_LUM, CARE_SWEET, CARE_SOAP, CAR
 // A care item's effect, as numbers, so the bag's info card shows exactly what
 // Pet::useCareItem() does. The free buttons for comparison: food +25 fullness,
 // a berry +25 (+35 and +10 joy if it is the favourite), candy +10 fullness +12
-// joy +12 weight, cleaning hygiene to 100 and +1 bond.
+// joy +12 weight, cleaning +50 hygiene (CLEAN_HYG) and +1 bond.
 struct CareFx {
   int8_t food, joy, hyg, weight, bond;   // hyg: hygiene gained (100 = spotless)
   uint8_t berry;                          // 1 blue / 2 green: favourite bonus applies; 0 none

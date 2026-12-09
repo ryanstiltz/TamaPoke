@@ -226,6 +226,7 @@ bool speciesShowable(int16_t d);
 
 // Fork: what Explore costs and what a result does to the pet.
 #define EXPLORE_ENERGY 3
+#define CLEAN_HYG 50        // fork: the free wash, hygiene gained (two from filthy)
 #define EXPLORE_WIN_JOY 8
 #define EXPLORE_WIN_BOND 2
 #define EXPLORE_LOSE_JOY 10

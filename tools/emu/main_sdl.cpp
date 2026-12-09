@@ -114,6 +114,8 @@ void startBattle(int16_t dex, uint8_t lvl);
 extern Combatant btlYou, btlFoe;
 extern uint64_t btlLungeUntil[2], btlHitUntil[2];
 extern uint8_t btlMenu;
+extern uint8_t careMenuKind;
+extern uint64_t careMenuUntil;
 extern ItemKey advGot[ADV_GOT_MAX];
 extern uint8_t advGotN;
 extern bool advGotBonus;
@@ -243,7 +245,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   if (!strcmp(screen, "starter")) onTap(233, 108 + 30);        // KANTO
   if (!strcmp(screen, "starterj")) onTap(233, 108 + 72 + 30);  // JOHTO
   for (int i = 0; i < 2; i++) loop();          // pick up the sprite for the new species
-  if (!strcmp(screen, "main") || !strncmp(screen, "eat", 3) || !strcmp(screen, "dance") ||
+  if (!strcmp(screen, "main") || !strncmp(screen, "care", 4) || !strncmp(screen, "eat", 3) || !strcmp(screen, "dance") ||
       !strcmp(screen, "steps") || !strcmp(screen, "stepsoff")) {   // let the hatch/level medal toast expire
     emuSetTimeScale(5000);
     uint32_t t0 = millis();
@@ -561,6 +563,11 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
       party.replaceAt(i, m);
     }
     if (!strcmp(screen, "partyfull")) partyPick = true;
+  }
+  else if (!strcmp(screen, "carefood") || !strcmp(screen, "carewash")) {   // fork: FOOD / BATH held
+    bag.add(IT_SWEETAPPLE, 2); bag.add(IT_ORANBERRY, 5); bag.add(IT_SWEETHEART, 1); bag.add(IT_SOAP, 3);
+    careMenuKind = strcmp(screen, "carefood") ? 2 : 1;
+    careMenuUntil = deadlineIn(60000);
   }
   else if (strcmp(screen, "main") && strcmp(screen, "region") &&
            strcmp(screen, "starter") && strcmp(screen, "starterj") && strcmp(screen, "egg")) {

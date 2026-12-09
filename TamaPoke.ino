@@ -447,6 +447,11 @@ uint64_t bathUntil = 0;
 bool bathPending = false;
 struct { int16_t x, y; uint8_t r, ph; } bubbles[14];
 uint64_t feedMenuUntil = 0;   // selector de comida abierto hasta este millis
+// Fork: the care quick menu, opened by holding FOOD or BATH on the main screen:
+// the bag's care items of that kind, used in one tap. 0 none, 1 food, 2 wash.
+uint8_t careMenuKind = 0;
+uint64_t careMenuUntil = 0;
+void startBathFx();
 
 // minijuego "toques": mantener la pokeball en el aire
 bool gameOpen = false;
@@ -2403,7 +2408,7 @@ bool inPetZone(int16_t x, int16_t y) {
 // plays its species cry, and strikes a happy pose without ever opening a
 // destructive confirmation dialog (issue #24).
 bool mainPetHold(int16_t x, int16_t y) {
-  if (uiCurrentScreen() != SCR_MAIN || feedMenuUntil || choiceKind ||
+  if (uiCurrentScreen() != SCR_MAIN || feedMenuUntil || careMenuKind || choiceKind ||
       confirmUntil || bathUntil || pet.isEgg() || pet.sleeping ||
       pet.ceremony != CER_NONE || pet.evolving() || !inPetZone(x, y))
     return false;
@@ -2419,6 +2424,34 @@ bool mainPetHold(int16_t x, int16_t y) {
     beh.until = deadlineIn(pmdActTotalMs(pmd.acts[flair]) * 2);
   }
   return true;
+}
+
+// Fork: holding FOOD or BATH on the main screen opens the care quick menu
+// (the bag's items of that kind). Half a second, well short of the pet's own
+// 900 ms cuddle, and only on those two buttons.
+#define CARE_HOLD_MS 500
+static const ItemKey CARE_FOOD_ITEMS[4] = { IT_SWEETAPPLE, IT_ORANBERRY, IT_LUMBERRY, IT_SWEETHEART };
+static const ItemKey CARE_WASH_ITEMS[2] = { IT_SOAP, IT_SPONGE };
+bool careMenuHold(int16_t x, int16_t y) {
+  if (uiCurrentScreen() != SCR_MAIN || feedMenuUntil || careMenuKind || choiceKind ||
+      confirmUntil || bathUntil || pet.isEgg() || pet.ceremony != CER_NONE || pet.evolving())
+    return false;
+  for (int i = 0; i < BTN_COUNT; i++) {
+    if (i != BTN_FOOD && i != BTN_BATH) continue;
+    const int dx = x - buttons[i].cx, dy = y - buttons[i].cy;
+    if (dx * dx + dy * dy > BTN_HIT * BTN_HIT) continue;
+    careMenuKind = i == BTN_FOOD ? 1 : 2;
+    careMenuUntil = deadlineIn(8000);
+    sfxPlay(SFX_TAP);
+    return true;
+  }
+  return false;
+}
+static bool careBagHas(uint8_t kind) {
+  const ItemKey *ks = kind == 1 ? CARE_FOOD_ITEMS : CARE_WASH_ITEMS;
+  const int n = kind == 1 ? 4 : 2;
+  for (int i = 0; i < n; i++) if (bag.count(ks[i])) return true;
+  return false;
 }
 
 // el toque se resuelve al LEVANTAR el dedo para distinguir tap de deslizar
@@ -2501,6 +2534,9 @@ void handleTouch() {
     // One question with one answer, so a new screen cannot be forgotten.
     if (!holdFired && !swallowGesture && !rimActive && millis() - tStart >= 1000 &&
         abs(tXl - tX0) < 30 && abs(tYl - tY0) < 30 && boxHubHold(tX0, tY0))
+      holdFired = true;
+    if (!holdFired && !swallowGesture && !rimActive && millis() - tStart >= CARE_HOLD_MS &&
+        abs(tXl - tX0) < 30 && abs(tYl - tY0) < 30 && careMenuHold(tX0, tY0))
       holdFired = true;
     if (!holdFired && !swallowGesture && !rimActive && millis() - tStart >= 900 &&
         abs(tXl - tX0) < 30 && abs(tYl - tY0) < 30 && mainPetHold(tX0, tY0))
@@ -2626,7 +2662,7 @@ void onSwipeV(int dir) {
   if (cardOpen) { if (back) cardOpen = false; return; }
 
   // The pet tile itself. UP is its detail sheet; DOWN is already home.
-  if (!back && !pet.isEgg() && !confirmUntil && !feedMenuUntil) {
+  if (!back && !pet.isEgg() && !confirmUntil && !feedMenuUntil && !careMenuKind) {
     cardOpen = true;
     cardPage = 0;
   }
@@ -3422,6 +3458,24 @@ void onTap(int16_t x, int16_t y) {
       pet.release();
     }
     confirmUntil = 0;
+    return;
+  }
+  if (careMenuKind) {        // fork: the care quick menu
+    const int n = careMenuKind == 1 ? 4 : 2;
+    const int w = n * (FEED_MENU_W / 4), mx = CX - w / 2;
+    if (deadlinePending(careMenuUntil) && y >= FEED_MENU_Y && y <= FEED_MENU_Y + FEED_MENU_H &&
+        x >= mx && x <= mx + w) {
+      int slot = (x - mx) / (FEED_MENU_W / 4);
+      if (slot >= n) slot = n - 1;
+      const ItemKey k = careMenuKind == 1 ? CARE_FOOD_ITEMS[slot] : CARE_WASH_ITEMS[slot];
+      if (!bag.count(k)) { sfxPlay(SFX_DENY); return; }   // none of that one: the menu stays
+      const uint8_t r = pet.useCareItem((uint8_t)itemEntry(k).param);
+      if (r != Pet::CARE_USED) { sfxPlay(SFX_DENY); careMenuKind = 0; return; }
+      bag.consume(k);
+      if (careMenuKind == 1) { eatItem = (uint8_t)slot; sfxPlay(SFX_EAT); }
+      else { startBathFx(); sfxPlay(SFX_HEART); }
+    }
+    careMenuKind = 0;
     return;
   }
   if (feedMenuUntil) {       // selector de comida
@@ -6310,6 +6364,38 @@ void render() {
       drawItemIcon(IT_ORANBERRY, FEED_MENU_X + 99, FEED_MENU_Y + 32, 2);
       drawItemIcon(IT_LUMBERRY, FEED_MENU_X + 165, FEED_MENU_Y + 32, 2);
       drawItemIcon(IT_SWEETHEART, FEED_MENU_X + 231, FEED_MENU_Y + 32, 2);
+    }
+  }
+
+  // fork: the care quick menu: the bag's items of that kind, with how many
+  if (careMenuKind) {
+    if (!deadlinePending(careMenuUntil) || uiCurrentScreen() != SCR_MAIN) {
+      careMenuKind = 0;
+    } else {
+      const int n = careMenuKind == 1 ? 4 : 2, slotW = FEED_MENU_W / 4;
+      const int w = n * slotW, mx = CX - w / 2;
+      gfx->fillRoundRect(mx, FEED_MENU_Y, w, FEED_MENU_H, 14, UI_WHITE);
+      gfx->drawRoundRect(mx, FEED_MENU_Y, w, FEED_MENU_H, 14, inkColor());
+      gfx->drawRoundRect(mx + 1, FEED_MENU_Y + 1, w - 2, FEED_MENU_H - 2, 13, UI_ACCENT);
+      // a tab over it: these come out of the bag
+      const char *lab = T(S_BAG);
+      const int lw = uiTextWidth(UIT_MICRO, lab) + 16;
+      gfx->fillRoundRect(CX - lw / 2, FEED_MENU_Y - 14, lw, 18, 6, UI_ACCENT);
+      uiDrawTextCenter(CX, FEED_MENU_Y - 14, 18, lw - 4, UIT_MICRO, UIT_MICRO, lab, UI_WHITE);
+      for (int i = 0; i < n; i++) {
+        const ItemKey k = careMenuKind == 1 ? CARE_FOOD_ITEMS[i] : CARE_WASH_ITEMS[i];
+        const int cx = mx + i * slotW + slotW / 2;
+        const uint8_t c = bag.count(k);
+        drawItemIcon(k, cx, FEED_MENU_Y + 28, 2);
+        if (!c) {   // none: faded out
+          for (int yy = FEED_MENU_Y + 8; yy < FEED_MENU_Y + 50; yy += 2)
+            gfx->drawFastHLine(cx - 22, yy, 44, UI_WHITE);
+        }
+        char num[6];
+        snprintf(num, sizeof(num), "x%u", (unsigned)c);
+        uiDrawTextCenter(cx, FEED_MENU_Y + FEED_MENU_H - 17, 14, slotW - 6, UIT_MICRO, UIT_MICRO, num,
+                         c ? UI_INK : UI_INK_SOFT);
+      }
     }
   }
 
@@ -14540,6 +14626,14 @@ void drawPet() {
 
 // ---------- escena de bano ----------
 
+// Fork: the bubbles alone, for a wash from the bag (the item has already done
+// its work, so nothing is pending when they clear).
+void startBathFx() {
+  if (pet.isEgg() || pet.sleeping || pet.ceremony || bathUntil) return;
+  startBath();
+  bathPending = false;
+}
+
 void startBath() {
   if (pet.isEgg() || pet.sleeping || pet.ceremony || bathUntil) return;
   bathUntil = deadlineIn(3000);
@@ -14885,6 +14979,11 @@ void drawButtons() {
     }
     gfx->drawRoundRect(bx, by, bs, bs, 16, inkColor());
     if (!off) drawMap(buttons[i].icon, 16, buttons[i].cx - 24, buttons[i].cy - 24, 3, false);
+    // fork: a dot when the bag has care items for this button (hold it for them)
+    if ((i == BTN_FOOD || i == BTN_BATH) && !pet.isEgg() && careBagHas(i == BTN_FOOD ? 1 : 2)) {
+      gfx->fillCircle(bx + bs - 5, by + 5, 7, inkColor());
+      gfx->fillCircle(bx + bs - 5, by + 5, 5, UI_ACCENT);
+    }
   }
 }
 

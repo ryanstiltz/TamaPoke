@@ -65,6 +65,16 @@ int main(){
     q.useCareItem(CARE_SPONGE);
     ck(q.hygiene == 80 && q.poops == 0, "SPONGE: hygiene +60, mess gone");
   }
+  // fork: the free wash is half a bath, so from filthy it takes two; SOAP is one
+  {
+    Pet p; fresh(p); p.hygiene = 0; p.poops = 2;
+    p.clean();
+    ck(p.hygiene == CLEAN_HYG && p.poops == 0, "the free wash: +50 hygiene, and the mess is gone");
+    p.clean();
+    ck(p.hygiene == 100, "a second wash from filthy is spotless");
+    p.clean();
+    ck(p.hygiene == 100, "and it never goes past 100");
+  }
   // asleep: no food, washing is fine; an egg takes nothing
   {
     Pet p; fresh(p); p.sleeping = true; p.fullness = 10; p.hygiene = 10;

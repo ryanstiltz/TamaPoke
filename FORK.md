@@ -143,8 +143,14 @@ eperdeme; features live on their own branches and are merged in from there.
 - **Care items**: Sweet Apple, Oran Berry, Lum Berry, Sweet Heart, Soap and
   Sponge (`CARE_FX` in `items.h`, applied by `Pet::useCareItem`). Each does a
   care action better than the free button, and they drop from wild wins, gym
-  wins, step goals and Adventure trips. The free feed and clean buttons stay.
-  `care_test` pins them.
+  wins, step goals and Adventure trips. The free feed and clean buttons stay;
+  the free clean is half a bath (+50 hygiene, `CLEAN_HYG`, and the mess goes),
+  so from filthy it takes two, where a Soap is one. Holding FOOD or BATH on the
+  main screen for half a second opens a quick menu of the bag's items of that
+  kind (the four foods, or Soap and Sponge) with how many you have; a tap uses
+  one, and the ones you have none of are faded. A dot on the button says the
+  bag has some. A short tap still opens the free food picker or the bath.
+  `care_test` pins the items and the half wash, `release_test` the hold.
 - **Grouped swipe row**: seven stops, `TRAINER . PARTY . BAG . [PET] . OUTING .
   GYMS . DEX`. TRAINER holds the trainer card (one badge page per region), then
   TODAY, then MEDALS; OUTING holds Explore, then Adventure, then its Journal.

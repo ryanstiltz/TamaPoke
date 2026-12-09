@@ -2434,10 +2434,12 @@ void Pet::toggleLight() {
   save();
 }
 
+// Fork: the free wash is half a bath (CLEAN_HYG): from filthy it takes two.
+// It always clears the mess. A SOAP from the bag is the full bath.
 void Pet::clean() {
   if (ceremony != CER_NONE) return;
   poops = 0;
-  hygiene = 100;
+  hygiene = clamp100(hygiene + CLEAN_HYG);
   addBond(1);
   registerCare();
   save();
