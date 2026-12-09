@@ -5618,29 +5618,20 @@ void drawTitlePill(const char *t) {
   gfx->print(t);
 }
 
-// Fork: what might be in the grass. Three species the region could offer at
-// the level you would meet them, a fresh set each day: in colour if your dex
-// has them, a shadow if not. Picked by the same wildPickSpecies() a real
-// encounter uses, so the hint is honest about what is out there.
+// Fork: what is in the grass: Explore's sightings (wildSightings), three
+// species the region offers at the level you would meet them, a new set every
+// hour, in colour if your dex has them, a shadow if not. They are not just a
+// hint: WILD_SIGHT_PCT of Explore battles are one of them (startWildBattle).
+// The window's corner says when the next set comes.
 void drawThumbFitEx(const uint8_t *b, int cx, int bottomY, int maxW, int maxH, bool sil);
-static void exploreHints(uint8_t region, int topY) {
-  const uint8_t lo = wildLevelMin(pet.level(), exploreHard), hi = wildLevelMax(pet.level(), exploreHard);
-  const uint8_t lvl = (uint8_t)((lo + hi) / 2);
+static uint32_t sightEpoch() {
   uint32_t ep = rtcEpoch();
-  if (!ep) ep = pet.lastSeenEpoch;
-  const uint32_t day = ep / 86400UL;
-  int16_t got[3] = { 0, 0, 0 };
-  static const uint8_t tierOf[3] = { R_COMUN, R_COMUN, R_RARO };
-  for (int i = 0; i < 3; i++) {
-    for (uint32_t t = 0; t < 8 && !got[i]; t++) {
-      const uint32_t roll = (day * 2654435761u) ^ (region * 40503u) ^ (i * 977u + t * 131071u) ^ (exploreHard ? 0x5bd1u : 0);
-      int16_t d = wildPickSpecies(region, tierOf[i], roll, lvl);
-      if (!d) d = wildPickSpecies(region, R_COMUN, roll, lvl);
-      bool dup = false;
-      for (int k = 0; k < i; k++) dup |= got[k] == d;
-      if (d && !dup) got[i] = d;
-    }
-  }
+  return ep ? ep : pet.lastSeenEpoch;
+}
+static void exploreHints(uint8_t region, int topY) {
+  const uint32_t ep = sightEpoch();
+  int16_t got[3];
+  wildSightings(region, pet.level(), exploreHard, ep / WILD_SIGHT_PERIOD_S, got);
   // a light window onto the grass, so the shadows read over any scenery
   const int wx = CX - EXPLORE_HINT_W / 2, wy = topY, ww = EXPLORE_HINT_W, wh = EXPLORE_HINT_H;
   gfx->fillRoundRect(wx, wy, ww, wh, 18, UI_BG_DAY);
@@ -5660,7 +5651,12 @@ static void exploreHints(uint8_t region, int topY) {
   gfx->drawRoundRect(wx, wy, ww, wh, 18, UI_INK);
   gfx->drawRoundRect(wx + 1, wy + 1, ww - 2, wh - 2, 17, UI_INK);
   const char *lab = T(S_EXPLORE_HINT);
-  uiDrawTextCenter(CX, wy + 5, 12, ww - 40, UIT_MICRO, UIT_MICRO, lab, UI_INK_SOFT);
+  uiDrawTextCenter(CX, wy + 5, 12, ww - 100, UIT_MICRO, UIT_MICRO, lab, UI_INK_SOFT);
+  // minutes until the next set, in the top right corner
+  char nx[8];
+  const uint32_t left = WILD_SIGHT_PERIOD_S - ep % WILD_SIGHT_PERIOD_S;
+  snprintf(nx, sizeof(nx), "%um", (unsigned)((left + 59) / 60));
+  uiDrawTextRight(wx + ww - 18, wy + 5, 12, 50, UIT_MICRO, UIT_MICRO, nx, UI_INK_SOFT);
 }
 
 void renderExplore() {
@@ -13285,8 +13281,17 @@ bool startWildBattle(uint8_t region, bool hard) {
   uint8_t lo = wildLevelMin(pet.level(), hard);
   uint8_t hi = wildLevelMax(pet.level(), hard);
   const uint8_t lvl = (uint8_t)(lo + random(hi - lo + 1));
+  // Fork: WILD_SIGHT_PCT of the time it is one of the hour's sightings, the
+  // ones shown IN THE GRASS (if one can exist at this level); otherwise the
+  // usual tier roll.
+  int16_t dex = 0;
+  if ((uint8_t)random(100) < WILD_SIGHT_PCT) {
+    int16_t seen[3];
+    wildSightings(region, pet.level(), hard, sightEpoch() / WILD_SIGHT_PERIOD_S, seen);
+    dex = wildSightPick(seen, lvl, (uint16_t)random(65536));
+  }
   uint8_t tier = wildTierForRoll((uint8_t)random(100));
-  int16_t dex = wildPickSpecies(region, tier, (uint32_t)random(65536) * 31u + random(31), lvl);
+  if (!dex) dex = wildPickSpecies(region, tier, (uint32_t)random(65536) * 31u + random(31), lvl);
   // A tier can be empty: only some packs installed, or -- for the evolved tier
   // below a region's first evolution level (7 in Kanto) -- nothing evolved can
   // exist yet. Fall back to a common one rather than refusing the encounter,

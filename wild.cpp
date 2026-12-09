@@ -178,3 +178,38 @@ int16_t wildPickSpecies(uint8_t region, uint8_t tier, uint32_t roll, uint8_t lev
   }
   return 0;
 }
+
+// Fork: Explore's sightings (see wild.h).
+uint8_t wildSightings(uint8_t region, uint8_t playerLevel, bool hard, uint32_t period, int16_t out[3]) {
+  const uint8_t lo = wildLevelMin(playerLevel, hard), hi = wildLevelMax(playerLevel, hard);
+  const uint8_t lvl = (uint8_t)((lo + hi) / 2);
+  static const uint8_t tierOf[3] = { R_COMUN, R_COMUN, R_RARO };
+  uint8_t n = 0;
+  for (int i = 0; i < 3; i++) {
+    out[i] = 0;
+    for (uint32_t t = 0; t < 8 && !out[i]; t++) {
+      const uint32_t roll = (period * 2654435761u) ^ (region * 40503u) ^ (i * 977u + t * 131071u) ^ (hard ? 0x5bd1u : 0);
+      int16_t d = wildPickSpecies(region, tierOf[i], roll, lvl);
+      if (!d) d = wildPickSpecies(region, R_COMUN, roll, lvl);
+      bool dup = false;
+      for (int k = 0; k < i; k++) dup |= out[k] == d;
+      if (d && !dup) out[i] = d;
+    }
+    if (out[i]) n++;
+  }
+  return n;
+}
+
+int16_t wildSightPick(const int16_t s[3], uint8_t level, uint16_t roll) {
+  static const uint8_t W[3] = { 2, 2, 1 };
+  uint8_t total = 0;
+  for (int i = 0; i < 3; i++) if (s[i] && speciesMinLevel(s[i]) <= level) total += W[i];
+  if (!total) return 0;
+  uint8_t r = (uint8_t)(roll % total);
+  for (int i = 0; i < 3; i++) {
+    if (!s[i] || speciesMinLevel(s[i]) > level) continue;
+    if (r < W[i]) return s[i];
+    r -= W[i];
+  }
+  return 0;
+}
