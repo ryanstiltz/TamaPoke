@@ -59,15 +59,24 @@ enum : uint8_t { CARE_APPLE = 0, CARE_ORAN, CARE_LUM, CARE_SWEET, CARE_SOAP, CAR
 // Pet::useCareItem() does. The free buttons for comparison: food +25 fullness,
 // a berry +25 (+35 and +10 joy if it is the favourite), candy +10 fullness +12
 // joy +12 weight, cleaning +50 hygiene (CLEAN_HYG) and +1 bond.
+//
+// Fork: each item also has something the free buttons do not (Pet::useCareItem):
+// a lasting effect (Oran: joy drains at half speed for two hours, Lum: hunger,
+// Soap: stays fresh, no grime and no mess; Sweet Heart: the next training
+// session +25%; Sponge: the next Adventure's walk goal a quarter shorter; Sweet
+// Apple: energy too), any food eaten in the half hour before an Adventure is a
+// packed lunch (more extra finds), every item guards the care streak for one
+// missed day, and each creature has a favourite among them (Pet::favCare).
 struct CareFx {
   int8_t food, joy, hyg, weight, bond;   // hyg: hygiene gained (100 = spotless)
   uint8_t berry;                          // 1 blue / 2 green: favourite bonus applies; 0 none
   bool clean;                             // also clears the mess
+  int8_t energy;                          // fork: energy gained
 };
 #define CARE_FAV_FOOD 10   // a berry that is the favourite: this much more food,
 #define CARE_FAV_JOY 12    // this much more joy, and a heart
 static const CareFx CARE_FX[CARE_COUNT] = {
-  { 45,  5,   0, 0, 0, 0, false },   // SWEET APPLE: a proper meal
+  { 45,  5,   0, 0, 0, 0, false, 15 },   // SWEET APPLE: a proper meal, and energy
   { 30,  8,   0, 0, 1, 1, false },   // ORAN BERRY (blue)
   { 30,  8,   0, 0, 1, 2, false },   // LUM BERRY (green)
   {  5, 25,   0, 6, 1, 0, false },   // SWEET HEART: joy, at half the candy's weight

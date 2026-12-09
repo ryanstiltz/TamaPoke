@@ -291,8 +291,8 @@ int main() {
     p.saveNow();
     const char *slot = newerSlot("plyA", "plyB");
     std::vector<uint8_t> v6 = slotBytes(slot);
-    if (v6.size() > 108 && v6[19] == 108) {
-      v6.erase(v6.begin() + 72, v6.begin() + 108);
+    if (v6.size() > 116 && v6[19] == 116) {
+      v6.erase(v6.begin() + 72, v6.begin() + 116);
       v6[19] = 72;
       uint16_t total = (uint16_t)v6.size();
       memcpy(v6.data() + 6, &total, 2);
@@ -303,14 +303,43 @@ int main() {
       ck(up.memoHi == 12 && up.quizHi == 40 && (up.tunes & 0x15) == 0x15 && up.stepCount == 4321,
          "a v6 save keeps its records, songs and steps under the fork firmware");
       ck(up.badgesX[0] == 0x24 && up.isRegistered(25), "and its badges and Pokedex");
-      ck(up.tiltHi == 0 && up.balHi == 0 && !up.advOnTrip() && up.advTrips == 0,
-         "with the fork's records and Adventure starting empty");
+      ck(up.tiltHi == 0 && up.balHi == 0 && !up.advOnTrip() && up.advTrips == 0 &&
+         !up.buffLum && !up.buffSoap && !up.careFlags,
+         "with the fork's records, Adventure and care effects starting empty");
       up.saveNow();
       std::vector<uint8_t> again = slotBytes(newerSlot("plyA", "plyB"));
-      ck(again.size() > 108 && again[19] == 108, "and its next save is a v8 checkpoint");
+      ck(again.size() > 116 && again[19] == 116, "and its next save is a v9 checkpoint");
       Pet back; back.begin();
       ck(back.memoHi == 12 && back.isRegistered(25) && back.stepCount == 4321, "which reads back the same");
     } else ck(false, "could not build a v6 checkpoint");
+  }
+
+  // fork: a v8 checkpoint (before the care items' effects, v9) loads with
+  // nothing running, its Adventure and records intact, and saves back as v9.
+  {
+    nvs().clear();
+    Pet p; p.begin(); p.dbgHatchAs(6, false);
+    p.memoHi = 21; p.advTrips = 7; p.sumoHi = 33;
+    p.lastSeenEpoch = 20000UL * 86400UL;
+    p.saveNow();
+    const char *slot = newerSlot("plyA", "plyB");
+    std::vector<uint8_t> v8 = slotBytes(slot);
+    if (v8.size() > 116 && v8[19] == 116) {
+      v8.erase(v8.begin() + 108, v8.begin() + 116);
+      v8[19] = 108;
+      uint16_t total = (uint16_t)v8.size();
+      memcpy(v8.data() + 6, &total, 2);
+      reseal(v8);
+      nvs()[slot] = v8;
+      nvs().erase(std::string(slot) == "plyA" ? "plyB" : "plyA");
+      Pet up; up.begin();
+      ck(up.memoHi == 21 && up.advTrips == 7 && up.sumoHi == 33, "a v8 save keeps its records and trips");
+      ck(!up.buffLum && !up.buffOran && !up.buffSoap && !up.lunchMin && !up.spongeMin && !up.careFlags,
+         "with no care effects running");
+      up.saveNow();
+      std::vector<uint8_t> again = slotBytes(newerSlot("plyA", "plyB"));
+      ck(again.size() > 116 && again[19] == 116, "and its next save is a v9 checkpoint");
+    } else ck(false, "could not build a v8 checkpoint");
   }
 
   // A v3 player checkpoint has the passive-bond fields but no quiz record.
@@ -335,10 +364,11 @@ int main() {
 
     const char *slot = newerSlot("plyA", "plyB");
     std::vector<uint8_t> v3 = slotBytes(slot);
-    // fork: 108, not 72 -- v7 appends the fork's game records, v8 the Adventure
-    ck(v3.size() > 108 && v3[19] == 108, "the current player checkpoint has the appended quiz, jukebox, step and fork fields");
-    if (v3.size() > 108 && v3[19] == 108) {
-      v3.erase(v3.begin() + 50, v3.begin() + 108);
+    // fork: 116, not 72 -- v7 appends the fork's game records, v8 the Adventure,
+    // v9 the care items' effects
+    ck(v3.size() > 116 && v3[19] == 116, "the current player checkpoint has the appended quiz, jukebox, step and fork fields");
+    if (v3.size() > 116 && v3[19] == 116) {
+      v3.erase(v3.begin() + 50, v3.begin() + 116);
       v3[19] = 50;
       const uint16_t version = 3;
       memcpy(v3.data() + 4, &version, 2);

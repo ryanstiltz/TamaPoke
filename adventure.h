@@ -115,18 +115,22 @@ inline ItemKey advRollFind(uint8_t site, uint8_t minutes, uint16_t roll) {
 #define ADV_EXTRA_MAX 2
 #define ADV_GOT_MAX (2 + ADV_EXTRA_MAX)
 static const uint8_t ADV_EXTRA_PCT[ADV_DUR_COUNT][ADV_EXTRA_MAX] = { { 35, 0 }, { 60, 20 }, { 100, 40 } };
+// Fork: a packed lunch (a food care item eaten in the half hour before setting
+// off) adds this to each chance.
+static const uint8_t ADV_LUNCH_PCT[ADV_EXTRA_MAX] = { 25, 15 };
 inline uint8_t advExtraMin(uint8_t d) { return ADV_EXTRA_PCT[d][0] >= 100 ? 1 : 0; }
 inline uint8_t advExtraMax(uint8_t d) { return ADV_EXTRA_PCT[d][1] ? 2 : ADV_EXTRA_PCT[d][0] ? 1 : 0; }
 
 // The extra finds for a roll (any 32-bit random number); returns how many.
-inline uint8_t advRollExtras(uint8_t site, uint8_t minutes, uint32_t roll, ItemKey out[ADV_EXTRA_MAX]) {
+inline uint8_t advRollExtras(uint8_t site, uint8_t minutes, uint32_t roll, ItemKey out[ADV_EXTRA_MAX], bool lunch = false) {
   const int8_t d = advDurIndex(minutes);
   uint8_t n = 0;
   if (d < 0 || site >= ADV_SITE_COUNT) return 0;
   uint32_t x = roll;
   for (uint8_t i = 0; i < ADV_EXTRA_MAX; i++) {
     x = x * 1103515245u + 12345u;
-    if ((x >> 16) % 100 >= ADV_EXTRA_PCT[d][i]) break;
+    const uint16_t pct = (uint16_t)ADV_EXTRA_PCT[d][i] + (lunch ? ADV_LUNCH_PCT[i] : 0);
+    if ((x >> 16) % 100 >= pct) break;
     x = x * 1103515245u + 12345u;
     const ItemKey k = advRollFind(site, minutes, (uint16_t)(x >> 16));
     if (k == ITEM_NONE) break;

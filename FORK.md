@@ -150,7 +150,26 @@ eperdeme; features live on their own branches and are merged in from there.
   kind (the four foods, or Soap and Sponge) with how many you have; a tap uses
   one, and the ones you have none of are faded. A dot on the button says the
   bag has some. A short tap still opens the free food picker or the bath.
-  `care_test` pins the items and the half wash, `release_test` the hold.
+  Each item also does something the free buttons cannot:
+  - a lasting effect: Oran Berry, joy drains at half speed for 2 h; Lum
+    Berry, hunger at half speed for 2 h; Soap, fresh for 2 h (no grime, no
+    mess); Sweet Heart, the next training session's gain +25% (rounded up,
+    once); Sweet Apple, +15 energy too. Running effects show as small badges
+    under the step pill; they run down a minute at a time, live and while away.
+  - a packed lunch: any food item eaten in the half hour before an Adventure
+    adds 25 / 15 points to its extra-find chances (a half-hour trip's average
+    extras 0.72 -> 1.15); a Sponge used in the half hour before shortens that
+    trip's walk goal by a quarter. The Adventure page shows both.
+  - a favourite: each creature loves one of the six (from its IVs, so its own
+    through evolution and the box). Using it gives +10 joy and +2 bond on top
+    and a heart, and from then on the profile's FAVOURITES row names it (with
+    the favourite berry beside it); `PM_CAREFAV` keeps the find with the
+    individual. The bag card says whether an item is the favourite.
+  - a streak guard: using any item keeps the care streak through one missed
+    day (shown as a shield badge until it is spent).
+  The effects live in a v9 player checkpoint (116 bytes; a v8 save loads with
+  none running). `care_test` pins the items, effects, favourite, guard, lunch
+  and Sponge; `release_test` the hold; `powerloss_test` the v8 -> v9 load.
 - **Grouped swipe row**: seven stops, `TRAINER . PARTY . BAG . [PET] . OUTING .
   GYMS . DEX`. TRAINER holds the trainer card (one badge page per region), then
   TODAY, then MEDALS; OUTING holds Explore, then Adventure, then its Journal.

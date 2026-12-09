@@ -17,7 +17,13 @@ void sfxPlay(uint8_t){}
 static int bad=0;
 static void ck(bool ok,const char*w){printf("%s  %s\n",ok?"PASS":"FAIL",w); if(!ok)bad++;}
 
-static void fresh(Pet &p) { p.begin(); p.dbgHatchAs(25, false); p.sleeping = false; }
+// Its IVs fixed so its favourite care item is the SPONGE (Pet::favCare), whose
+// checks below do not weigh joy: the favourite's extra joy cannot skew them.
+static void fresh(Pet &p) {
+  p.begin(); p.dbgHatchAs(25, false); p.sleeping = false;
+  p.ivAtk = 4; p.ivDef = p.ivSpe = p.ivHp = 0;
+  p.careFavKnown = false; p.clearCareBuffs(); p.careFlags = 0;
+}
 
 int main(){
   // the catalogue: six care items, usable on the main screen, never in a fight
@@ -82,6 +88,101 @@ int main(){
     ck(p.useCareItem(CARE_SOAP) == Pet::CARE_USED, "washing while asleep is fine");
     Pet egg; egg.begin(); egg.speciesId = -1; egg.fullness = 10;
     ck(egg.useCareItem(CARE_APPLE) == Pet::CARE_CANT, "an egg takes no care items");
+  }
+
+  // ---- fork: what the items do beyond the free buttons ----
+  {
+    Pet p; fresh(p);
+    ck(p.favCare() == CARE_SPONGE, "these IVs make the SPONGE its favourite");
+    p.energy = 50; p.fullness = 10;
+    p.useCareItem(CARE_APPLE);
+    ck(p.energy == 65, "SWEET APPLE: energy +15 as well");
+    ck(p.lunchMin == CARE_LUNCH_MIN, "and any food is a packed lunch for the next half hour");
+    ck(p.careFlags & CF_GUARD, "any care item guards the care streak");
+  }
+  // Lum halves hunger, Oran halves the joy drain, Soap keeps it fresh: live
+  {
+    Pet a; fresh(a); Pet b; fresh(b);
+    a.fullness = b.fullness = 90; a.joy = b.joy = 90; a.hygiene = b.hygiene = 90; a.poops = b.poops = 0;
+    a.fullness = 60; a.useCareItem(CARE_LUM); a.useCareItem(CARE_ORAN); a.hygiene = 50; a.useCareItem(CARE_SOAP);
+    ck(a.buffLum == CARE_BUFF_MIN && a.buffOran == CARE_BUFF_MIN && a.buffSoap == CARE_BUFF_MIN, "Lum, Oran and Soap last two hours");
+    a.fullness = b.fullness = 90; a.joy = b.joy = 90; a.hygiene = b.hygiene = 90; a.poops = b.poops = 0;
+    for (int i = 0; i < 20; i++) { a.dbgTick(); b.dbgTick(); }
+    printf("  20 min: with  food %u joy %u hyg %u poops %u | without food %u joy %u hyg %u\n",
+           a.fullness, a.joy, a.hygiene, a.poops, b.fullness, b.joy, b.hygiene);
+    ck(90 - a.fullness == 20 && 90 - b.fullness == 40, "a Lum Berry: hunger at half speed");
+    ck(90 - a.joy <= (90 - b.joy + 1) / 2 + 1 && a.joy > b.joy, "an Oran Berry: the joy drain about halved");
+    ck(a.hygiene == 90 && a.poops == 0, "a Soap: no grime and no mess while fresh");
+    ck(a.buffLum == CARE_BUFF_MIN - 20, "and they run down a minute at a time");
+  }
+  // ... and the same while away (the offline catch-up)
+  {
+    Pet a; fresh(a); Pet b; fresh(b);
+    const uint32_t T0 = CLOCK_EPOCH_FLOOR + 1000000UL;
+    a.setClock(T0); b.setClock(T0);
+    a.fullness = 60; a.useCareItem(CARE_LUM);
+    a.fullness = b.fullness = 90; a.joy = b.joy = 90;
+    a.syncClock(T0 + 30 * 60); b.syncClock(T0 + 30 * 60);
+    printf("  30 min away: with Lum food %u, without %u\n", a.fullness, b.fullness);
+    ck(a.fullness > b.fullness && 90 - a.fullness <= (90 - b.fullness) / 2 + 1, "away, a Lum Berry halves the hunger too");
+  }
+  // the Sweet Heart: the next training session +25%, once
+  {
+    Pet p; fresh(p); p.ivAtk = 31; p.trAtk = 0; p.joy = 20;
+    p.useCareItem(CARE_SWEET);
+    ck(p.careFlags & CF_SWEET, "a Sweet Heart is waiting for the next training");
+    const uint8_t g = p.trainStrength(40);   // 10 plain
+    ck(g == 13 && !(p.careFlags & CF_SWEET), "it gives +25% (10 -> 13) and is spent");
+    ck(p.trainStrength(40) == 10, "the session after is plain again");
+  }
+  // the favourite care item
+  {
+    Pet p; fresh(p); p.hygiene = 20; p.joy = 40;
+    const uint8_t bond0 = p.bond;
+    ck(!p.careFavKnown, "the favourite is not known at first");
+    p.useCareItem(CARE_SPONGE);
+    ck(p.lastCareFav && p.careFavKnown, "using it finds it");
+    ck(p.joy == 40 + CARE_FAV_ITEM_JOY, "and it is happier for it (+10 joy)");
+    ck(p.bond == bond0 + 3 + CARE_FAV_ITEM_BOND, "and the bond grows more (+3 +2)");
+    Pet q; fresh(q); q.joy = 40; q.fullness = 10;
+    q.useCareItem(CARE_APPLE);
+    ck(!q.lastCareFav && !q.careFavKnown && q.joy == 45, "another item is just itself");
+    PartyMon m = p.toPartyMon();
+    ck(m.careFav(), "the find is kept with the individual (PM_CAREFAV)");
+  }
+  // the streak guard: one missed day forgiven
+  {
+    Pet p; fresh(p);
+    const uint32_t D = 20000;
+    p.dbgSetSeen(D * 86400UL + 36000); p.lastCareDay = 0; p.streak = 0; p.careFlags = 0;
+    p.clean();                                      // the day's care (the free wash)
+    ck(p.streak == 1 && !(p.careFlags & CF_GUARD), "day 1: streak 1, and a free wash guards nothing");
+    p.fullness = 10; p.useCareItem(CARE_APPLE);     // guarded
+    p.dbgSetSeen((D + 2) * 86400UL + 36000);        // a day missed
+    p.clean();
+    ck(p.streak == 2 && !(p.careFlags & CF_GUARD), "a missed day with the guard: the streak carries on, the guard is spent");
+    p.dbgSetSeen((D + 4) * 86400UL + 36000);        // another missed, unguarded
+    p.clean();
+    ck(p.streak == 1, "a missed day without it: the streak starts over");
+  }
+  // the packed lunch and the Sponge on an Adventure
+  {
+    uint32_t plain = 0, lunch = 0;
+    for (uint32_t r = 0; r < 40000; r++) {
+      ItemKey ex[ADV_EXTRA_MAX];
+      plain += advRollExtras(ADV_SITE_FOREST, 30, r * 2654435761u, ex, false);
+      lunch += advRollExtras(ADV_SITE_FOREST, 30, r * 2654435761u, ex, true);
+    }
+    printf("  half-hour trip extras: plain %.2f, with lunch %.2f\n", plain / 40000.0, lunch / 40000.0);
+    ck(lunch > plain * 13 / 10, "a packed lunch brings noticeably more extra finds");
+    Pet p; fresh(p); p.energy = 90; p.lastSeenEpoch = 1765000000u; p.hygiene = 30;
+    p.useCareItem(CARE_SPONGE);
+    ck(p.spongeMin == CARE_SPONGE_MIN, "a Sponge is good for the next half hour");
+    p.advStart(ADV_SITE_COAST, 60, 1765000000u, 1, 2, 3);
+    ck(p.advGoal() == 750 && p.spongeMin == 0, "the trip's walk goal is a quarter shorter (1,000 -> 750), and it is spent");
+    ItemKey out[ADV_GOT_MAX];
+    p.advClaim(1765000000u + 3700, out);
+    ck(!(p.careFlags & CF_TRIP_SPONGE), "and gone when the trip is over");
   }
   printf("%s\n", bad ? "FAILURES" : "all good");
   return bad;

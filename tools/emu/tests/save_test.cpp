@@ -89,6 +89,8 @@ int main(){
   pet.braceHi = 23; pet.sumoHi = 31; pet.strikeHi = 19; pet.catchHi = 27; pet.balHi = 25;
   pet.advEnd = 1765001800u; pet.advSite = ADV_SITE_SNOW; pet.advMinutes = 60;   // fork: v8, a trip under way
   pet.advFind = IT_CARBOS; pet.advBonus = IT_POTION; pet.advSteps = 640; pet.advTrips = 9; pet.advExtra[0] = IT_IRON; pet.advExtra[1] = IT_JUDGELENS;
+  pet.buffLum = 77; pet.buffOran = 5; pet.buffSoap = 120; pet.lunchMin = 12; pet.spongeMin = 30;
+  pet.careFlags = CF_SWEET | CF_GUARD | CF_TRIP_SPONGE;
   pet.bond = 77; pet.careMistakes = 2; pet.weight = 55;
   pet.dexReg[0] = 0x5A; pet.dexReg[9] = 0xC3; pet.dexShinyReg[3] = 0x11;
   for (int i=0;i<PARTY_SLOTS;i++){ PartyMon m; m.dex=20+i*7; m.level=40+i;
@@ -228,6 +230,8 @@ int main(){
   ck(p2.advEnd==1765001800u && p2.advSite==ADV_SITE_SNOW && p2.advMinutes==60 && p2.advFind==IT_CARBOS &&
      p2.advBonus==IT_POTION && p2.advSteps==640 && p2.advTrips==9 &&
      p2.advExtra[0]==IT_IRON && p2.advExtra[1]==IT_JUDGELENS, "an Adventure under way survives a restart (v8), extra finds too");
+  ck(p2.buffLum==77 && p2.buffOran==5 && p2.buffSoap==120 && p2.lunchMin==12 && p2.spongeMin==30 &&
+     p2.careFlags==(CF_SWEET | CF_GUARD | CF_TRIP_SPONGE), "care items' effects survive a restart (v9)");
   ck(p2.bond==77 && p2.careMistakes==2 && p2.weight==55, "bond, mistakes, weight");
   // A superset, not an equality: begin() re-registers the LIVE species on every
   // load (pet.cpp:1011, seeding the dex for saves older than it existed), so

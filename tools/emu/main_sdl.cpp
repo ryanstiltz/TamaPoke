@@ -261,6 +261,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     cardOpen = true; cardPage = 0;
     strcpy(pet.nick, "DRAGOON"); pet.streak = 7; pet.bestStreak = 12; pet.bond = 100;
     if (getenv("TP_JUDGED")) pet.judged = true;
+    if (getenv("TP_CAREFAV")) { pet.careFavKnown = true; pet.berryKnown = true; }
     pet.berryKnown = true; pet.realAgeMin = 3 * 1440 + 200;
   }
   else if (!strcmp(screen, "today"))  { medalsOpen = true; medalsPage = 0; }
@@ -512,6 +513,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     if (!strncmp(screen, "bagpage", 7) && *w) bagPage = (uint8_t)(atoi(w) - 1);
     if (!strncmp(screen, "baginfo", 7)) bagInfo = (ItemKey)(*w ? atoi(w) : IT_GREATBALL);
     if (getenv("TP_JUDGED")) pet.judged = true;   // fork: the card as a judged creature sees it
+    if (getenv("TP_CAREFAV")) { pet.careFavKnown = true; pet.berryKnown = true; }
   }
   else if (!strcmp(screen, "sumo")) { startSumoGame(); }
   else if (!strncmp(screen, "fish", 4) && (!screen[4] || (screen[4] >= '0' && screen[4] <= '5'))) {
@@ -563,6 +565,12 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
       party.replaceAt(i, m);
     }
     if (!strcmp(screen, "partyfull")) partyPick = true;
+  }
+  else if (!strcmp(screen, "carebuffs")) {   // fork: every care effect running, and the guard
+    pet.buffOran = pet.buffLum = pet.buffSoap = 90; pet.careFlags = CF_SWEET | CF_GUARD;
+  }
+  else if (!strcmp(screen, "advlunch")) {    // fork: the plan page with a packed lunch and a Sponge
+    pet.lunchMin = 20; pet.spongeMin = 20; advOpen = true; advPickSite = 1; advPickDur = 2;
   }
   else if (!strcmp(screen, "carefood") || !strcmp(screen, "carewash")) {   // fork: FOOD / BATH held
     bag.add(IT_SWEETAPPLE, 2); bag.add(IT_ORANBERRY, 5); bag.add(IT_SWEETHEART, 1); bag.add(IT_SOAP, 3);

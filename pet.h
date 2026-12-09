@@ -227,6 +227,14 @@ bool speciesShowable(int16_t d);
 // Fork: what Explore costs and what a result does to the pet.
 #define EXPLORE_ENERGY 3
 #define CLEAN_HYG 50        // fork: the free wash, hygiene gained (two from filthy)
+// Fork: what care items do beyond the free buttons (see items.h).
+#define CARE_BUFF_MIN 120   // Oran / Lum / Soap: their lasting effect, minutes
+#define CARE_LUNCH_MIN 30   // a food item is a packed lunch for an Adventure this long
+#define CARE_SPONGE_MIN 30  // a Sponge shortens the next Adventure's walk if it starts this soon
+#define CARE_FAV_ITEM_JOY 10
+#define CARE_FAV_ITEM_BOND 2
+#define CARE_SWEET_PCT 25   // a Sweet Heart: the next training session's gain +25%
+enum : uint8_t { CF_SWEET = 0x01, CF_GUARD = 0x02, CF_TRIP_SPONGE = 0x04 };
 #define EXPLORE_WIN_JOY 8
 #define EXPLORE_WIN_BOND 2
 #define EXPLORE_LOSE_JOY 10
@@ -280,6 +288,23 @@ public:
   // minutes, each time handing out a blessed egg nobody raised.
   bool farewellDone = false;
   bool judged = false;   // fork: its JUDGE page is open (PM_JUDGED in a record)
+  // Fork: care items' lasting effects (minutes left; player state, v9) and flags.
+  bool careFavKnown = false;        // found its favourite care item (PM_CAREFAV)
+  uint8_t buffLum = 0, buffOran = 0, buffSoap = 0;
+  uint8_t lunchMin = 0, spongeMin = 0;
+  uint8_t careFlags = 0;            // CF_*
+  bool lastCareFav = false;         // the last care item used was its favourite (for the UI)
+  // Its favourite care item (CARE_*): from its IVs, so it is the individual's,
+  // and stays through evolution, the box and back.
+  uint8_t favCare() const { return (uint8_t)(((uint16_t)ivAtk + 2u * ivDef + 3u * ivSpe + 5u * ivHp + 1u) % CARE_COUNT); }
+  void careBuffTick();
+  void clearCareBuffs();
+  uint8_t sweetBoost(uint8_t gain);
+  // The trip's walk goal: a Sponge before setting off takes a quarter off.
+  uint16_t advGoal() const {
+    const uint16_t g = advStepGoal(advMinutes);
+    return (careFlags & CF_TRIP_SPONGE) ? (uint16_t)(g * 3 / 4) : g;
+  }
   bool shiny = false;       // variante de color rara (se sortea en el huevo)
   uint32_t ageMinutes = 0;
   // Real minutes alive and active, whatever the level speed (see PartyMon). The
@@ -458,7 +483,7 @@ public:
   bool advActive(uint32_t now) const { return advEnd && now && now < advEnd; }
   bool advReady(uint32_t now) const { return advEnd && now && now >= advEnd; }
   uint32_t advLeft(uint32_t now) const { return advActive(now) ? advEnd - now : 0; }
-  bool advBonusEarned() const { return advSteps >= advStepGoal(advMinutes) && advStepGoal(advMinutes); }
+  bool advBonusEarned() const { const uint16_t g = advGoal(); return g && advSteps >= g; }
   uint8_t advCanStart(uint8_t minutes, uint32_t now) const;
   bool advStart(uint8_t site, uint8_t minutes, uint32_t now, uint16_t roll, uint16_t bonusRoll, uint32_t extraRoll);
   uint8_t advClaim(uint32_t now, ItemKey out[ADV_GOT_MAX]);   // the finds (1..4, the walk bonus last); 0 if not back yet

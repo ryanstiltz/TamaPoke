@@ -5918,12 +5918,24 @@ static void renderAdvPlan(uint32_t now) {
 
   char w[40];
   if (gStepCounterEnabled)
-    snprintf(w, sizeof(w), T(S_ADV_WALK_FMT), 0u, (unsigned)ADV_STEP_GOAL[advPickDur]);
+    snprintf(w, sizeof(w), T(S_ADV_WALK_FMT), 0u,
+             (unsigned)(pet.spongeMin ? ADV_STEP_GOAL[advPickDur] * 3 / 4 : ADV_STEP_GOAL[advPickDur]));
   else
     snprintf(w, sizeof(w), "%s", T(S_ADV_STEPS_OFF));
   int ww = (int)strlen(w) * 12 + 28;
   advCard(CX - ww / 2, 372, ww, 28, UI_BG_DAY, UI_INK);   // fork: up 6 for the back pill
   advText(w, CX, 379, 2, UI_INK);
+  // fork: what care items lend the next trip: a Sponge (a shorter walk, by the
+  // walk goal) and a packed lunch (more extra finds, by GO)
+  if (pet.spongeMin) {
+    gfx->fillCircle(CX - ww / 2 - 16, 386, 14, UI_WHITE);
+    gfx->drawCircle(CX - ww / 2 - 16, 386, 14, UI_INK);
+    drawItemIcon(IT_SPONGE, CX - ww / 2 - 16, 386, 1);
+  }
+  if (pet.lunchMin) {
+    gfx->fillCircle(ADV_CARD_X + ADV_CARD_W - 30, ADV_GO_Y + ADV_GO_H / 2, 16, UI_WHITE);
+    drawItemIcon(IT_SWEETAPPLE, ADV_CARD_X + ADV_CARD_W - 30, ADV_GO_Y + ADV_GO_H / 2, 1);
+  }
 }
 
 static void renderAdvTrip(uint32_t now) {
@@ -5959,7 +5971,7 @@ static void renderAdvTrip(uint32_t now) {
   }
 
   // the walk bonus
-  uint16_t goal = advStepGoal(pet.advMinutes);
+  uint16_t goal = pet.advGoal();   // fork: a Sponge before setting off shortens it
   advCard(98, 238, 270, 34, UI_BG_DAY, UI_INK);
   if (goal) {
     int fw = (int)((uint32_t)266 * (pet.advSteps > goal ? goal : pet.advSteps) / goal);
@@ -6330,6 +6342,7 @@ void render() {
     drawHeader(name, gNight ? UI_INK_NIGHT : d.accent, statusMsg());
     drawStreakBadge();
     drawStepPill();
+    drawCareBuffs();
     drawPet();
     drawEatFood();
     drawBath();
@@ -7639,15 +7652,26 @@ void renderCardProfile() {
         pfHeart(bx - 20, y + PF_ROW_H / 2 - 5, pink);
         break;
       }
-      case 2: {   // the favourite food, drawn as the feed menu draws it
-        if (!pet.berryKnown) {
+      case 2: {   // fork: its favourites: the care item by name, the berry beside it
+        static const ItemKey CARE_KEY[CARE_COUNT] = { IT_SWEETAPPLE, IT_ORANBERRY, IT_LUMBERRY,
+                                                      IT_SWEETHEART, IT_SOAP, IT_SPONGE };
+        int left;
+        if (!pet.careFavKnown) {
+          left = vr - uiTextWidth(UIT_SMALL, "???");
           uiDrawTextRight(vr, y, PF_ROW_H, 150, UIT_SMALL, UIT_TINY, "???", UI_INK_SOFT);
         } else {
+          const ItemKey k = CARE_KEY[pet.favCare()];
+          int nw = uiTextWidth(UIT_SMALL, itemEntry(k).name);
+          if (nw > 130) nw = 130;
+          uiDrawTextRight(vr, y, PF_ROW_H, 130, UIT_SMALL, UIT_TINY, itemEntry(k).name, UI_INK);
+          drawItemIcon(k, vr - nw - 16, y + PF_ROW_H / 2, 1);
+          left = vr - nw - 30;
+        }
+        if (pet.berryKnown) {   // the favourite berry, as the feed menu draws it
           static const ItemKey FAV[3] = { IT_SWEETAPPLE, IT_ORANBERRY, IT_LUMBERRY };
           const ItemKey k = FAV[pet.lovesBerry(0) ? 0 : pet.lovesBerry(1) ? 1 : 2];
-          const int nw = uiTextWidth(UIT_SMALL, itemEntry(k).name);
-          uiDrawTextRight(vr, y, PF_ROW_H, 150, UIT_SMALL, UIT_TINY, itemEntry(k).name, UI_INK);
-          drawItemIcon(k, vr - (nw < 150 ? nw : 150) - 16, y + PF_ROW_H / 2, 1);
+          gfx->drawFastVLine(left - 8, y + 4, PF_ROW_H - 8, UI_TRACK);
+          drawItemIcon(k, left - 24, y + PF_ROW_H / 2, 1);
         }
         break;
       }
@@ -13181,26 +13205,35 @@ static int bagInfoLines(ItemKey k, char out[3][56]) {
       break;
     }
     case IC_CARE: {
-      const CareFx &fx = CARE_FX[e.param < CARE_COUNT ? e.param : 0];
-      char a[56] = "", b[56] = "";
-      int al = 0, bl = 0;
+      const uint8_t care = e.param < CARE_COUNT ? (uint8_t)e.param : 0;
+      const CareFx &fx = CARE_FX[care];
+      // line 1: what it does now; line 2: what it leaves behind (fork); line 3:
+      // whether it is the favourite
+      char a[56] = "";
+      int al = 0;
       if (fx.food) al += snprintf(a + al, sizeof(a) - al, "%sFood +%d", al ? ", " : "", fx.food);
       if (fx.joy) al += snprintf(a + al, sizeof(a) - al, "%sJoy +%d", al ? ", " : "", fx.joy);
       if (fx.hyg >= 100) al += snprintf(a + al, sizeof(a) - al, "%sHygiene full", al ? ", " : "");
       else if (fx.hyg) al += snprintf(a + al, sizeof(a) - al, "%sHygiene +%d", al ? ", " : "", fx.hyg);
-      if (fx.clean) bl += snprintf(b + bl, sizeof(b) - bl, "%sclears mess", bl ? ", " : "");
-      if (fx.bond) bl += snprintf(b + bl, sizeof(b) - bl, "%sBond +%d", bl ? ", " : "", fx.bond);
-      if (fx.weight) bl += snprintf(b + bl, sizeof(b) - bl, "%sWeight +%d", bl ? ", " : "", fx.weight);
-      if (b[0] >= 'a' && b[0] <= 'z') b[0] -= 32;
+      if (fx.bond) al += snprintf(a + al, sizeof(a) - al, "%sBond +%d", al ? ", " : "", fx.bond);
+      if (fx.weight) al += snprintf(a + al, sizeof(a) - al, "%sWeight +%d", al ? ", " : "", fx.weight);
       if (a[0]) snprintf(out[n++], 56, "%s", a);
-      if (b[0]) snprintf(out[n++], 56, "%s", b);
-      if (fx.berry) {
-        if (!pet.berryKnown) snprintf(out[n++], 56, "If it's the favourite: more!");
-        else if (pet.lovesBerry(fx.berry)) snprintf(out[n++], 56, "Its favourite: +%d food +%d joy", CARE_FAV_FOOD, CARE_FAV_JOY);
-        else snprintf(out[n++], 56, "Not its favourite berry");
-      } else if (fx.food && n < 3) {
-        snprintf(out[n++], 56, "Can't eat while asleep");
-      }
+      static const char *const LASTS[CARE_COUNT] = {
+        "Energy +15 too. Lunch for a trip",        // SWEET APPLE
+        "Joy drains half as fast for 2 h",         // ORAN
+        "Hunger drains half as fast for 2 h",      // LUM
+        "Next training session +25%",              // SWEET HEART
+        "Stays fresh for 2 h: no mess",            // SOAP
+        "Next trip's walk goal 25% shorter",       // SPONGE
+      };
+      snprintf(out[n++], 56, "%s", LASTS[care]);
+      if (pet.isEgg()) snprintf(out[n++], 56, "Not until it hatches");
+      else if (pet.careFavKnown && pet.favCare() == care)
+        snprintf(out[n++], 56, "Its favourite! Joy +%d, Bond +%d", CARE_FAV_ITEM_JOY, CARE_FAV_ITEM_BOND);
+      else if (!pet.careFavKnown) snprintf(out[n++], 56, "Could this be its favourite?");
+      else if (fx.berry && pet.berryKnown && pet.lovesBerry(fx.berry))
+        snprintf(out[n++], 56, "Its berry: +%d food +%d joy", CARE_FAV_FOOD, CARE_FAV_JOY);
+      else if (fx.food) snprintf(out[n++], 56, "Can't eat while asleep");
       break;
     }
     case IC_JUDGE:
@@ -13319,7 +13352,8 @@ static void bagUse(ItemKey k) {
   }
   bag.consume(k);
   sfxPlay(e.category == IC_CARE && CARE_FX[e.param % CARE_COUNT].food ? SFX_EAT : SFX_HEART);
-  bagSay(T(S_ITEM_USED), e.name);
+  if (e.category == IC_CARE && pet.lastCareFav) bagSay("%s", "Its favourite! It loved that");
+  else bagSay(T(S_ITEM_USED), e.name);
   bagInfo = ITEM_NONE;
 }
 
@@ -14958,6 +14992,35 @@ void drawBars() {
   drawCareArc(1, T(S_BAR_JOY), pet.joy);
   drawCareArc(2, T(S_BAR_ENE), pet.energy);
   drawCareArc(3, T(S_BAR_HYG), pet.hygiene);
+}
+
+// Fork: what care items have running, a row of small badges under the step
+// pill: an Oran Berry (joy holds), a Lum Berry (hunger holds), a Soap (fresh),
+// a Sweet Heart (the next training +25%), and a shield while the care streak
+// is guarded. The Adventure page shows the lunch and the Sponge.
+static void sumoShield(int x, int y);
+void drawCareBuffs() {
+  ItemKey row[4];
+  int n = 0;
+  if (pet.buffOran) row[n++] = IT_ORANBERRY;
+  if (pet.buffLum) row[n++] = IT_LUMBERRY;
+  if (pet.buffSoap) row[n++] = IT_SOAP;
+  if (pet.careFlags & CF_SWEET) row[n++] = IT_SWEETHEART;
+  const bool guard = (pet.careFlags & CF_GUARD) != 0;
+  const int total = n + (guard ? 1 : 0);
+  if (!total) return;
+  const int gap = 30, y = 154;
+  int x = CX - (total - 1) * gap / 2;
+  for (int i = 0; i < n; i++, x += gap) {
+    gfx->fillCircle(x, y, 13, UI_WHITE);
+    gfx->drawCircle(x, y, 13, inkColor());
+    drawItemIcon(row[i], x, y, 1);
+  }
+  if (guard) {
+    gfx->fillCircle(x, y, 13, UI_WHITE);
+    gfx->drawCircle(x, y, 13, inkColor());
+    sumoShield(x, y - 1);
+  }
 }
 
 void drawButtons() {
