@@ -300,7 +300,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     roomClearAll(); roomRewardTick();
   }
   else if (!strncmp(screen, "room", 4)) {   // fork: the trainer's room: room, roomnight, roomedit, roompick, roomdolls, roomwall, roomfriends, roomstart
-    extern bool roomOpen, roomEdit, roomPick, roomFriends; extern int8_t roomSel; extern uint8_t roomPickCat;
+    extern bool roomOpen, roomEdit, roomPick, roomFriends; extern int8_t roomSel; extern uint8_t roomPickCat, roomPickPage;
     void roomActorsSimulate(uint32_t ms);
     // two of the party to share it, and a third left out today
     { const int16_t D[4] = { 25, 133, 7, 39 }; const char *NK[4] = { "SPARKY", "", "", "PUFF" };
@@ -350,6 +350,22 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     if (!strcmp(screen, "roompick")) { roomEdit = true; roomPick = true; roomPickCat = FC_CHAIR; }
     if (!strcmp(screen, "roomdolls")) { roomEdit = true; roomPick = true; roomPickCat = FC_DOLL; }
     if (!strcmp(screen, "roomwall")) { roomEdit = true; roomPick = true; roomPickCat = FC_WALLPAPER; }
+    if (!strncmp(screen, "roomnew", 7)) {   // fork: the later pieces: metal posters, wall paints, floors
+      const int v = screen[7] ? screen[7] - '1' : 0;
+      const uint16_t WALL[3] = { FURN_NAVY_PAINT_WALL, FURN_SKY_CLOUD_WALL, FURN_LILAC_HARLEQUIN_WALL };
+      const uint16_t FLOOR[3] = { FURN_OAK_CHEVRON_FLOOR, FURN_WHITE_MARBLE_FLOOR, FURN_WALNUT_PARQUET_FLOOR };
+      const uint16_t A[3] = { FURN_STEEL_BOLT_METAL_POSTER, FURN_COPPER_ROUND_METAL_SIGN, FURN_SAGE_LEAF_METAL_POSTER };
+      const uint16_t B[3] = { FURN_RED_WIDE_METAL_POSTER, FURN_NAVY_WIDE_METAL_POSTER, FURN_RED_WIDE_METAL_POSTER };
+      const uint16_t C[3] = { FURN_BLACK_FLAME_METAL_POSTER, FURN_NAVY_WAVE_METAL_POSTER, FURN_TEAL_WAVE_METAL_POSTER };
+      for (uint16_t k = 0; k < FURN_COUNT; k++) if (!furnOwned(k)) furnGive(k);
+      for (int i = room().n - 1; i >= 0; i--) if (furnLayer(room().item[i].kind) == FL_WALL) roomStore(i);
+      roomApply(WALL[v]); roomApply(FLOOR[v]);
+      roomPlace(A[v], 2, 0); roomPlace(FURN_PINK_WINDOW, 3, 0); roomPlace(C[v], 4, 0); roomPlace(B[v], 5, 0);
+      roomActorsSimulate(6000);
+    }
+    if (!strcmp(screen, "roompickart")) { for (uint16_t k = 119; k < FURN_COUNT; k++) furnGive(k); roomEdit = true; roomPick = true; roomPickCat = FC_WALLART; roomPickPage = 1; }
+    if (!strcmp(screen, "roompickfloor")) { roomEdit = true; roomPick = true; roomPickCat = FC_FLOOR; roomPickPage = 1; }
+    if (!strcmp(screen, "roompickpaper")) { for (uint16_t k = 119; k < FURN_COUNT; k++) furnGive(k); roomEdit = true; roomPick = true; roomPickCat = FC_WALLPAPER; roomPickPage = 1; }
     if (!strcmp(screen, "roomstart")) {   // a new player's room
       for (int i = room().n - 1; i >= 0; i--) roomStore(i);
       roomClearAll(); roomCheckRewards();

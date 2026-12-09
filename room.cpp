@@ -297,6 +297,19 @@ static const RoomReward ROOM_REWARD[] = {
   G(RW_HATCHED, 1, CARE, 0), G(RW_HATCHED, 2, CARE, 1), G(RW_HATCHED, 3, CARE, 2), G(RW_HATCHED, 5, CARE, 3),
   G(RW_HATCHED, 8, CARE, 4), G(RW_HATCHED, 12, CARE, 5), G(RW_HATCHED, 16, CARE, 6), G(RW_HATCHED, 20, CARE, 7),
   G(RW_HATCHED, 25, CARE, 8), G(RW_HATCHED, 30, CARE, 9), G(RW_HATCHED, 40, CARE, 10), G(RW_HATCHED, 50, CARE, 11),
+  // ---- added later (an old save is paid for what it has already done)
+  // metal posters: the Battle Tower in between its other prizes, and the weekly challenge
+  G(RW_TOWER, 2, METAL, 0), G(RW_TOWER, 4, METAL, 1), G(RW_TOWER, 6, METAL, 2), G(RW_TOWER, 8, METAL, 3),
+  G(RW_TOWER, 12, METAL, 4), G(RW_TOWER, 17, METAL, 5), G(RW_TOWER, 25, METAL, 6), G(RW_TOWER, 40, METAL, 7),
+  G(RW_WEEKLY, 4, METAL, 8), G(RW_WEEKLY, 10, METAL, 9),
+  // wall paints: the care streak, eggs and medals
+  G(RW_STREAK, 5, PAINT, 0), G(RW_STREAK, 10, PAINT, 1), G(RW_STREAK, 45, PAINT, 2), G(RW_STREAK, 75, PAINT, 3),
+  G(RW_STREAK, 125, PAINT, 4), G(RW_HATCHED, 4, PAINT, 5), G(RW_HATCHED, 10, PAINT, 6), G(RW_MEDALS, 1, PAINT, 7),
+  G(RW_MEDALS, 4, PAINT, 8), G(RW_MEDALS, 8, PAINT, 9),
+  // floors: the dex and Adventure trips
+  G(RW_DEX, 15, FLOORS, 0), G(RW_DEX, 50, FLOORS, 1), G(RW_DEX, 120, FLOORS, 2), G(RW_DEX, 175, FLOORS, 3),
+  G(RW_DEX, 225, FLOORS, 4), G(RW_TRIPS, 2, FLOORS, 5), G(RW_TRIPS, 8, FLOORS, 6), G(RW_TRIPS, 25, FLOORS, 7),
+  G(RW_DEX, 275, FLOORS, 8), G(RW_TRIPS, 50, FLOORS, 9),
 };
 #undef RG
 #undef G

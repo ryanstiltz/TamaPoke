@@ -231,6 +231,11 @@ int main() {
      "the best care streak of 15: the rows up to 14");
   ck(furnOwned(FURN_BLUE_STAR_POSTER) == 1 && furnOwned(FURN_GOLD_PAINTING) == 1 && furnOwned(FURN_BLUE_DOUBLE_WINDOW) == 0,
      "six medals: the rows up to six");
+  ck(furnOwned(FURN_PEACH_PAINT_WALL) == 1 && furnOwned(FURN_SAGE_PAINT_WALL) == 1 && furnOwned(FURN_LILAC_HARLEQUIN_WALL) == 0,
+     "the later wall paints: the streak's (5 and 10 days, not 45)");
+  ck(furnOwned(FURN_PEACH_SPONGE_WALL) == 1 && furnOwned(FURN_SKY_CLOUD_WALL) == 1 && furnOwned(FURN_MINT_PAINT_WALL) == 0,
+     "and the medals' (1 and 4, not 8)");
+  ck(furnOwned(FURN_STEEL_BOLT_METAL_POSTER) == 0 && furnOwned(FURN_OAK_CHEVRON_FLOOR) == 0, "no Tower, no dex yet: no metal posters, no new floors");
   ck(furnOwned(FURN_GREEN_TENT) == 0 && furnOwned(FURN_GOLD_TROPHY) == 0, "no champion yet: no tent, no trophy");
   ck((furnOwned(FURN_WHITE_SMALL_TABLE) == 1) == (p.dexCountIn(DEXV_HATCHED, false, 1, DEX_COUNT) >= 1),
      "a species raised from an egg: the care row's first piece");
@@ -258,6 +263,9 @@ int main() {
        "the floor lamp: the best care streak, 15 of 21 days");
     ck(roomHow(FURN_GOLD_TROPHY, &h) && h.src == RW_CHAMP && h.hard && h.region == 0,
        "a gold trophy: the next champion on HARD not yet beaten (regions 2 and 4 are)");
+    ck(roomHow(FURN_STEEL_BOLT_METAL_POSTER, &h) && h.src == RW_TOWER && h.have == 1 && h.need == 2,
+       "a metal poster: the Tower's best streak, 1 of 2");
+    ck(roomHow(FURN_STEEL_METAL_FLOOR, &h) && h.src == RW_DEX && h.need == 225, "the diamond plate: 225 species");
     ck(roomHow(FURN_BLUE_PENNANT, &h) && h.src == RW_REMATCH && h.region == 3 && h.have == 0 && h.need == 1,
        "a pennant: a rematch won in its region");
     bool all = true;

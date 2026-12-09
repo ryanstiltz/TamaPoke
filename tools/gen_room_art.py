@@ -69,6 +69,12 @@ COLOURS = [
     ('SAND',   (232, 210, 160)),
     ('GOLD',   (240, 196, 72)),
     ('SILVER', (190, 196, 210)),
+    ('PEACH',  (246, 188, 150)),
+    ('NAVY',   (64, 80, 146)),
+    ('COPPER', (198, 120, 74)),
+    ('STEEL',  (142, 158, 178)),
+    ('SAGE',   (162, 186, 142)),
+    ('MAROON', (156, 62, 76)),
 ]
 CI = {c[0]: i for i, c in enumerate(COLOURS)}
 
@@ -732,6 +738,167 @@ def _(a):
     for (x, y, w, h) in ((0, 0, 20, 14), (20, 0, 28, 14), (0, 14, 12, 18), (12, 14, 22, 18), (34, 14, 14, 18), (0, 32, 26, 16), (26, 32, 22, 16)):
         a.rect(x, y, w, 1, S); a.rect(x, y, 1, h, S); a.rect(x + 1, y + 1, w - 2, 1, L)
 
+# ---- added later (shapes are append-only too): metal posters, wall paints, floors
+# A metal poster: a tin sheet with a rolled edge, a rivet in each corner and a
+# sheen across it, the motif in its own fixed colours.
+RIVET, RIVET_D = (226, 228, 234), (96, 96, 110)
+def tin(a, x, y, w, h):
+    a.rect(x, y, w, h, O); a.rect(x + 1, y + 1, w - 2, h - 2, B)
+    a.rect(x + 1, y + 1, w - 2, 1, H); a.rect(x + 1, y + 2, 1, h - 3, L)
+    a.rect(x + 1, y + h - 2, w - 2, 1, S); a.rect(x + w - 2, y + 2, 1, h - 3, S)
+    for k in range(4):   # the sheen: two thin diagonal glints
+        a.px(x + w - 6 + k, y + 6 - k, L); a.px(x + w - 9 + k, y + 8 - k, L)
+    for rx, ry in ((x + 2, y + 2), (x + w - 3, y + 2), (x + 2, y + h - 3), (x + w - 3, y + h - 3)):
+        a.px(rx, ry, RIVET); a.px(rx + 1, ry + 1, RIVET_D)
+def metal_poster(key, name, w=1):
+    return shape(key, name, 'WALLART', w, 1, 'WALL', size=(24 * w, WALL_H))
+@metal_poster('BOLT METAL POSTER', 'BOLT METAL POSTER')
+def _(a):
+    x, y = 3, 17; tin(a, x, y, 18, 25)
+    a.poly([(x + 11, y + 4), (x + 5, y + 13), (x + 9, y + 13), (x + 7, y + 21), (x + 13, y + 10), (x + 9, y + 10)], (250, 214, 72), O)
+@metal_poster('FLAME METAL POSTER', 'FLAME METAL POSTER')
+def _(a):
+    x, y = 3, 17; tin(a, x, y, 18, 25)
+    a.poly([(x + 9, y + 4), (x + 14, y + 12), (x + 14, y + 17), (x + 9, y + 21), (x + 4, y + 17), (x + 4, y + 12), (x + 7, y + 9), (x + 8, y + 13)], (236, 96, 60), O)
+    a.poly([(x + 9, y + 10), (x + 12, y + 15), (x + 11, y + 19), (x + 7, y + 19), (x + 6, y + 15)], (250, 170, 70))
+    a.poly([(x + 9, y + 14), (x + 10, y + 17), (x + 8, y + 18)], (252, 230, 120))
+@metal_poster('WAVE METAL POSTER', 'WAVE METAL POSTER')
+def _(a):
+    x, y = 3, 17; tin(a, x, y, 18, 25)
+    sea, foam = (90, 170, 226), (236, 246, 252)
+    a.rect(x + 3, y + 12, 12, 9, sea)
+    for k in range(12):
+        wy = y + 11 + round(1.5 * math.sin(k * 0.9))
+        a.px(x + 3 + k, wy, foam); a.px(x + 3 + k, y + 16 + round(1.2 * math.sin(k * 0.9 + 2)), foam)
+    a.ellipse((x + 10, y + 4, x + 14, y + 8), (250, 220, 110))
+@metal_poster('LEAF METAL POSTER', 'LEAF METAL POSTER')
+def _(a):
+    x, y = 3, 17; tin(a, x, y, 18, 25)
+    a.poly([(x + 9, y + 3), (x + 14, y + 9), (x + 13, y + 16), (x + 9, y + 20), (x + 5, y + 16), (x + 4, y + 9)], (96, 176, 92), O)
+    a.line([(x + 9, y + 6), (x + 9, y + 22)], (60, 110, 60))
+    for k in (9, 13): a.line([(x + 9, y + k + 2), (x + 12, y + k)], (60, 110, 60)); a.line([(x + 9, y + k + 2), (x + 6, y + k)], (60, 110, 60))
+@metal_poster('ROUND METAL SIGN', 'ROUND METAL SIGN')
+def _(a):
+    cx, cy = 11.5, 29
+    a.ellipse((cx - 10, cy - 10, cx + 10, cy + 10), O); a.ellipse((cx - 9, cy - 9, cx + 9, cy + 9), B)
+    a.d.arc((cx - 9, cy - 9, cx + 9, cy + 9), 200, 290, fill=H); a.d.arc((cx - 9, cy - 9, cx + 9, cy + 9), 20, 110, fill=S)
+    a.ellipse((cx - 6, cy - 6, cx + 6, cy + 6), None, L)
+    a.poly(star(cx, cy, 4.6, 2), (250, 246, 236))
+    for rx, ry in ((cx, cy - 8), (cx, cy + 8), (cx - 8, cy), (cx + 8, cy)):
+        a.px(round(rx), round(ry), RIVET)
+    a.px(11, 18, (120, 120, 130)); a.px(12, 18, (120, 120, 130))
+@metal_poster('WIDE METAL POSTER', 'WIDE METAL POSTER', w=2)
+def _(a):
+    x, y = 5, 18; tin(a, x, y, 38, 22)
+    wh, bk = (246, 244, 238), (50, 50, 60)
+    for c in range(8):   # a checkered band
+        a.rect(x + 3 + c * 4, y + 4, 4, 3, wh if c % 2 == 0 else bk); a.rect(x + 3 + c * 4, y + 7, 4, 3, bk if c % 2 == 0 else wh)
+    for k in range(3):   # chevrons, racing right
+        cx = x + 8 + k * 9
+        a.poly([(cx, y + 12), (cx + 4, y + 12), (cx + 8, y + 15), (cx + 4, y + 18), (cx, y + 18), (cx + 4, y + 15)], wh)
+
+# wall paints
+@paper('PAINT WALL', 'PAINTED WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    for k in range(9):   # a roller's faint streaks
+        x, y = (k * 7 + 3) % 24, (k * 11 + 5) % 24
+        a.rect(x, y, 1, 3, L if k % 2 else S)
+@paper('HARLEQUIN WALL', 'HARLEQUIN WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    for cx, cy in ((6, 6), (18, 18)):
+        a.poly([(cx, cy - 6), (cx + 6, cy), (cx, cy + 6), (cx - 6, cy)], L)
+    for cx, cy in ((18, 6), (6, 18)):
+        a.poly([(cx, cy - 6), (cx + 6, cy), (cx, cy + 6), (cx - 6, cy)], B, S)
+@paper('CHEVRON WALL', 'CHEVRON WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    for y0 in (2, 14):
+        for t in range(3):
+            for x in range(24):
+                a.px(x, y0 + t + abs((x % 12) - 6) // 2 - 1, L if t < 2 else S)
+@paper('WAVE WALL', 'WAVE WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    for y0 in (5, 17):
+        for x in range(24):
+            yy = y0 + round(2 * math.sin(x * math.pi / 6))
+            a.px(x, yy, L); a.px(x, yy + 1, H if x % 6 < 3 else L)
+@paper('STAR WALL', 'STARRY WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    for x, y in ((5, 5), (17, 15)):
+        a.px(x, y, H); a.px(x - 1, y, L); a.px(x + 1, y, L); a.px(x, y - 1, L); a.px(x, y + 1, L)
+    for x, y in ((14, 3), (3, 15), (21, 9), (10, 20)): a.px(x, y, L)
+@paper('SPONGE WALL', 'SPONGE PAINT WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    import random
+    rnd = random.Random(7)   # fixed: the same dabs every run
+    for k in range(14):      # dabs of a lighter and a darker coat, wrapping round the tile
+        cx, cy, v = rnd.randrange(24), rnd.randrange(24), L if k % 3 else S
+        for dx, dy in ((0, 0), (1, 0), (0, 1), (-1, 0), (1, 1)):
+            if rnd.random() < 0.8: a.px((cx + dx) % 24, (cy + dy) % 24, v)
+@paper('CLOUD WALL', 'CLOUD MURAL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    cl, cs = (250, 250, 250), (220, 232, 244)
+    a.ellipse((2, 4, 10, 9), cl); a.ellipse((6, 2, 13, 8), cl); a.rect(3, 8, 9, 1, cs)
+    a.ellipse((13, 15, 20, 19), cl); a.ellipse((16, 13, 22, 18), cl); a.rect(14, 19, 7, 1, cs)
+
+# floors
+@ground('CHEVRON FLOOR', 'CHEVRON FLOOR')
+def _(a):
+    for x in range(48):
+        band, u = x // 8, x % 8
+        off = u if band % 2 == 0 else 7 - u
+        for y in range(48):
+            k = (y + off) % 6
+            plank = ((y + off) // 6 + band * 3) % 5
+            a.px(x, y, S if k == 0 or u == 0 else (L if k == 1 else (L if plank == 0 else B)))
+@ground('PARQUET FLOOR', 'PARQUET')
+def _(a):
+    for r in range(4):
+        for c in range(4):
+            x0, y0 = c * 12, r * 12
+            a.rect(x0, y0, 12, 12, B)
+            for k in range(3):
+                if (r + c) % 2 == 0:
+                    a.rect(x0, y0 + k * 4, 12, 1, L); a.rect(x0, y0 + k * 4 + 3, 12, 1, S)
+                else:
+                    a.rect(x0 + k * 4, y0, 1, 12, L); a.rect(x0 + k * 4 + 3, y0, 1, 12, S)
+@ground('OCTAGON FLOOR', 'OCTAGON TILE')
+def _(a):
+    a.rect(0, 0, 48, 48, S)
+    for r in range(4):
+        for c in range(4):
+            x0, y0 = c * 12, r * 12
+            a.poly([(x0 + 3, y0), (x0 + 8, y0), (x0 + 11, y0 + 3), (x0 + 11, y0 + 8), (x0 + 8, y0 + 11), (x0 + 3, y0 + 11), (x0, y0 + 8), (x0, y0 + 3)], B, L)
+            a.rect(x0 + 3, y0 + 2, 4, 1, H)
+@ground('MARBLE FLOOR', 'MARBLE FLOOR')
+def _(a):
+    a.rect(0, 0, 48, 48, B)
+    for x0, y0 in ((0, 0), (24, 0), (0, 24), (24, 24)):
+        a.rect(x0, y0, 24, 1, L); a.rect(x0, y0, 1, 24, L)
+    for (sx, sy, dx) in ((2, 3, 1), (26, 30, -1), (30, 2, 1), (5, 28, 1)):
+        x = sx
+        for k in range(18):
+            a.px(x, sy + k, S)
+            if k % 3 == 0: x += dx
+            if k % 5 == 2: a.px(x + 1, sy + k, H)
+@ground('METAL FLOOR', 'DIAMOND PLATE')
+def _(a):
+    a.rect(0, 0, 48, 48, B)
+    for r in range(6):
+        for c in range(6):
+            x, y = c * 8 + 2, r * 8 + 3
+            if (r + c) % 2 == 0:
+                a.line([(x, y + 3), (x + 3, y)], H); a.line([(x + 1, y + 3), (x + 4, y)], S)
+            else:
+                a.line([(x, y), (x + 3, y + 3)], H); a.line([(x + 1, y), (x + 4, y + 3)], S)
+    a.rect(0, 0, 48, 1, L); a.rect(0, 0, 1, 48, L)
+
 # ---------------------------------------------------------------- catalogue
 # (shape, colour). The first time a room is set up it gets the STARTER pieces,
 # placed (room.cpp's default room); everything else is won (ROOM_REWARD).
@@ -769,6 +936,17 @@ GROUPS = {
     'care': [('SMALL TABLE', 'WHITE'), ('ROUND TABLE', 'OAK'), ('PILLOW', 'BLUE'), ('TOY BOX', 'RED'), ('DIAMOND RUG', 'RED'),
              ('WOOD WALL', 'PINE'), ('BEAD TRIM', 'WHITE'), ('WIDE PLANK FLOOR', 'WALNUT'), ('CARPET FLOOR', 'ROSE'),
              ('PLAIN WALL', 'LILAC'), ('TILE TRIM', 'SKY'), ('PLAIN TRIM', 'WALNUT')],
+    # added later (append-only, like everything above)
+    'metal': [('BOLT METAL POSTER', 'STEEL'), ('FLAME METAL POSTER', 'BLACK'), ('WAVE METAL POSTER', 'NAVY'),
+              ('LEAF METAL POSTER', 'SAGE'), ('ROUND METAL SIGN', 'COPPER'), ('WIDE METAL POSTER', 'RED'),
+              ('FLAME METAL POSTER', 'MAROON'), ('WAVE METAL POSTER', 'TEAL'), ('ROUND METAL SIGN', 'SILVER'),
+              ('WIDE METAL POSTER', 'NAVY')],
+    'paint': [('PAINT WALL', 'PEACH'), ('PAINT WALL', 'SAGE'), ('HARLEQUIN WALL', 'LILAC'), ('PAINT WALL', 'NAVY'),
+              ('CHEVRON WALL', 'SKY'), ('WAVE WALL', 'TEAL'), ('STAR WALL', 'NAVY'), ('SPONGE WALL', 'PEACH'),
+              ('CLOUD WALL', 'SKY'), ('PAINT WALL', 'MINT')],
+    'floors': [('CHEVRON FLOOR', 'OAK'), ('PARQUET FLOOR', 'WALNUT'), ('OCTAGON FLOOR', 'WHITE'), ('MARBLE FLOOR', 'WHITE'),
+               ('METAL FLOOR', 'STEEL'), ('CHECKER FLOOR', 'RED'), ('CARPET FLOOR', 'NAVY'), ('MARBLE FLOOR', 'BLACK'),
+               ('PLANK FLOOR', 'WALNUT'), ('TATAMI FLOOR', 'SAND')],
 }
 GROUP_IDX = {}
 for g, items in GROUPS.items():

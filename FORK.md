@@ -314,7 +314,9 @@ eperdeme; features live on their own branches and are merged in from there.
     GBA-era bedroom and secret base, nothing traced or copied: 4-bit
     shapes, each with a five-step colour ramp, so one drawing gives several
     pieces. `tools/gen_room_art.py` writes `room_art.h` and a catalogue
-    sheet: 75 shapes, 22 colours, 119 pieces, plus a doll of every species
+    sheet: 93 shapes, 28 colours, 149 pieces (metal posters, painted walls and
+    more floors came later, won by the Tower, weekly, streak, medals, eggs,
+    dex and trips), plus a doll of every species
     in your dex (its thumbnail at its own size on a little stand, never
     shrunk). The catalogue, shapes and colours are append-only from here on
     (a save names them by index).

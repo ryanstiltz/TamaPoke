@@ -6682,7 +6682,13 @@ static void furnPalette(const FurnShape &sh, uint8_t colour, uint16_t pal[16]) {
   for (int i = 0; i < 5; i++) pal[1 + i] = FURN_COLOUR[colour < FURN_COLOURS ? colour : 0].ramp[i];
   for (int i = 0; i < 10; i++) pal[6 + i] = sh.fixed[i];
   if ((sh.flags & FURN_SKY) && gNight) { pal[6] = FURN_SKY_NIGHT0; pal[7] = FURN_SKY_NIGHT1; }
-  if (roomGrey) for (int i = 1; i < 16; i++) pal[i] = i == 1 ? C565(120, 118, 124) : C565(186, 184, 190);
+  if (roomGrey)   // not won yet: its own shading in grey, washed out, so a pattern still reads
+    for (int i = 1; i < 16; i++) {
+      const uint16_t c = pal[i];
+      const int r = (c >> 11) << 3, g = ((c >> 5) & 63) << 2, b = (c & 31) << 3;
+      const int y = (r * 77 + g * 150 + b * 29) >> 8, v = 96 + y * 100 / 255;
+      pal[i] = C565(v, v, v + 4);
+    }
 }
 static inline uint8_t furnPixel(const FurnShape &sh, int x, int y) {
   const uint8_t *a = FURN_ART + sh.art + (size_t)y * ((sh.aw + 1) / 2) + x / 2;
