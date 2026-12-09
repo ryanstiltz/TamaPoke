@@ -1,781 +1,775 @@
 #!/usr/bin/env python3
 """The room's furniture: its pixel art, colours and catalogue -> room_art.h.
 
-    python3 tools/gen_room_art.py [PREVIEW_DIR]     # Pillow only for the preview
+    python3 tools/gen_room_art.py [PREVIEW_DIR]      # needs Pillow
 
-This fork's own art, in the spirit of the GBA-era bedroom and secret-base
-decorations: nothing here is traced or copied from a game. Every piece is a
-SHAPE (drawn below as a character map, in 16 px tiles) plus a COLOUR, so one
-shape gives many catalogue entries. Mats, wallpaper and floors are patterns
-drawn in code (drawFurn in the sketch), so they have no map here.
+This fork's own art, drawn in a 3/4 view in the spirit of the GBA-era bedroom
+and secret base: nothing here is traced or copied from a game. Every piece is
+a SHAPE drawn once by a function below, in palette indices, plus a COLOUR:
+indices 1..5 are the colour's ramp (outline, shade, base, light, shine), so
+one drawing gives as many pieces as it has colours. Indices 6..15 are the
+shape's own fixed colours. Wallpaper, wall trim and floors are tiles drawn
+the same way and repeated.
 
-THE CATALOGUE IS APPEND-ONLY. A save stores how many of each entry you own
-and where each placed one stands, by its index in CATALOGUE, so an entry may
-never move or go away: add new ones at the END. The same holds for SHAPES and
-COLOURS (a shape's or colour's index is baked into the entries).
+The room is drawn at 1 art pixel = 2 screen pixels, the same size as the
+creature's sprite, on a 233 x 233 canvas: 24 px tiles, the wall on top, the
+floor below (room.h has the geometry).
 
-PREVIEW_DIR (default ../renders/room-art, outside the repo) receives a sheet
-of every catalogue entry, for review.
+THE CATALOGUE IS APPEND-ONLY once a build that saves rooms has shipped: a
+save names pieces by their index in CATALOGUE. Add new ones at the END. The
+same holds for SHAPES and COLOURS.
+
+PREVIEW_DIR (default ../renders/room-art) receives a catalogue sheet drawn
+from the very data written to room_art.h.
 """
+import math
 import os
 import sys
+
+from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 OUT_H = os.path.join(ROOT, 'room_art.h')
 PREVIEW = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, '..', 'renders', 'room-art'))
 
-# ---------------------------------------------------------------- palette
-# Index 0 is transparent. b / s / l (base, shade, light) come from the entry's
-# COLOUR; everything else is fixed.
-FIXED = {
-    '.': None,
-    'k': (0x2b, 0x22, 0x2c),   # outline
-    'b': 'base', 's': 'shade', 'l': 'light',
-    'w': (0xff, 0xff, 0xff),
-    'g': (0xb4, 0xb8, 0xc4),   # metal
-    'G': (0x6c, 0x70, 0x80),
-    'e': (0xc0, 0x86, 0x4c),   # wood
-    'E': (0x86, 0x56, 0x2c),
-    'n': (0x5c, 0xb8, 0x58),   # leaf
-    'N': (0x2e, 0x7c, 0x3c),
-    'y': (0xf4, 0xc8, 0x3c),   # gold
-    'r': (0xe0, 0x48, 0x3c),
-    'c': (0x8c, 0xdc, 0xf0),   # screen / glass
-    'C': (0x4a, 0x96, 0xc0),
-}
-KEYS = list(FIXED.keys())
-assert len(KEYS) <= 16, 'four bits a pixel'
-IDX = {k: i for i, k in enumerate(KEYS)}
+T = 24                          # a tile, in art pixels
+O, S, B, L, H = 1, 2, 3, 4, 5   # the colour's ramp
 
-# The colours: (name, base, shade, light). Append-only.
+# ---------------------------------------------------------------- colours
+def mix(a, b, t):
+    return tuple(int(round(a[i] + (b[i] - a[i]) * t)) for i in range(3))
+
+def ramp(base):
+    """outline, shade, base, light, shine: the hue kept, like the GBA's"""
+    return [mix(base, (40, 24, 48), 0.62), mix(base, (60, 40, 70), 0.26), base,
+            mix(base, (255, 250, 235), 0.35), mix(base, (255, 255, 255), 0.66)]
+
+# APPEND-ONLY
 COLOURS = [
-    ('RED',    (0xe4, 0x50, 0x48), (0xa8, 0x2c, 0x2c), (0xff, 0x9c, 0x8c)),
-    ('BLUE',   (0x48, 0x84, 0xe0), (0x2c, 0x50, 0xa0), (0x9c, 0xc8, 0xff)),
-    ('GREEN',  (0x54, 0xb8, 0x5c), (0x2c, 0x7c, 0x3c), (0xa8, 0xe8, 0xa0)),
-    ('YELLOW', (0xf0, 0xcc, 0x40), (0xb8, 0x8c, 0x1c), (0xff, 0xf0, 0x9c)),
-    ('PINK',   (0xf0, 0x8c, 0xb8), (0xb8, 0x50, 0x84), (0xff, 0xc8, 0xe0)),
-    ('PURPLE', (0x9c, 0x68, 0xd8), (0x60, 0x3c, 0x98), (0xcc, 0xac, 0xf4)),
-    ('ORANGE', (0xf4, 0x94, 0x3c), (0xb4, 0x5c, 0x1c), (0xff, 0xcc, 0x8c)),
-    ('BROWN',  (0xb4, 0x7c, 0x48), (0x7c, 0x4c, 0x28), (0xdc, 0xb0, 0x7c)),
-    ('WHITE',  (0xec, 0xec, 0xf0), (0xb0, 0xb0, 0xbc), (0xff, 0xff, 0xff)),
-    ('BLACK',  (0x4c, 0x4c, 0x5c), (0x28, 0x28, 0x34), (0x80, 0x80, 0x94)),
-    ('TEAL',   (0x3c, 0xbc, 0xb0), (0x1c, 0x7c, 0x78), (0x98, 0xe8, 0xdc)),
-    ('GOLD',   (0xf4, 0xc8, 0x3c), (0xb0, 0x84, 0x14), (0xff, 0xf0, 0xa0)),
-    ('SILVER', (0xc0, 0xc4, 0xd0), (0x84, 0x88, 0x98), (0xf0, 0xf2, 0xf8)),
+    ('OAK',    (196, 140, 92)),
+    ('PINE',   (226, 186, 132)),
+    ('WALNUT', (140, 92, 64)),
+    ('RED',    (214, 84, 80)),
+    ('BLUE',   (100, 140, 214)),
+    ('GREEN',  (104, 178, 104)),
+    ('YELLOW', (236, 200, 92)),
+    ('PINK',   (238, 140, 170)),
+    ('PURPLE', (150, 112, 196)),
+    ('ORANGE', (236, 146, 80)),
+    ('TEAL',   (72, 176, 170)),
+    ('WHITE',  (236, 234, 228)),
+    ('BLACK',  (88, 88, 104)),
+    ('CREAM',  (238, 222, 190)),
+    ('MINT',   (176, 222, 190)),
+    ('SKY',    (170, 206, 238)),
+    ('ROSE',   (238, 196, 200)),
+    ('LILAC',  (204, 190, 232)),
+    ('STONE',  (176, 172, 166)),
+    ('SAND',   (232, 210, 160)),
+    ('GOLD',   (240, 196, 72)),
+    ('SILVER', (190, 196, 210)),
 ]
 CI = {c[0]: i for i, c in enumerate(COLOURS)}
 
+# ---------------------------------------------------------------- drawing
+class Art:
+    """A shape's picture in palette indices: 0 clear, 1..5 the ramp, 6.. fixed."""
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+        self.im = Image.new('L', (w, h), 0)
+        self.d = ImageDraw.Draw(self.im)
+        self.fixed = []
+    def c(self, rgb):            # a fixed colour's index
+        if rgb not in self.fixed:
+            self.fixed.append(rgb)
+            assert len(self.fixed) <= 10, 'ten fixed colours a shape'
+        return 6 + self.fixed.index(rgb)
+    def col(self, v):
+        return v if isinstance(v, int) else self.c(v)
+    def rect(self, x, y, w, h, v):
+        if w > 0 and h > 0:
+            self.d.rectangle((x, y, x + w - 1, y + h - 1), fill=self.col(v))
+    def px(self, x, y, v):
+        if 0 <= x < self.w and 0 <= y < self.h:
+            self.d.point((x, y), fill=self.col(v))
+    def ellipse(self, box, v, outline=None):
+        self.d.ellipse(box, fill=None if v is None else self.col(v), outline=None if outline is None else self.col(outline))
+    def poly(self, pts, v, outline=None):
+        self.d.polygon(pts, fill=None if v is None else self.col(v), outline=None if outline is None else self.col(outline))
+    def line(self, pts, v):
+        self.d.line(pts, fill=self.col(v))
+    def rrect(self, box, r, v, outline=None):
+        self.d.rounded_rectangle(box, r, fill=None if v is None else self.col(v), outline=None if outline is None else self.col(outline))
+    def box(self, x, y, w, h, fill=B, edge=O):     # a filled box with an outline
+        self.rect(x, y, w, h, edge)
+        self.rect(x + 1, y + 1, w - 2, h - 2, fill)
+
 # ---------------------------------------------------------------- shapes
-# Categories and where a piece goes (mirrored by FurnCat / FurnLayer in room.h).
-CATS = ['DESK', 'CHAIR', 'PLANT', 'ORNAMENT', 'MAT', 'POSTER', 'DOLL', 'CUSHION', 'WALL', 'FLOOR']
-LAYERS = ['MAT', 'FURN', 'SMALL', 'WALL', 'PAPER', 'GROUND']   # PAPER / GROUND: the wallpaper / floor
+CATS = ['DESK', 'CHAIR', 'PLANT', 'ORNAMENT', 'MAT', 'CUSHION', 'DOLL', 'WALLART', 'WINDOW', 'WALLPAPER', 'TRIM', 'FLOOR']
+LAYERS = ['MAT', 'FURN', 'SMALL', 'WALL', 'PAPER', 'TRIM', 'GROUND']
+FLAG_SHADOW, FLAG_SKY, FLAG_BADGES, FLAG_HIDDEN = 1, 2, 4, 8
 
-# Each shape: name, category, tiles wide, tiles high, layer, flags, map (or a
-# pattern number for the code-drawn ones). Flag 'surface': small things can
-# stand on it (a desk). Maps are 16 px a tile; '.' is see-through.
 SHAPES = []
-def shape(name, cat, w, h, layer, art, surface=False):
-    if isinstance(art, str):
-        rows = [r for r in art.strip('\n').split('\n')]
-        rows = [r.strip() for r in rows]
-        assert len(rows) == 16 * h, (name, len(rows))
-        for r in rows:
-            assert len(r) == 16 * w, (name, len(r), r)
-            for ch in r:
-                assert ch in IDX, (name, ch)
-    SHAPES.append(dict(name=name, cat=cat, w=w, h=h, layer=layer, art=art, surface=surface))
-    return len(SHAPES) - 1
+SK = {}    # a shape's index, by key
+def shape(key, name, cat, w, h, layer, up=0, lift=0, flags=0, size=None):
+    """Registers the drawing function that follows. Its box is w tiles wide and
+    h tiles + `up` px tall; the footprint's bottom is the box's bottom. `lift`:
+    for a surface, how far above the footprint's bottom things stand on it."""
+    def reg(fn):
+        aw, ah = size if size else (w * T, h * T + up)
+        a = Art(aw, ah)
+        fn(a)
+        SK[key] = len(SHAPES)
+        SHAPES.append(dict(key=key, name=name, cat=cat, w=w, h=h, layer=layer, lift=lift,
+                           flags=flags, art=a))
+        return fn
+    return reg
 
-S = {}
-S['SMALL DESK'] = shape('DESK', 'DESK', 1, 1, 'FURN', '''
-................
-................
-.kkkkkkkkkkkkkk.
-.kllllllllllllk.
-.kbbbbbbbbbbbbk.
-.kbbbbbbbbbbbbk.
-.kbbbbbbbbbbbbk.
-.kssssssssssssk.
-.kkkkkkkkkkkkkk.
-.kskk......kksk.
-.ksk........ksk.
-.ksk........ksk.
-.ksk........ksk.
-.ksk........ksk.
-.kkk........kkk.
-................
-''', surface=True)
+SKY_DAY = [(150, 206, 236), (186, 224, 246)]
+SKY_NIGHT = [(40, 52, 96), (60, 74, 126)]
+def sky(a):   # windows: two fixed colours the firmware swaps for night ones
+    i0, i1 = a.c(SKY_DAY[0]), a.c(SKY_DAY[1])
+    assert (i0, i1) == (6, 7), 'the sky is the first two fixed colours'
+    return i0, i1
 
-S['LONG DESK'] = shape('LONG DESK', 'DESK', 2, 1, 'FURN', '''
-................................
-................................
-.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk.
-.kllllllllllllllllllllllllllllk.
-.kbbbbbbbbbbbbbbbbbbbbbbbbbbbbk.
-.kbbbbbbbbbbbbbbbbbbbbbbbbbbbbk.
-.kbbbbbbbbbbbbbbbbbbbbbbbbbbbbk.
-.kssssssssssssssssssssssssssssk.
-.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk.
-.kskkkbbbbbbbbbbbbbbbbbbbbkkksk.
-.ksk.kbbbbbbbbbbbbbbbbbbbbk.ksk.
-.ksk.kssssssssssssssssssssk.ksk.
-.ksk.kkkkkkkkkkkkkkkkkkkkkk.ksk.
-.ksk........................ksk.
-.kkk........................kkk.
-................................
-''', surface=True)
+def star(cx, cy, r1, r2):
+    return [(cx + (r1 if i % 2 == 0 else r2) * math.sin(i * math.pi / 5),
+             cy - (r1 if i % 2 == 0 else r2) * math.cos(i * math.pi / 5)) for i in range(10)]
 
-S['BIG DESK'] = shape('BIG DESK', 'DESK', 2, 2, 'FURN', '''
-................................
-................................
-.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk.
-.kllllllllllllllllllllllllllllk.
-.klbbbbbbbbbbbbbbbbbbbbbbbbbblk.
-.klbbbbbbbbbbbbbbbbbbbbbbbbbblk.
-.klbbbbbbbbbbbbbbbbbbbbbbbbbblk.
-.klbbbbbbbbbbbbbbbbbbbbbbbbbblk.
-.klbbbbbbbbbbbbbbbbbbbbbbbbbblk.
-.klbbbbbbbbbbbbbbbbbbbbbbbbbblk.
-.klbbbbbbbbbbbbbbbbbbbbbbbbbblk.
-.klbbbbbbbbbbbbbbbbbbbbbbbbbblk.
-.klbbbbbbbbbbbbbbbbbbbbbbbbbblk.
-.klbbbbbbbbbbbbbbbbbbbbbbbbbblk.
-.klbbbbbbbbbbbbbbbbbbbbbbbbbblk.
-.kllllllllllllllllllllllllllllk.
-.kssssssssssssssssssssssssssssk.
-.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk.
-.ksbbbbbbbbbbbbbbbbbbbbbbbbbbsk.
-.ksbkkkkkkkkkbbbbbbkkkkkkkkkbsk.
-.ksbkllllllkkbbbbbbkkllllllkbsk.
-.ksbkbbbbbbkkbbbbbbkkbbbbbbkbsk.
-.ksbkbbbyybkkbbbbbbkkbyybbbkbsk.
-.ksbkbbbbbbkkbbbbbbkkbbbbbbkbsk.
-.ksbkssssssbkbbbbbbkbssssssbbsk.
-.ksbkkkkkkkkkbbbbbbkkkkkkkkkbsk.
-.ksssssssssssssssssssssssssssssk
-.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk.
-.ksk........................ksk.
-.ksk........................ksk.
-.kkk........................kkk.
-................................
-'''.replace('.ksssssssssssssssssssssssssssssk\n', '.kssssssssssssssssssssssssssssk.\n'), surface=True)
+# ---- desks and tables (surfaces)
+@shape('DESK', 'DESK', 'DESK', 2, 1, 'FURN', up=8, lift=19, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 1; w = a.w - 2; x = 1; t = yb - 24
+    a.box(x, t, w, 10, L); a.rect(x + 1, t + 1, w - 2, 1, H)
+    a.box(x, t + 9, w, 6, B)
+    for lx in (x, x + w - 4):
+        a.box(lx, t + 14, 4, yb - t - 13, S)
+    a.box(x + w - 20, t + 14, 16, 8, B); a.rect(x + w - 14, t + 17, 4, 1, O)
+    a.rect(x + 4, t + 14, w - 25, 1, S)
 
-S['CHAIR'] = shape('CHAIR', 'CHAIR', 1, 1, 'FURN', '''
-................
-....kkkkkkkk....
-....kllllllk....
-....kbbbbbbk....
-....kbbbbbbk....
-....kbbbbbbk....
-....kssssssk....
-...kkkkkkkkkk...
-...kllllllllk...
-...kbbbbbbbbk...
-...kssssssssk...
-...kkkkkkkkkk...
-...ks......sk...
-...ks......sk...
-...kk......kk...
-................
-''')
+@shape('SMALL TABLE', 'SMALL TABLE', 'DESK', 1, 1, 'FURN', up=4, lift=15, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 1; t = yb - 20
+    a.box(1, t, 22, 9, L); a.rect(2, t + 1, 20, 1, H)
+    a.box(1, t + 8, 22, 4, B)
+    for lx in (2, 18):
+        a.box(lx, t + 11, 4, yb - t - 10, S)
 
-S['ARMCHAIR'] = shape('ARMCHAIR', 'CHAIR', 1, 1, 'FURN', '''
-................
-...kkkkkkkkkk...
-..kllllllllllk..
-..kbbbbbbbbbbk..
-.kkbbbbbbbbbbkk.
-.klkllllllllklk.
-.kbkbbbbbbbbkbk.
-.kbkbbbbbbbbkbk.
-.kbkssssssssksk.
-.kbkkkkkkkkkkbk.
-.ksbbbbbbbbbbsk.
-.kssssssssssssk.
-.kkkkkkkkkkkkkk.
-..kE........Ek..
-..kk........kk..
-................
-''')
+@shape('ROUND TABLE', 'ROUND TABLE', 'DESK', 1, 1, 'FURN', up=4, lift=15, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 1; t = yb - 21
+    a.ellipse((1, t + 3, 22, t + 11), O); a.rect(2, t + 6, 20, 3, B)
+    a.ellipse((1, t, 22, t + 8), O); a.ellipse((2, t + 1, 21, t + 7), L)
+    a.ellipse((4, t + 2, 11, t + 4), H)
+    a.box(10, t + 11, 4, yb - t - 13, S)
+    a.box(5, yb - 2, 14, 3, S)
 
-S['STOOL'] = shape('STOOL', 'CHAIR', 1, 1, 'FURN', '''
-................
-................
-................
-................
-....kkkkkkkk....
-...kllllllllk...
-...kbbbbbbbbk...
-...kbbbbbbbbk...
-...kssssssssk...
-....kkkkkkkk....
-.....kEeeEk.....
-.....kEkkEk.....
-.....kE..Ek.....
-.....kE..Ek.....
-.....kk..kk.....
-................
-''')
+@shape('LOW TABLE', 'LOW TABLE', 'DESK', 2, 1, 'FURN', lift=11, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 1; t = yb - 16
+    a.rect(0, t + 6, 48, 10, (238, 222, 190)); a.rect(0, t + 6, 48, 1, (214, 186, 150))   # the quilt
+    for i in range(0, 48, 6): a.rect(i, t + 14, 3, 2, (214, 186, 150))
+    a.box(3, t, 42, 8, L); a.rect(4, t + 1, 40, 1, H)
+    a.box(3, t + 7, 42, 3, B)
 
-S['POTTED PLANT'] = shape('POTTED PLANT', 'PLANT', 1, 1, 'FURN', '''
-......kkkk......
-....kknnnnkk....
-...knnNnnnnnk...
-..knnnnNnnNnnk..
-..knNnnnnnnnnk..
-.knnnnNnnNnnnnk.
-.knNnnnnnnnnNnk.
-..knnNnnnnNnnk..
-...kkkNNNNkkk...
-....kllllllk....
-....kbbbbbbk....
-....kbbbbbbk....
-.....kbbbbk.....
-.....kssssk.....
-.....kkkkkk.....
-................
-''')
+# ---- chairs
+@shape('ARMCHAIR', 'ARMCHAIR', 'CHAIR', 1, 1, 'FURN', up=4, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 1; x = 1
+    a.box(x + 3, yb - 26, 16, 14); a.rect(x + 4, yb - 25, 14, 2, L)
+    a.box(x, yb - 16, 22, 14)
+    a.rect(x + 4, yb - 15, 14, 5, L); a.rect(x + 4, yb - 11, 14, 1, S)
+    a.box(x, yb - 18, 5, 14, L); a.box(x + 17, yb - 18, 5, 14, B)
+    a.rect(x + 1, yb - 3, 3, 4, O); a.rect(x + 18, yb - 3, 3, 4, O)
 
-S['FLOWERS'] = shape('FLOWERS', 'PLANT', 1, 1, 'FURN', '''
-................
-...kk.....kk....
-..kblk...kblk...
-..kbbk...kbbk...
-...kk..kk.kk....
-...n..kblk..n...
-...n..kbbk..n...
-...nn..kk..nn...
-....nn.nn.nn....
-....kkkkkkkk....
-....keeeeeek....
-....kEeeeeEk....
-.....kEeeEk.....
-.....kEEEEk.....
-.....kkkkkk.....
-................
-''')
+@shape('CHAIR', 'CHAIR', 'CHAIR', 1, 1, 'FURN', up=6, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 1
+    a.box(6, yb - 29, 12, 4, L)
+    for lx in (6, 15): a.box(lx, yb - 26, 3, 12, B)
+    a.rect(8, yb - 22, 8, 2, S)
+    a.box(4, yb - 15, 16, 6, L); a.rect(5, yb - 14, 14, 1, H)
+    a.box(4, yb - 10, 16, 3, B)
+    for lx in (4, 17): a.box(lx, yb - 8, 3, 9, S)
 
-S['BIG PLANT'] = shape('BIG PLANT', 'PLANT', 1, 2, 'FURN', '''
-.......kk.......
-......knnk......
-.....knNnnk.....
-....knnnnNnk....
-...knNnnnnnnk...
-...knnnnNnnnk...
-..knnNnnnnnNnk..
-..knnnnnNnnnnk..
-.knNnnnnnnnNnnk.
-.knnnnNnnnnnnnk.
-..knnnnnnNnnnk..
-.knnNnnnnnnnNnk.
-.knnnnnNnnnnnnk.
-..kNnnnnnnnnNk..
-...kkNnnnnNkk...
-.....kkNNkk.....
-.......kE.......
-.......kE.......
-.......kE.......
-.......kE.......
-.......kE.......
-....kkkkkkkk....
-...kllllllllk...
-...kbbbbbbbbk...
-...kbbbbbbbbk...
-....kbbbbbbk....
-....kbbbbbbk....
-....kbbbbbbk....
-....kssssssk....
-.....kssssk.....
-.....kkkkkk.....
-................
-''')
+@shape('STOOL', 'STOOL', 'CHAIR', 1, 1, 'FURN', flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 1
+    a.ellipse((5, yb - 14, 18, yb - 9), O); a.rect(6, yb - 12, 12, 2, B)
+    a.ellipse((5, yb - 17, 18, yb - 12), O); a.ellipse((6, yb - 16, 17, yb - 13), L)
+    for lx in (6, 15): a.box(lx, yb - 9, 3, 10, S)
+    a.rect(8, yb - 5, 8, 1, O)
 
-S['CACTUS'] = shape('CACTUS', 'PLANT', 1, 1, 'FURN', '''
-.......kk.......
-......knnk......
-..kk..knNk......
-.knnk.knnk.kk...
-.knNk.knNkknnk..
-.knnkkknnkknNk..
-..knnnnnNnnnk...
-...kkknnnkkk....
-......knNk......
-......knnk......
-....kkkkkkkk....
-....kllllllk....
-....kbbbbbbk....
-.....kbbbbk.....
-.....kssssk.....
-.....kkkkkk.....
-''')
+@shape('SOFA', 'SOFA', 'CHAIR', 2, 1, 'FURN', up=6, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 1
+    a.box(4, yb - 28, 40, 15); a.rect(5, yb - 27, 38, 2, L); a.rect(24, yb - 26, 1, 12, S)
+    a.box(1, yb - 16, 46, 14)
+    a.rect(6, yb - 15, 17, 5, L); a.rect(25, yb - 15, 17, 5, L); a.rect(6, yb - 11, 36, 1, S); a.rect(24, yb - 15, 1, 5, S)
+    a.box(0, yb - 19, 6, 16, L); a.box(42, yb - 19, 6, 16, B)
+    a.rect(2, yb - 3, 3, 4, O); a.rect(43, yb - 3, 3, 4, O)
 
-S['TV'] = shape('TV', 'ORNAMENT', 1, 1, 'SMALL', '''
-................
-...k......k.....
-....k....k......
-.....k..k.......
-..kkkkkkkkkkkk..
-..kllllllllllk..
-..kbkkkkkkkkbk..
-..kbkcccccCkbk..
-..kbkcwcccCkbk..
-..kbkccccCCkbk..
-..kbkcccCCCkbk..
-..kbkkkkkkkkbk..
-..kbbbbbbbbrbk..
-..kssssssssssk..
-..kkkkkkkkkkkk..
-................
-''')
+@shape('BEANBAG', 'BEANBAG', 'CHAIR', 1, 1, 'FURN', flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 1
+    a.ellipse((1, yb - 18, 22, yb), O); a.ellipse((2, yb - 17, 21, yb - 1), B)
+    a.ellipse((5, yb - 10, 20, yb - 2), S); a.ellipse((6, yb - 11, 19, yb - 5), B)
+    a.ellipse((4, yb - 16, 13, yb - 10), L); a.ellipse((6, yb - 15, 9, yb - 13), H)
 
-S['BALLOON'] = shape('BALLOON', 'ORNAMENT', 1, 1, 'FURN', '''
-.....kkkkkk.....
-....kbbbbbbk....
-...kblwbbbbbk...
-...kblbbbbbbk...
-...kbbbbbbbbk...
-...kbbbbbbbsk...
-....kbbbbbsk....
-.....kbbbsk.....
-......kssk......
-.......kk.......
-.......k........
-........k.......
-.......k........
-......kGk.......
-.....kGGGk......
-.....kkkkk......
-''')
+# ---- plants: the pot is the colour, the leaves are their own
+LEAF = ramp((96, 176, 92))
+def leaves(a, blobs):
+    lo, ls, lb, ll = (a.c(LEAF[i]) for i in (0, 1, 2, 3))
+    for bx, by, br in blobs:
+        a.ellipse((bx - br - 1, by - br - 1, bx + br + 1, by + br + 1), lo)
+    for bx, by, br in blobs:
+        a.ellipse((bx - br, by - br, bx + br, by + br), lb)
+        a.ellipse((bx - br + 1, by - br + 1, bx, by), ll)
+    for bx, by, br in blobs[:3]:
+        a.px(bx + 2, by + 1, ls); a.px(bx - 2, by + 2, ls)
+def pot(a, yb, x=6, w=12, h=10):
+    a.box(x, yb - h, w, h); a.rect(x + 1, yb - h + 1, 2, h - 2, L)
+    a.box(x - 1, yb - h - 1, w + 2, 3, L)
 
-S['BRICK'] = shape('BRICK', 'ORNAMENT', 1, 1, 'SMALL', '''
-................
-................
-................
-.kkkkkkkkkkkkkk.
-.klllllllllllsk.
-.klbbbbbbbbbbsk.
-.klbbkkkbbbbbsk.
-.klbbbbbbbkkbsk.
-.klbbbbbbbbbbsk.
-.klbkkbbbbbbbsk.
-.klbbbbbbkkkbsk.
-.klbbbbbbbbbbsk.
-.kssssssssssssk.
-.kkkkkkkkkkkkkk.
-................
-................
-''')
+@shape('POTTED PLANT', 'POTTED PLANT', 'PLANT', 1, 1, 'FURN', up=4, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    leaves(a, [(12, yb - 17, 6), (7, yb - 13, 5), (17, yb - 13, 5), (12, yb - 22, 4)])
+    pot(a, yb + 1)
 
-S['TENT'] = shape('TENT', 'ORNAMENT', 2, 2, 'FURN', '''
-................................
-................................
-................................
-................................
-................................
-................................
-................................
-................................
-................................
-...............kk...............
-..............kllk..............
-.............kllbbk.............
-............kllbbbbk............
-...........kllbbbbbbk...........
-..........kllbbbbbbbbk..........
-.........kllbbbbbbbbbbk.........
-........kllbbbbbbbbbbbbk........
-.......kllbbbbbbbbbbbbbbk.......
-......kllbbbbbbbkkbbbbbbbk......
-.....kllbbbbbbbkkkkbbbbbbbk.....
-....kllbbbbbbbkkkkkkbbbbbbsk....
-...kllbbbbbbbkkkkkkkkbbbbbssk...
-..kllbbbbbbbkkkkkkkkkkbbbbsssk..
-.kllbbbbbbbkkkkkkkkkkkkbbbssssk.
-.kllbbbbbbbkkkkkkkkkkkkbbbssssk.
-.kllbbbbbbbkkkkkkkkkkkkbbbssssk.
-.kllbbbbbbbkkkkkkkkkkkkbbbssssk.
-.kllbbbbbbbkkkkkkkkkkkkbbbssssk.
-.kllbbbbbbbkkkkkkkkkkkkbbbssssk.
-.kllbbbbbbbkkkkkkkkkkkkbbbssssk.
-.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk.
-................................
-''')
+@shape('TALL PLANT', 'TALL PLANT', 'PLANT', 1, 1, 'FURN', up=28, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    a.rect(11, yb - 24, 2, 14, (110, 80, 50))
+    leaves(a, [(12, yb - 40, 9), (6, yb - 32, 7), (18, yb - 31, 7), (12, yb - 26, 7), (9, yb - 46, 5), (16, yb - 45, 5)])
+    pot(a, yb + 1, 5, 14, 11)
 
-S['FENCE'] = shape('FENCE', 'ORNAMENT', 1, 1, 'FURN', '''
-................
-................
-................
-..kk...kk...kk..
-.klbk.klbk.klbk.
-.kbbk.kbbk.kbbk.
-kkkkkkkkkkkkkkkk
-klllllllllllllll
-ksssssssssssssss
-kkkkkkkkkkkkkkkk
-.kbbk.kbbk.kbbk.
-.kbbk.kbbk.kbbk.
-.ksbk.ksbk.ksbk.
-.kkkk.kkkk.kkkk.
-................
-................
-''')
+@shape('FLOWERS', 'FLOWERS', 'PLANT', 1, 1, 'FURN', flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    st = a.c(LEAF[1])
+    heads = ((7, yb - 18), (12, yb - 21), (17, yb - 17))
+    for x0, y0 in heads:
+        a.line([(x0, y0 + 3), (12, yb - 9)], st)
+    for x0, y0 in heads:
+        a.rect(x0 - 2, y0 - 1, 5, 3, B); a.rect(x0 - 1, y0 - 2, 3, 5, B)
+        a.px(x0, y0, (250, 230, 120)); a.px(x0 - 1, y0 - 1, L)
+    leaves(a, [(9, yb - 11, 3), (15, yb - 11, 3)])
+    pot(a, yb + 1, 7, 10, 8)
 
-S['TROPHY'] = shape('TROPHY', 'ORNAMENT', 1, 1, 'SMALL', '''
-................
-....kkkkkkkk....
-..kkkllllllkkk..
-.kbkkbbbbbbkkbk.
-.kbk.kbbbbsk.bk.
-..kbkkbbbbskkbk.
-...kkkbbbbskkk..
-......kbbsk.....
-.......kbk......
-.......kbk......
-......kbbsk.....
-....kkkkkkkk....
-....kEeeeeEk....
-....kEEEEEEk....
-....kkkkkkkk....
-................
-''')
+@shape('CACTUS', 'CACTUS', 'PLANT', 1, 1, 'FURN', up=2, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    g = [a.c(LEAF[i]) for i in range(4)]
+    a.rrect((8, yb - 25, 15, yb - 8), 3, g[2], g[0]); a.rect(10, yb - 23, 1, 13, g[3])
+    a.rrect((3, yb - 19, 8, yb - 12), 2, g[2], g[0]); a.rrect((16, yb - 22, 21, yb - 14), 2, g[2], g[0])
+    for p in ((11, yb - 26), (12, yb - 26), (12, yb - 27)): a.px(p[0], p[1], (240, 120, 160))
+    for y in range(yb - 22, yb - 9, 4): a.px(13, y, g[1])
+    pot(a, yb + 1, 6, 12, 8)
 
-S['LAMP'] = shape('LAMP', 'ORNAMENT', 1, 1, 'SMALL', '''
-.....kkkkkk.....
-....kllllllk....
-....kbbbbbbk....
-...kbbbbbbbbk...
-...kbbbbbbbbk...
-..kssssssssssk..
-..kkkkkkkkkkkk..
-.......kgk......
-.......kgk......
-.......kgk......
-.......kgk......
-.......kGk......
-......kgggk.....
-....kkgGGGgkk...
-....kkkkkkkkk...
-................
-''')
+@shape('BONSAI', 'BONSAI', 'PLANT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3
+    a.line([(12, yb - 4), (10, yb - 9), (14, yb - 13)], (110, 80, 50))
+    leaves(a, [(8, yb - 13, 4), (15, yb - 15, 4), (12, yb - 18, 3)])
+    a.box(5, yb - 5, 14, 5); a.rect(6, yb - 4, 12, 1, L)
 
-S['BOOKSHELF'] = shape('BOOKSHELF', 'ORNAMENT', 2, 1, 'FURN', '''
-.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk.
-.kllllllllllllllllllllllllllllk.
-.kbkkkkkkkkkkkkkkkkkkkkkkkkkkbk.
-.kbkrrkCCkynkrrkcckkyykNNkrkkbk.
-.kbkrrkCCkynkrrkcckkyykNNkrkkbk.
-.kbkrrkCCkynkrrkcckkyykNNkrkkbk.
-.kbkkkkkkkkkkkkkkkkkkkkkkkkkkbk.
-.kbbbbbbbbbbbbbbbbbbbbbbbbbbbbk.
-.kbkkkkkkkkkkkkkkkkkkkkkkkkkkbk.
-.kbkCCkyykrkNNkCCkrrkyykcckCkbk.
-.kbkCCkyykrkNNkCCkrrkyykcckCkbk.
-.kbkCCkyykrkNNkCCkrrkyykcckCkbk.
-.kbkkkkkkkkkkkkkkkkkkkkkkkkkkbk.
-.kssssssssssssssssssssssssssssk.
-.kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk.
-................................
-''')
+# ---- ornaments
+@shape('TV', 'TV', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 2; x = 3
+    a.line([(x + 6, yb - 15), (x + 3, yb - 20)], O); a.line([(x + 11, yb - 15), (x + 14, yb - 20)], O)
+    a.box(x, yb - 15, 18, 15); a.rect(x + 1, yb - 14, 16, 1, L)
+    a.rect(x + 3, yb - 12, 10, 8, (70, 150, 200)); a.rect(x + 3, yb - 12, 10, 3, (110, 190, 230)); a.px(x + 4, yb - 11, (230, 250, 255))
+    a.rect(x + 14, yb - 11, 2, 2, (230, 90, 80)); a.rect(x + 14, yb - 7, 2, 1, L)
 
-# cushions: small, can sit on a desk
-S['ROUND CUSHION'] = shape('CUSHION', 'CUSHION', 1, 1, 'SMALL', '''
-................
-................
-................
-................
-.....kkkkkk.....
-...kkllllllkk...
-..klllbbbbbbbk..
-..klbbbbbbbbbk..
-.klbbbbkkbbbbsk.
-.kbbbbkbbkbbbsk.
-.kbbbbbkkbbbssk.
-..kbbbbbbbbssk..
-..ksssssssssk...
-...kkkkkkkkk....
-................
-................
-''')
+@shape('COMPUTER', 'COMPUTER', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 2; g = (140, 220, 170)
+    a.box(3, yb - 18, 18, 13, L); a.rect(5, yb - 16, 14, 9, (60, 90, 120))
+    a.rect(6, yb - 15, 6, 1, g); a.rect(6, yb - 13, 9, 1, g); a.rect(6, yb - 11, 4, 1, g)
+    a.box(10, yb - 6, 4, 3, S)
+    a.box(4, yb - 3, 16, 4, L); a.rect(6, yb - 2, 12, 1, S)
 
-S['HEART CUSHION'] = shape('HEART CUSHION', 'CUSHION', 1, 1, 'SMALL', '''
-................
-................
-................
-..kkkk....kkkk..
-.kllbbk..kbbbbk.
-klwlbbbkkbbbbbsk
-klbbbbbbbbbbbbsk
-kbbbbbbbbbbbbbsk
-.kbbbbbbbbbbbsk.
-..kbbbbbbbbbsk..
-...kbbbbbbbsk...
-....kbbbbbsk....
-.....kbbbsk.....
-......kbsk......
-.......kk.......
-................
-''')
+@shape('DESK LAMP', 'DESK LAMP', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 2
+    a.poly([(8, yb - 20), (16, yb - 20), (19, yb - 13), (5, yb - 13)], B, O); a.rect(8, yb - 19, 2, 5, H)
+    a.rect(5, yb - 12, 14, 1, (255, 236, 160))
+    a.rect(11, yb - 12, 2, 10, (110, 110, 120))
+    a.box(7, yb - 3, 10, 4, S)
 
-S['STAR CUSHION'] = shape('STAR CUSHION', 'CUSHION', 1, 1, 'SMALL', '''
-................
-.......kk.......
-......klbk......
-......klbk......
-.....klbbbk.....
-kkkkkklbbbkkkkkk
-klllllbbbbbbbbsk
-.kllbbbbbbbbbsk.
-..klbbbbbbbbsk..
-...kbbbbbbbbk...
-...klbbbbbbsk...
-..klbbbkkbbbsk..
-..klbbk..kbbsk..
-.klbk......kbsk.
-.kkk........kkk.
-................
-''')
+@shape('FLOOR LAMP', 'FLOOR LAMP', 'ORNAMENT', 1, 1, 'FURN', up=24, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    a.poly([(7, 2), (17, 2), (21, 14), (3, 14)], B, O); a.rect(8, 4, 3, 9, H); a.rect(4, 13, 16, 1, S)
+    a.rect(11, 15, 2, yb - 18, (120, 120, 132)); a.rect(11, 15, 1, yb - 18, (170, 170, 180))
+    a.ellipse((5, yb - 4, 18, yb + 1), O); a.ellipse((6, yb - 3, 17, yb), S)
 
-S['BALL CUSHION'] = shape('BALL CUSHION', 'CUSHION', 1, 1, 'SMALL', '''
-................
-................
-.....kkkkkk.....
-...kkllbbbbkk...
-..klwlbbbbbbsk..
-..klbbbbbbbbsk..
-.klbbbbbbbbbbsk.
-.kbbbbbkkbbbbsk.
-.kkkkkkwwkkkkkk.
-.kwwwwkkkkwwwgk.
-.kwwwwwwwwwwwgk.
-..kwwwwwwwwwgk..
-..kgwwwwwwwggk..
-...kkggggggkk...
-.....kkkkkk.....
-................
-''')
+@shape('BOOKSHELF', 'BOOKSHELF', 'ORNAMENT', 2, 1, 'FURN', up=22, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; x = 1; w = 46; h = 44; y = yb - h
+    a.box(x, y, w, h); a.rect(x + 1, y + 1, w - 2, 4, L)
+    books = [(220, 90, 80), (90, 140, 210), (240, 200, 90)]
+    for sy in (y + 7, y + 20):
+        a.rect(x + 3, sy, w - 6, 11, S)
+        bx = x + 4; k = sy
+        while bx < x + w - 6:
+            bw = 3 + (k % 2); bc = books[k % len(books)]; bh = 9 - (k % 3 == 0)
+            a.rect(bx, sy + 11 - bh, bw, bh, bc); a.rect(bx, sy + 11 - bh, 1, bh, mix(bc, (255, 255, 255), 0.35))
+            bx += bw + 1; k += 3
+        a.rect(x + 3, sy + 11, w - 6, 2, L)
+    a.rect(x + 3, y + 33, w - 6, 7, S); a.rect(x + 5, y + 35, 8, 4, L); a.rect(x + w - 14, y + 35, 8, 4, L)
 
-# wall pieces: posters, a window, a clock
-S['BALL POSTER'] = shape('BALL POSTER', 'POSTER', 1, 1, 'WALL', '''
-................
-.kkkkkkkkkkkkkk.
-.klllllllllllsk.
-.kl....kk....sk.
-.kl..kkbbkk..sk.
-.kl.kbbbbbbk.sk.
-.kl.kbbbbbbk.sk.
-.kl.kkkwwkkk.sk.
-.kl.kwwkkwwk.sk.
-.kl.kwwwwwwk.sk.
-.kl..kkwwkk..sk.
-.kl....kk....sk.
-.kl..........sk.
-.kssssssssssssk.
-.kkkkkkkkkkkkkk.
-................
-''')
+@shape('DRESSER', 'DRESSER', 'ORNAMENT', 1, 1, 'FURN', up=12, lift=31, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; y = yb - 33
+    a.box(1, y, 22, 6, L); a.rect(2, y + 1, 20, 1, H)
+    a.box(1, y + 5, 22, 28)
+    for dy in (8, 17, 26):
+        a.rect(3, y + dy - 1, 18, 1, S); a.rect(10, y + dy + 2, 4, 2, (240, 210, 120))
+    a.rect(2, yb, 3, 2, O); a.rect(19, yb, 3, 2, O)
 
-S['STAR POSTER'] = shape('STAR POSTER', 'POSTER', 1, 1, 'WALL', '''
-................
-.kkkkkkkkkkkkkk.
-.klllllllllllsk.
-.klbbbbbbbbbbsk.
-.klbbbbbybbbbsk.
-.klbbbbyybbbbsk.
-.klbyyyyyyyybsk.
-.klbbyyyyyybbsk.
-.klbbbyyyybbbsk.
-.klbbyybbyybbsk.
-.klbybbbbbbybsk.
-.klbbbbbbbbbbsk.
-.klbbbbbbbbbbsk.
-.kssssssssssssk.
-.kkkkkkkkkkkkkk.
-................
-''')
+@shape('TOY BOX', 'TOY BOX', 'ORNAMENT', 1, 1, 'FURN', flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    a.ellipse((4, yb - 22, 11, yb - 15), (240, 200, 90), (160, 120, 40)); a.ellipse((12, yb - 21, 19, yb - 14), (110, 170, 230), (60, 100, 150))
+    a.box(1, yb - 16, 22, 6, L); a.rect(2, yb - 15, 20, 1, H)
+    a.box(2, yb - 11, 20, 12); a.rect(8, yb - 8, 8, 4, L); a.rect(9, yb - 7, 6, 2, H)
 
-S['LEAF POSTER'] = shape('LEAF POSTER', 'POSTER', 1, 1, 'WALL', '''
-................
-.kkkkkkkkkkkkkk.
-.klllllllllllsk.
-.klbbbbbbbbbbsk.
-.klbbbbbbknnbsk.
-.klbbbbbknnnbsk.
-.klbbbbknnNnbsk.
-.klbbbknnNnnbsk.
-.klbbknnNnnkbsk.
-.klbbknNnnkbbsk.
-.klbbkNnkkbbbsk.
-.klbkNkbbbbbbsk.
-.klbbbbbbbbbbsk.
-.kssssssssssssk.
-.kkkkkkkkkkkkkk.
-................
-''')
+@shape('GLOBE', 'GLOBE', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 2
+    a.ellipse((5, yb - 21, 18, yb - 8), (40, 70, 110)); a.ellipse((6, yb - 20, 17, yb - 9), (90, 150, 210))
+    a.poly([(8, yb - 17), (12, yb - 18), (11, yb - 13), (8, yb - 14)], (110, 180, 110)); a.rect(13, yb - 13, 3, 2, (110, 180, 110))
+    a.px(8, yb - 19, (200, 230, 250))
+    a.d.arc((3, yb - 23, 20, yb - 6), 300, 120, fill=a.c((120, 120, 130)))
+    a.rect(11, yb - 7, 2, 4, S); a.box(6, yb - 3, 12, 4, B)
 
-S['FLAME POSTER'] = shape('FLAME POSTER', 'POSTER', 1, 1, 'WALL', '''
-................
-.kkkkkkkkkkkkkk.
-.klllllllllllsk.
-.klbbbbbrbbbbsk.
-.klbbbbrrbbbbsk.
-.klbbbrrrbrbbsk.
-.klbbrrrrrrbbsk.
-.klbrrryrrrrbsk.
-.klbrryyyrrrbsk.
-.klbrryyyyrrbsk.
-.klbbrryyrrbbsk.
-.klbbbrrrrbbbsk.
-.klbbbbbbbbbbsk.
-.kssssssssssssk.
-.kkkkkkkkkkkkkk.
-................
-''')
+@shape('TROPHY', 'TROPHY', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 2
+    a.box(5, yb - 21, 14, 8, B); a.rect(6, yb - 20, 3, 6, H); a.rect(6, yb - 20, 12, 1, L)
+    a.rect(3, yb - 20, 2, 5, O); a.rect(19, yb - 20, 2, 5, O); a.px(4, yb - 19, L); a.px(19, yb - 19, S)
+    a.poly([(7, yb - 14), (16, yb - 14), (13, yb - 10), (10, yb - 10)], B, O)
+    a.rect(11, yb - 10, 2, 4, S)
+    a.box(6, yb - 6, 12, 6, (120, 80, 50), (70, 44, 30)); a.rect(8, yb - 4, 8, 2, (240, 210, 120))
 
-S['DROP POSTER'] = shape('DROP POSTER', 'POSTER', 1, 1, 'WALL', '''
-................
-.kkkkkkkkkkkkkk.
-.klllllllllllsk.
-.klbbbbbbbbbbsk.
-.klbbbbbcbbbbsk.
-.klbbbbcccbbbsk.
-.klbbbcccccbbsk.
-.klbbccwcccCbsk.
-.klbbcwccccCbsk.
-.klbbccccccCbsk.
-.klbbbccccCbbsk.
-.klbbbbCCCbbbsk.
-.klbbbbbbbbbbsk.
-.kssssssssssssk.
-.kkkkkkkkkkkkkk.
-................
-''')
+@shape('BALLOON', 'BALLOON', 'ORNAMENT', 1, 1, 'FURN', up=14)
+def _(a):
+    yb = a.h - 2
+    a.ellipse((5, 1, 18, 17), O); a.ellipse((6, 2, 17, 16), B); a.ellipse((8, 4, 12, 9), L); a.px(9, 5, H)
+    a.poly([(11, 17), (13, 17), (12, 19)], O)
+    a.line([(12, 19), (10, 25), (13, 31), (12, yb - 3)], (120, 110, 120))
+    a.box(8, yb - 3, 8, 4, (150, 150, 160), (90, 90, 100))
 
-S['BOLT POSTER'] = shape('BOLT POSTER', 'POSTER', 1, 1, 'WALL', '''
-................
-.kkkkkkkkkkkkkk.
-.klllllllllllsk.
-.klbbbbbbbbbbsk.
-.klbbbbbbyybbsk.
-.klbbbbbyybbbsk.
-.klbbbbyybbbbsk.
-.klbbbyyyyyybsk.
-.klbbbbbbyybbsk.
-.klbbbbbyybbbsk.
-.klbbbbyybbbbsk.
-.klbbbyybbbbbsk.
-.klbbbbbbbbbbsk.
-.kssssssssssssk.
-.kkkkkkkkkkkkkk.
-................
-''')
+@shape('FISH TANK', 'FISH TANK', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 2
+    a.box(1, yb - 20, 22, 18, (150, 210, 236), O); a.rect(2, yb - 19, 20, 3, (190, 230, 246))
+    a.rect(2, yb - 6, 20, 3, (230, 210, 150))
+    a.rect(6, yb - 13, 5, 3, B); a.px(5, yb - 12, B); a.px(10, yb - 12, (40, 40, 50)); a.rect(14, yb - 10, 4, 2, L)
+    a.line([(18, yb - 6), (18, yb - 12)], (90, 170, 100)); a.line([(4, yb - 6), (4, yb - 10)], (90, 170, 100))
+    a.box(1, yb - 3, 22, 4, S)
 
-S['WINDOW'] = shape('WINDOW', 'POSTER', 1, 1, 'WALL', '''
-................
-.kkkkkkkkkkkkkk.
-.kbbbbbbbbbbbbk.
-.kbkkkkkkkkkkbk.
-.kbkcwcckcccCbk.
-.kbkwcckkccCCbk.
-.kbkccckkcCCCbk.
-.kbkkkkkkkkkkbk.
-.kbkcccckccCCbk.
-.kbkccckkcCCCbk.
-.kbkccCkkCCCCbk.
-.kbkkkkkkkkkkbk.
-.kbbbbbbbbbbbbk.
-.kssssssssssssk.
-.kkkkkkkkkkkkkk.
-................
-''')
+@shape('BED', 'BED', 'ORNAMENT', 1, 2, 'FURN', up=10, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; top = 2
+    wd, wo, wl = (150, 100, 66), (80, 50, 34), (186, 134, 92)
+    a.box(1, top, 22, 14, wd, wo); a.rect(2, top + 1, 20, 2, wl)
+    a.box(2, top + 10, 20, yb - top - 10, (250, 248, 240), O)
+    a.rrect((5, top + 12, 18, top + 18), 2, (255, 255, 255), O)
+    a.box(2, top + 22, 20, yb - top - 24, B); a.rect(3, top + 23, 18, 2, L)
+    for y in range(top + 28, yb - 4, 5): a.rect(3, y, 18, 1, S)
+    a.box(1, yb - 3, 22, 5, wd, wo)
 
-S['CLOCK'] = shape('CLOCK', 'POSTER', 1, 1, 'WALL', '''
-................
-.....kkkkkk.....
-...kkbbbbbbkk...
-..kbbwwwwwwbbk..
-..kbwwwwkwwwbk..
-.kbwwwwwkwwwwbk.
-.kbwwwwwkwwwwbk.
-.kbwwwwwkkkkwbk.
-.kbwwwwwwwwwwbk.
-.kbwwwwwwwwwwbk.
-..kbwwwwwwwwbk..
-..ksbwwwwwwbsk..
-...kksssssskk...
-.....kkkkkk.....
-................
-................
-''')
+@shape('TENT', 'TENT', 'ORNAMENT', 2, 2, 'FURN', up=6, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    a.poly([(24, 2), (46, yb), (2, yb)], B, O)
+    a.poly([(24, 2), (46, yb), (30, yb)], S)
+    a.line([(24, 2), (46, yb)], O); a.line([(24, 3), (4, yb - 1)], L)
+    a.poly([(24, 16), (32, yb), (16, yb)], (60, 40, 50))
+    a.line([(24, 16), (16, yb)], O); a.line([(24, 16), (32, yb)], O)
+    a.rect(2, yb, 45, 1, O)
 
-# code-drawn: mats (2x2, the floor's own layer), wallpaper, floors
-MAT_PATTERNS = ['PLAIN', 'STRIPE', 'CHECK', 'DOT', 'SPIRAL', 'STAR']
-for i, p in enumerate(MAT_PATTERNS):
-    S[p + ' MAT'] = shape(p + ' MAT', 'MAT', 2, 2, 'MAT', i)
-WALL_PATTERNS = ['PLAIN', 'STRIPE', 'BRICK', 'DOT', 'CHECK']
-for i, p in enumerate(WALL_PATTERNS):
-    S[p + ' WALL'] = shape(p + ' WALL', 'WALL', 1, 1, 'PAPER', i)
-FLOOR_PATTERNS = ['WOOD', 'TILE', 'CARPET', 'STONE', 'GRASS', 'SAND']
-for i, p in enumerate(FLOOR_PATTERNS):
-    S[p + ' FLOOR'] = shape(p + ' FLOOR', 'FLOOR', 1, 1, 'GROUND', i)
+# ---- mats (2x2 unless said)
+def rug_base(a, inset=2):
+    a.rrect((inset, inset + 2, a.w - inset - 1, a.h - inset - 2), 3, B, O)
+    for k in range(inset + 2, a.w - inset - 2, 3): a.px(k, a.h - inset - 1, S)
+GOLD_TRIM = (240, 200, 110)
+@shape('PLAIN RUG', 'RUG', 'MAT', 2, 2, 'MAT')
+def _(a):
+    rug_base(a); a.rrect((5, 7, a.w - 6, a.h - 7), 2, None, L)
+@shape('DIAMOND RUG', 'DIAMOND RUG', 'MAT', 2, 2, 'MAT')
+def _(a):
+    rug_base(a); g = GOLD_TRIM
+    a.rrect((5, 7, a.w - 6, a.h - 7), 2, None, g)
+    for i in range(9, a.w - 8, 6): a.px(i, 9, g); a.px(i, a.h - 10, g)
+    cx, cy = a.w // 2, a.h // 2
+    a.poly([(cx, cy - 10), (cx + 15, cy), (cx, cy + 10), (cx - 15, cy)], L, g)
+    a.poly([(cx, cy - 4), (cx + 6, cy), (cx, cy + 4), (cx - 6, cy)], g)
+@shape('STRIPE RUG', 'STRIPED RUG', 'MAT', 2, 2, 'MAT')
+def _(a):
+    rug_base(a)
+    for y in range(8, a.h - 8, 6): a.rect(4, y, a.w - 8, 3, L)
+@shape('ROUND RUG', 'ROUND RUG', 'MAT', 2, 2, 'MAT')
+def _(a):
+    a.ellipse((2, 4, a.w - 3, a.h - 3), O); a.ellipse((3, 5, a.w - 4, a.h - 4), B)
+    a.ellipse((8, 10, a.w - 9, a.h - 9), None, outline=L); a.ellipse((15, 17, a.w - 16, a.h - 16), L)
+@shape('STAR RUG', 'STAR RUG', 'MAT', 2, 2, 'MAT')
+def _(a):
+    rug_base(a)
+    a.poly(star(a.w / 2, a.h / 2, 15, 6), (250, 226, 120), (200, 160, 60))
+@shape('BALL RUG', 'BALL RUG', 'MAT', 2, 2, 'MAT')
+def _(a):
+    wh = (250, 248, 244)
+    a.ellipse((3, 4, a.w - 4, a.h - 3), O); a.ellipse((4, 5, a.w - 5, a.h - 4), wh)
+    a.d.chord((4, 5, a.w - 5, a.h - 4), 180, 360, fill=B)
+    a.rect(4, a.h // 2, a.w - 8, 2, O)
+    a.ellipse((18, 19, 29, 30), O); a.ellipse((20, 21, 27, 28), wh)
+@shape('BIG RUG', 'BIG RUG', 'MAT', 3, 2, 'MAT')
+def _(a):
+    rug_base(a); g = GOLD_TRIM
+    a.rrect((5, 7, a.w - 6, a.h - 7), 2, None, g)
+    for i in range(9, a.w - 8, 6): a.px(i, 9, g); a.px(i, a.h - 10, g)
+    for cx in (18, 36, 54):
+        cy = a.h // 2
+        a.poly([(cx, cy - 8), (cx + 8, cy), (cx, cy + 8), (cx - 8, cy)], L, g)
+
+# ---- cushions (small)
+@shape('CUSHION', 'CUSHION', 'CUSHION', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 4; x = 3
+    a.rrect((x, yb - 11, x + 17, yb), 4, B, O)
+    a.rrect((x + 2, yb - 10, x + 15, yb - 6), 2, L)
+    a.rect(x + 3, yb - 3, 12, 1, S); a.px(x + 8, yb - 6, O); a.px(x + 9, yb - 6, O)
+@shape('HEART CUSHION', 'HEART CUSHION', 'CUSHION', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3
+    a.ellipse((3, yb - 17, 12, yb - 8), O); a.ellipse((11, yb - 17, 20, yb - 8), O)
+    a.poly([(3, yb - 12), (20, yb - 12), (11, yb)], O)
+    a.ellipse((4, yb - 16, 11, yb - 9), B); a.ellipse((12, yb - 16, 19, yb - 9), B)
+    a.poly([(5, yb - 11), (18, yb - 11), (11, yb - 2)], B)
+    a.ellipse((5, yb - 15, 9, yb - 12), L); a.px(6, yb - 14, H)
+@shape('STAR CUSHION', 'STAR CUSHION', 'CUSHION', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3; cx, cy = 11.5, yb - 9
+    a.poly(star(cx, cy, 10, 4.5), B, O)
+    a.poly([(cx, cy - 7), (cx + 2, cy - 2), (cx - 3, cy - 2)], L)
+@shape('BALL CUSHION', 'BALL CUSHION', 'CUSHION', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3; wh = (250, 248, 244)
+    a.ellipse((3, yb - 17, 20, yb), O); a.ellipse((4, yb - 16, 19, yb - 1), wh)
+    a.d.chord((4, yb - 16, 19, yb - 1), 180, 360, fill=B)
+    a.rect(4, yb - 9, 16, 1, O); a.ellipse((9, yb - 11, 14, yb - 6), O); a.ellipse((10, yb - 10, 13, yb - 7), wh)
+    a.px(7, yb - 14, H); a.px(8, yb - 14, L)
+@shape('PILLOW', 'PILLOW', 'CUSHION', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3
+    a.poly([(2, yb - 13), (21, yb - 13), (19, yb), (4, yb)], O)
+    a.rect(4, yb - 12, 16, 11, B); a.rect(4, yb - 12, 16, 3, L)
+    for k in range(5, 20, 4): a.px(k, yb - 5, S); a.px(k + 2, yb - 3, S)
+
+# ---- the doll stand (not in the catalogue: every doll stands on one)
+@shape('DOLL STAND', 'DOLL STAND', 'DOLL', 1, 1, 'SMALL', flags=FLAG_HIDDEN)
+def _(a):
+    yb = a.h - 2
+    a.ellipse((3, yb - 6, 20, yb), O); a.ellipse((4, yb - 5, 19, yb - 1), B); a.ellipse((6, yb - 5, 16, yb - 3), L)
+
+# ---- the wall: a wall piece's box is hung with its bottom on the trim
+WALL_H = 46
+PAPER_W = (250, 246, 236)
+@shape('POSTER', 'POSTER', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    x, y = 3, 18
+    a.box(x, y, 18, 24, PAPER_W); a.rect(x + 2, y + 2, 14, 20, B)
+    a.ellipse((x + 4, y + 6, x + 13, y + 15), (250, 250, 250), O)
+    a.d.chord((x + 4, y + 6, x + 13, y + 15), 180, 360, fill=a.c((230, 80, 70)), outline=O)
+    a.rect(x + 4, y + 10, 10, 1, O); a.rect(x + 8, y + 10, 2, 1, (250, 250, 250))
+    a.px(x + 8, y + 1, (120, 120, 130))
+@shape('STAR POSTER', 'STAR POSTER', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    x, y = 3, 18
+    a.box(x, y, 18, 24, PAPER_W); a.rect(x + 2, y + 2, 14, 20, B)
+    a.poly(star(x + 9, y + 11, 6, 2.6), (250, 226, 120))
+    for sx, sy in ((x + 4, y + 4), (x + 14, y + 18), (x + 13, y + 5)): a.px(sx, sy, H)
+@shape('PAINTING', 'PAINTING', 'WALLART', 2, 1, 'WALL', size=(48, WALL_H))
+def _(a):
+    x, y = 6, 16
+    a.box(x, y, 36, 26, B); a.rect(x + 1, y + 1, 34, 1, L)
+    a.rect(x + 3, y + 3, 30, 20, (176, 216, 240))
+    a.poly([(x + 3, y + 18), (x + 12, y + 9), (x + 19, y + 15), (x + 25, y + 7), (x + 33, y + 16), (x + 33, y + 23), (x + 3, y + 23)], (120, 180, 120))
+    a.poly([(x + 25, y + 7), (x + 28, y + 10), (x + 22, y + 11)], (250, 250, 250))
+    a.ellipse((x + 6, y + 5, x + 10, y + 9), (250, 220, 120))
+    a.rect(x + 3, y + 20, 30, 3, (96, 160, 96))
+@shape('CLOCK', 'CLOCK', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    x, y = 3, 14
+    a.ellipse((x, y, x + 17, y + 17), O); a.ellipse((x + 1, y + 1, x + 16, y + 16), B)
+    a.ellipse((x + 3, y + 3, x + 14, y + 14), (250, 248, 240))
+    for k in range(12):
+        ang = k * math.pi / 6
+        a.px(round(x + 8.5 + 4.6 * math.sin(ang)), round(y + 8.5 - 4.6 * math.cos(ang)), (150, 140, 140))
+    a.line([(x + 8, y + 8), (x + 8, y + 5)], O); a.line([(x + 8, y + 8), (x + 11, y + 9)], O)
+    a.rect(x + 8, y + 18, 1, 6, S); a.ellipse((x + 6, y + 23, x + 10, y + 27), B, O)
+@shape('PENNANT', 'PENNANT', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    a.rect(2, 18, 20, 2, (120, 80, 50))
+    a.poly([(3, 20), (21, 20), (12, 40)], B, O)
+    a.poly([(5, 21), (19, 21), (12, 30)], L)
+    a.rect(10, 24, 4, 3, PAPER_W)
+@shape('CALENDAR', 'CALENDAR', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    x, y = 4, 15
+    a.box(x, y, 16, 22, (250, 248, 242)); a.rect(x + 1, y + 1, 14, 5, B)
+    for r in range(4):
+        for c in range(4):
+            a.px(x + 3 + c * 3, y + 9 + r * 3, (150, 150, 160))
+    a.rect(x + 9, y + 12, 2, 2, (230, 80, 80))
+    a.px(x + 7, y - 1, (120, 120, 130)); a.px(x + 8, y - 1, (120, 120, 130))
+@shape('WALL SHELF', 'WALL SHELF', 'WALLART', 2, 1, 'WALL', size=(48, WALL_H))
+def _(a):
+    y = 32
+    a.box(3, y, 42, 5, L); a.rect(4, y + 1, 40, 1, H)
+    a.rect(8, y + 5, 3, 4, S); a.rect(37, y + 5, 3, 4, S)
+    a.box(7, y - 10, 7, 10, (110, 170, 230)); a.rect(8, y - 9, 2, 8, (160, 210, 250))
+    a.ellipse((18, y - 9, 26, y), (240, 200, 90), O)
+    a.box(31, y - 13, 4, 13, (220, 90, 80)); a.box(35, y - 12, 4, 12, (110, 180, 120))
+@shape('MAP', 'MAP', 'WALLART', 2, 1, 'WALL', size=(48, WALL_H))
+def _(a):
+    x, y = 5, 16
+    land = (190, 214, 140)
+    a.box(x, y, 38, 25, B); a.rect(x + 2, y + 2, 34, 21, (150, 200, 230))
+    a.poly([(x + 5, y + 6), (x + 15, y + 4), (x + 18, y + 10), (x + 12, y + 18), (x + 5, y + 15)], land)
+    a.poly([(x + 21, y + 8), (x + 31, y + 6), (x + 33, y + 17), (x + 24, y + 20)], land)
+    a.line([(x + 9, y + 9), (x + 13, y + 14), (x + 26, y + 12), (x + 29, y + 16)], (200, 160, 100))
+    for p in ((x + 9, y + 9), (x + 13, y + 14), (x + 26, y + 12), (x + 29, y + 16)): a.px(p[0], p[1], (220, 70, 70))
+BADGE_SLOT = (6, 22, 4, 5)   # the first slot's x, y, then the step across and down
+@shape('BADGE CASE', 'BADGE CASE', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H), flags=FLAG_BADGES)
+def _(a):
+    x, y = 2, 17
+    a.box(x, y, 20, 15); a.rect(x + 1, y + 1, 18, 1, L)
+    a.rect(x + 2, y + 3, 16, 10, (60, 40, 70))
+    bx, by, dx, dy = BADGE_SLOT
+    for i in range(8):
+        a.rect(bx + (i % 4) * dx, by + (i // 4) * dy, 3, 3, (90, 70, 100))
+
+# windows: the sky is the first two fixed colours (swapped at night)
+FRAME, FRAME_E = (250, 250, 244), (150, 150, 150)
+def curtains(a, x0, x1, y, h):
+    for side in (x0 - 3, x1 - 3):
+        a.box(side, y - 2, 6, h + 2, B); a.rect(side + 1, y - 1, 1, h, L); a.rect(side + 4, y - 1, 1, h, S)
+    a.rect(x0 - 4, y - 4, x1 - x0 + 8, 2, (150, 110, 80))
+@shape('WINDOW', 'WINDOW', 'WINDOW', 1, 1, 'WALL', size=(24, WALL_H), flags=FLAG_SKY)
+def _(a):
+    s0, s1 = sky(a); x, y = 1, 15
+    a.box(x, y, 22, 26, FRAME, FRAME_E); a.rect(x + 3, y + 3, 16, 20, s0); a.rect(x + 3, y + 3, 16, 7, s1)
+    a.rect(x + 10, y + 3, 2, 20, FRAME); a.rect(x + 3, y + 12, 16, 2, FRAME)
+    for i in range(4): a.px(x + 5 + i, y + 8 - i, (240, 250, 255))
+    a.rect(x - 1, y + 25, 24, 3, FRAME_E); a.rect(x, y + 25, 22, 2, FRAME)
+    curtains(a, x, x + 22, y, 27)
+@shape('ROUND WINDOW', 'ROUND WINDOW', 'WINDOW', 1, 1, 'WALL', size=(24, WALL_H), flags=FLAG_SKY)
+def _(a):
+    s0, s1 = sky(a)
+    a.ellipse((2, 15, 21, 34), O); a.ellipse((3, 16, 20, 33), B); a.ellipse((6, 19, 17, 30), s0)
+    a.d.chord((6, 19, 17, 30), 180, 360, fill=s1)
+    a.rect(11, 19, 1, 12, B); a.rect(6, 24, 12, 1, B); a.px(8, 21, (240, 250, 255))
+@shape('DOUBLE WINDOW', 'DOUBLE WINDOW', 'WINDOW', 2, 1, 'WALL', size=(48, WALL_H), flags=FLAG_SKY)
+def _(a):
+    s0, s1 = sky(a); x, y = 6, 15
+    a.box(x, y, 36, 26, FRAME, FRAME_E); a.rect(x + 3, y + 3, 30, 20, s0); a.rect(x + 3, y + 3, 30, 7, s1)
+    for xx in (x + 12, x + 22): a.rect(xx, y + 3, 2, 20, FRAME)
+    a.rect(x + 3, y + 12, 30, 2, FRAME)
+    for i in range(4): a.px(x + 5 + i, y + 8 - i, (240, 250, 255))
+    a.rect(x - 1, y + 25, 38, 3, FRAME_E); a.rect(x, y + 25, 36, 2, FRAME)
+    curtains(a, x, x + 36, y, 27)
+@shape('SHUTTER WINDOW', 'SHUTTER WINDOW', 'WINDOW', 1, 1, 'WALL', size=(24, WALL_H), flags=FLAG_SKY)
+def _(a):
+    s0, s1 = sky(a); x, y = 5, 16
+    a.box(x, y, 14, 22, FRAME, FRAME_E); a.rect(x + 2, y + 2, 10, 18, s0); a.rect(x + 2, y + 2, 10, 6, s1)
+    a.rect(x + 6, y + 2, 2, 18, FRAME)
+    for sx in (x - 5, x + 13):
+        a.box(sx, y, 6, 22)
+        for k in range(y + 3, y + 20, 3): a.rect(sx + 1, k, 4, 1, S)
+    a.rect(x - 1, y + 21, 16, 2, FRAME_E)
+
+# ---- wallpaper: a 24 x 24 tile repeated over the wall (above the trim)
+def paper(key, name):
+    return shape(key, name, 'WALLPAPER', 1, 1, 'PAPER', size=(24, 24))
+@paper('PLAIN WALL', 'PLAIN WALLPAPER')
+def _(a):
+    a.rect(0, 0, 24, 24, B); a.px(5, 6, L); a.px(17, 18, L)
+@paper('STRIPE WALL', 'STRIPED WALLPAPER')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    for x in (5, 17): a.rect(x, 0, 2, 24, L)
+    a.px(11, 7, S); a.px(23, 19, S)
+@paper('DOT WALL', 'DOTTED WALLPAPER')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    for x, y in ((4, 4), (16, 4), (10, 16), (22, 16)): a.rect(x, y, 2, 2, L)
+@paper('FLORAL WALL', 'FLORAL WALLPAPER')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    for x, y in ((6, 6), (18, 18)):
+        for dx, dy in ((0, -2), (2, 0), (0, 2), (-2, 0)): a.px(x + dx, y + dy, L)
+        a.px(x, y, (240, 200, 110))
+    a.px(13, 4, S); a.px(3, 17, S)
+@paper('PLAID WALL', 'PLAID WALLPAPER')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    a.rect(0, 10, 24, 4, L); a.rect(10, 0, 4, 24, L); a.rect(10, 10, 4, 4, H)
+    a.rect(0, 2, 24, 1, S); a.rect(2, 0, 1, 24, S)
+@paper('BRICK WALL', 'BRICK WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    for r in range(4):
+        y = r * 6
+        a.rect(0, y + 5, 24, 1, S)
+        off = 0 if r % 2 == 0 else 12
+        a.rect(off, y, 1, 5, S); a.rect((off + 12) % 24, y, 1, 5, S)
+        a.rect(off + 2, y + 1, 4, 1, L)
+@paper('WOOD WALL', 'WOOD WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    for x in (0, 8, 16): a.rect(x, 0, 1, 24, S); a.rect(x + 1, 0, 1, 24, L)
+    a.px(4, 6, S); a.px(12, 15, S); a.px(20, 9, S)
+@paper('CAVE WALL', 'CAVE WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    a.poly([(2, 3), (9, 1), (12, 7), (6, 10)], L); a.poly([(14, 12), (21, 11), (23, 18), (16, 20)], L)
+    a.line([(2, 3), (6, 10), (12, 7)], S); a.line([(14, 12), (16, 20), (23, 18)], S)
+    a.px(4, 17, S); a.px(19, 4, S)
+@paper('TREE WALL', 'TREE WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    for x in (3, 11, 18): a.line([(x, 0), (x + 1, 8), (x, 16), (x + 1, 24)], S)
+    a.rect(7, 4, 2, 5, L); a.rect(15, 14, 2, 5, L); a.ellipse((20, 6, 23, 9), S)
+@paper('BUSH WALL', 'BUSH WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    for x, y in ((4, 5), (14, 3), (9, 14), (20, 15), (1, 20)):
+        a.ellipse((x - 3, y - 3, x + 3, y + 3), L); a.px(x + 1, y + 1, S)
+
+# ---- trim: a 24 x 23 tile along the wall's foot
+TRIM_H = 23
+def trim(key, name):
+    return shape(key, name, 'TRIM', 1, 1, 'TRIM', size=(24, TRIM_H))
+@trim('PANEL TRIM', 'PANEL TRIM')
+def _(a):
+    a.rect(0, 0, 24, 1, O); a.rect(0, 1, 24, 2, L); a.rect(0, 3, 24, 16, B)
+    a.rect(4, 5, 18, 11, S); a.rect(5, 6, 16, 9, B); a.rect(5, 6, 16, 1, L)
+    a.rect(0, 19, 24, 4, O); a.rect(0, 19, 24, 1, S)
+@trim('PLAIN TRIM', 'PLAIN TRIM')
+def _(a):
+    a.rect(0, 0, 24, 1, O); a.rect(0, 1, 24, 18, B); a.rect(0, 1, 24, 2, L)
+    a.rect(0, 19, 24, 4, O); a.rect(0, 19, 24, 1, S)
+@trim('BEAD TRIM', 'BEADBOARD TRIM')
+def _(a):
+    a.rect(0, 0, 24, 1, O); a.rect(0, 1, 24, 2, L); a.rect(0, 3, 24, 16, B)
+    for x in range(2, 24, 4): a.rect(x, 4, 1, 15, S); a.rect(x + 1, 4, 1, 15, L)
+    a.rect(0, 19, 24, 4, O); a.rect(0, 19, 24, 1, S)
+@trim('TILE TRIM', 'TILE TRIM')
+def _(a):
+    a.rect(0, 0, 24, 1, O); a.rect(0, 1, 24, 18, B)
+    for x in (0, 8, 16): a.rect(x, 1, 1, 18, S)
+    a.rect(0, 10, 24, 1, S)
+    for x in (2, 10, 18): a.rect(x, 3, 3, 1, H); a.rect(x, 12, 3, 1, H)
+    a.rect(0, 19, 24, 4, O); a.rect(0, 19, 24, 1, S)
+
+# ---- floors: a 48 x 48 tile, repeated
+def ground(key, name):
+    return shape(key, name, 'FLOOR', 2, 2, 'GROUND', size=(48, 48))
+@ground('PLANK FLOOR', 'PLANK FLOOR')
+def _(a):
+    a.rect(0, 0, 48, 48, B)
+    for i, y in enumerate(range(0, 48, 8)):
+        a.rect(0, y, 48, 1, L); a.rect(0, y + 7, 48, 1, S)
+        a.rect((i * 29 + 11) % 48, y + 1, 1, 6, S)
+@ground('WIDE PLANK FLOOR', 'WIDE PLANK FLOOR')
+def _(a):
+    a.rect(0, 0, 48, 48, B)
+    for i, y in enumerate(range(0, 48, 12)):
+        a.rect(0, y, 48, 1, L); a.rect(0, y + 11, 48, 1, S)
+        a.rect((i * 31 + 7) % 48, y + 1, 1, 10, S)
+        a.rect((i * 17 + 20) % 44, y + 5, 4, 1, S)
+@ground('CHECKER FLOOR', 'CHECKER FLOOR')
+def _(a):
+    for r in range(4):
+        for c in range(4):
+            a.rect(c * 12, r * 12, 12, 12, B if (r + c) % 2 == 0 else L)
+            a.rect(c * 12, r * 12, 12, 1, H if (r + c) % 2 else L)
+@ground('CARPET FLOOR', 'CARPET')
+def _(a):
+    a.rect(0, 0, 48, 48, B)
+    for k in range(18):
+        x, y = (k * 29 + 7) % 48, (k * 17 + 3) % 48
+        a.px(x, y, L if k % 2 else S)
+@ground('TATAMI FLOOR', 'TATAMI')
+def _(a):
+    a.rect(0, 0, 48, 48, B)
+    for y in range(0, 48, 2): a.rect(0, y, 48, 1, L)
+    a.rect(0, 0, 48, 2, S); a.rect(23, 0, 2, 24, S); a.rect(0, 24, 48, 2, S); a.rect(11, 24, 2, 24, S); a.rect(35, 24, 2, 24, S)
+@ground('GRASS FLOOR', 'GRASS')
+def _(a):
+    a.rect(0, 0, 48, 48, B)
+    for k in range(14):
+        x, y = (k * 23 + 5) % 46, (k * 31 + 9) % 46 + 1
+        a.px(x, y, S); a.px(x + 2, y - 1, S); a.px(x + 1, y, L)
+@ground('SAND FLOOR', 'SAND')
+def _(a):
+    a.rect(0, 0, 48, 48, B)
+    for k in range(24):
+        a.px((k * 19 + 3) % 48, (k * 23 + 11) % 48, S if k % 3 else L)
+@ground('STONE FLOOR', 'STONE FLOOR')
+def _(a):
+    a.rect(0, 0, 48, 48, B)
+    for (x, y, w, h) in ((0, 0, 20, 14), (20, 0, 28, 14), (0, 14, 12, 18), (12, 14, 22, 18), (34, 14, 14, 18), (0, 32, 26, 16), (26, 32, 22, 16)):
+        a.rect(x, y, w, 1, S); a.rect(x, y, 1, h, S); a.rect(x + 1, y + 1, w - 2, 1, L)
 
 # ---------------------------------------------------------------- catalogue
-# (shape, colour). APPEND-ONLY. Names come out as "RED CHAIR", or the shape's
-# own name where the colour would read oddly (the C++ side decides that per
-# shape: see furnName in room.cpp).
+# (shape, colour). The first time a room is set up it gets the STARTER pieces,
+# placed (room.cpp's default room); everything else is won (ROOM_REWARD).
 CATALOGUE = []
-def add(shape_key, colour):
-    e = (S[shape_key], CI[colour])
-    assert e not in CATALOGUE, ('the same piece twice', shape_key, colour)
+def add(sk, colour):
+    e = (SK[sk], CI[colour])
+    assert e not in CATALOGUE, ('the same piece twice', sk, colour)
+    assert not SHAPES[e[0]]['flags'] & FLAG_HIDDEN
     CATALOGUE.append(e)
+    return len(CATALOGUE) - 1
 
-# the starter kit, and the free wall / floor
-for sk, c in [('SMALL DESK', 'BROWN'), ('CHAIR', 'BROWN'), ('POTTED PLANT', 'RED'),
-              ('ROUND CUSHION', 'RED'), ('PLAIN MAT', 'BLUE'), ('PLAIN WALL', 'WHITE'),
-              ('WOOD FLOOR', 'BROWN')]:
-    add(sk, c)
-# gym ladders: per region colour, a cushion (first badge), an armchair (four),
-# a long desk (eight) and a tent (the champion)
+STARTER = [('DESK', 'OAK'), ('CHAIR', 'OAK'), ('POTTED PLANT', 'RED'), ('CUSHION', 'PINK'),
+           ('PLAIN RUG', 'BLUE'), ('WINDOW', 'PINK'), ('STRIPE WALL', 'CREAM'), ('PANEL TRIM', 'OAK'),
+           ('PLANK FLOOR', 'PINE')]
+for sk, c in STARTER: add(sk, c)
 REGION_COLOURS = ['RED', 'YELLOW', 'GREEN', 'BLUE', 'BLACK', 'PINK', 'PURPLE', 'ORANGE', 'TEAL']
-for c in REGION_COLOURS:
-    add('STAR CUSHION', c)
-    add('ARMCHAIR', c)
-    add('LONG DESK', c)
-    add('TENT', c)
-# trophies: a champion on HARD (gold), the weekly challenge (silver)
-add('TROPHY', 'GOLD')
-add('TROPHY', 'SILVER')
-# the care streak
-for sk, c in [('FLOWERS', 'PINK'), ('HEART CUSHION', 'PINK'), ('LAMP', 'YELLOW'),
-              ('BIG PLANT', 'WHITE'), ('STAR MAT', 'YELLOW'), ('CLOCK', 'WHITE'),
-              ('STRIPE WALL', 'YELLOW')]:
-    add(sk, c)
-# the Battle Tower
-for sk, c in [('BALL CUSHION', 'RED'), ('BALL POSTER', 'RED'), ('CHECK MAT', 'BLACK'),
-              ('TV', 'BLACK'), ('STOOL', 'BLUE'), ('BOOKSHELF', 'BROWN'), ('SPIRAL MAT', 'PURPLE'),
-              ('BIG DESK', 'BLACK'), ('BRICK WALL', 'RED'), ('TILE FLOOR', 'BLACK')]:
-    add(sk, c)
-# the weekly challenge
-for sk, c in [('STRIPE MAT', 'GREEN'), ('BALLOON', 'RED'), ('BALLOON', 'BLUE'),
-              ('BALLOON', 'YELLOW'), ('DOT MAT', 'PINK'), ('DOT WALL', 'PINK')]:
-    add(sk, c)
-# rematches: a brick in each region's colour
-for c in REGION_COLOURS:
-    add('BRICK', c)
-# medals
-for sk, c in [('STAR POSTER', 'BLUE'), ('FENCE', 'WHITE'), ('WINDOW', 'WHITE'),
-              ('CHECK WALL', 'BLUE'), ('STOOL', 'RED')]:
-    add(sk, c)
-# the dex
-for sk, c in [('CACTUS', 'ORANGE'), ('LEAF POSTER', 'GREEN'), ('GRASS FLOOR', 'GREEN'),
-              ('BIG PLANT', 'GREEN'), ('STONE FLOOR', 'SILVER'), ('FLAME POSTER', 'ORANGE'),
-              ('DROP POSTER', 'BLUE'), ('BOLT POSTER', 'YELLOW'), ('SAND FLOOR', 'YELLOW'),
-              ('CARPET FLOOR', 'RED')]:
-    add(sk, c)
-# adventure trips
-for sk, c in [('FENCE', 'BROWN'), ('POTTED PLANT', 'BLUE'), ('LAMP', 'GREEN'),
-              ('CHAIR', 'GREEN'), ('SMALL DESK', 'WHITE')]:
-    add(sk, c)
+for c in REGION_COLOURS:   # gym ladders: a cushion (first badge), an armchair (4), a sofa (8), a tent (champion)
+    add('STAR CUSHION', c); add('ARMCHAIR', c); add('SOFA', c); add('TENT', c)
+add('TROPHY', 'GOLD'); add('TROPHY', 'SILVER')
+for c in REGION_COLOURS: add('PENNANT', c)   # rematches
+GROUPS = {
+    'streak': [('FLOWERS', 'PINK'), ('HEART CUSHION', 'PINK'), ('FLORAL WALL', 'ROSE'), ('FLOOR LAMP', 'YELLOW'),
+               ('TALL PLANT', 'WHITE'), ('ROUND WINDOW', 'YELLOW'), ('CLOCK', 'OAK'), ('BED', 'PINK')],
+    'tower': [('BALL CUSHION', 'RED'), ('POSTER', 'RED'), ('STRIPE RUG', 'BLACK'), ('TV', 'BLACK'), ('STOOL', 'BLUE'),
+              ('BOOKSHELF', 'OAK'), ('STAR RUG', 'PURPLE'), ('COMPUTER', 'WHITE'), ('BRICK WALL', 'RED'), ('CHECKER FLOOR', 'BLACK'),
+              ('BADGE CASE', 'WALNUT')],
+    'weekly': [('ROUND RUG', 'GREEN'), ('BALLOON', 'RED'), ('BALLOON', 'BLUE'), ('BALLOON', 'YELLOW'), ('DOT WALL', 'MINT'),
+               ('CALENDAR', 'RED'), ('BALL RUG', 'RED')],
+    'medals': [('STAR POSTER', 'BLUE'), ('PAINTING', 'GOLD'), ('DOUBLE WINDOW', 'BLUE'), ('PLAID WALL', 'SKY'), ('DRESSER', 'WHITE')],
+    'dex': [('CACTUS', 'ORANGE'), ('GLOBE', 'OAK'), ('GRASS FLOOR', 'GREEN'), ('TALL PLANT', 'GREEN'), ('BUSH WALL', 'GREEN'),
+            ('FISH TANK', 'BLUE'), ('MAP', 'OAK'), ('TREE WALL', 'WALNUT'), ('SAND FLOOR', 'SAND'), ('CAVE WALL', 'STONE'),
+            ('STONE FLOOR', 'STONE'), ('BIG RUG', 'RED')],
+    'trips': [('SHUTTER WINDOW', 'GREEN'), ('POTTED PLANT', 'BLUE'), ('DESK LAMP', 'GREEN'), ('BEANBAG', 'ORANGE'),
+              ('WALL SHELF', 'OAK'), ('TATAMI FLOOR', 'MINT'), ('LOW TABLE', 'WALNUT'), ('BONSAI', 'STONE')],
+    'care': [('SMALL TABLE', 'WHITE'), ('ROUND TABLE', 'OAK'), ('PILLOW', 'BLUE'), ('TOY BOX', 'RED'), ('DIAMOND RUG', 'RED'),
+             ('WOOD WALL', 'PINE'), ('BEAD TRIM', 'WHITE'), ('WIDE PLANK FLOOR', 'WALNUT'), ('CARPET FLOOR', 'ROSE'),
+             ('PLAIN WALL', 'LILAC'), ('TILE TRIM', 'SKY'), ('PLAIN TRIM', 'WALNUT')],
+}
+GROUP_IDX = {}
+for g, items in GROUPS.items():
+    GROUP_IDX[g] = [add(sk, c) for sk, c in items]
 
 # ---------------------------------------------------------------- emit
 def rgb565(c):
@@ -785,88 +779,76 @@ def rgb565(c):
 def ident(s):
     return ''.join(ch if ch.isalnum() else '_' for ch in s.upper())
 
+def pack(a):
+    """4 bits a pixel, two to a byte, high nibble first, row by row (odd widths padded)"""
+    out = bytearray()
+    px = a.im.load()
+    for y in range(a.h):
+        row = [px[x, y] for x in range(a.w)]
+        if len(row) % 2: row.append(0)
+        for i in range(0, len(row), 2):
+            out.append((row[i] << 4) | row[i + 1])
+    return out
+
+def entry_name(si, ci):
+    return '%s %s' % (COLOURS[ci][0], SHAPES[si]['name'])
+
 def main():
     art = bytearray()
-    shape_rows = []
+    offs = []
     for sh in SHAPES:
-        if isinstance(sh['art'], str):
-            off = len(art)
-            rows = [r.strip() for r in sh['art'].strip('\n').split('\n')]
-            for r in rows:
-                for i in range(0, len(r), 2):
-                    art.append((IDX[r[i]] << 4) | IDX[r[i + 1]])
-            shape_rows.append((sh, off, 0xFF))
-        else:
-            shape_rows.append((sh, 0, sh['art']))
+        offs.append(len(art))
+        art += pack(sh['art'])
     L = []
-    L.append('// GENERATED by tools/gen_room_art.py -- edit that, not this.')
-    L.append('// The room\'s furniture: this fork\'s own pixel art (nothing traced or')
-    L.append('// copied), its colours and the catalogue. APPEND-ONLY: a save names')
-    L.append('// catalogue entries by index (see the script).')
-    L.append('#pragma once')
-    L.append('#include <stdint.h>')
-    L.append('')
-    L.append('enum FurnCat : uint8_t {')
-    L.append('  ' + ', '.join('FC_' + c for c in CATS) + ', FC_COUNT')
-    L.append('};')
-    L.append('enum FurnLayer : uint8_t {')
-    L.append('  ' + ', '.join('FL_' + c for c in LAYERS) + ', FL_COUNT')
-    L.append('};')
-    L.append('')
-    L.append('// fixed colours of the art (index 0 transparent; 2..4 = the entry\'s colour)')
-    L.append('static const uint16_t FURN_INK[16] = {')
-    vals = []
-    for k in KEYS:
-        v = FIXED[k]
-        vals.append('0x%04X' % (rgb565(v) if isinstance(v, tuple) else 0))
-    while len(vals) < 16: vals.append('0x0000')
-    L.append('  ' + ', '.join(vals))
-    L.append('};')
-    L.append('#define FURN_INK_BASE %d' % IDX['b'])
-    L.append('#define FURN_INK_SHADE %d' % IDX['s'])
-    L.append('#define FURN_INK_LIGHT %d' % IDX['l'])
-    L.append('')
-    L.append('struct FurnColour { const char *name; uint16_t base, shade, light; };')
-    L.append('static const FurnColour FURN_COLOUR[] = {')
-    for n, b, s, l in COLOURS:
-        L.append('  { "%s", 0x%04X, 0x%04X, 0x%04X },' % (n, rgb565(b), rgb565(s), rgb565(l)))
-    L.append('};')
-    L.append('#define FURN_COLOURS %d' % len(COLOURS))
-    L.append('')
-    L.append('// pattern: 0xFF = drawn from FURN_ART at `art`; else the code-drawn pattern')
-    L.append('struct FurnShape { const char *name; uint8_t cat, w, h, layer; bool surface; uint8_t pattern; uint16_t art; };')
-    L.append('static const FurnShape FURN_SHAPE[] = {')
-    for sh, off, pat in shape_rows:
-        L.append('  { "%s", FC_%s, %d, %d, FL_%s, %s, %d, %d },' % (
-            sh['name'], sh['cat'], sh['w'], sh['h'], sh['layer'], 'true' if sh['surface'] else 'false', pat, off))
-    L.append('};')
-    L.append('#define FURN_SHAPES %d' % len(SHAPES))
-    L.append('enum : uint8_t {')
-    for key, i in S.items():
-        L.append('  FS_%s = %d,' % (ident(key), i))
-    L.append('};')
-    L.append('')
-    L.append('struct FurnEntry { uint8_t shape, colour; };')
-    L.append('static const FurnEntry FURN_ENTRY[] = {')
-    names = []
+    L += ['// GENERATED by tools/gen_room_art.py -- edit that, not this.',
+          '// The room\'s furniture: this fork\'s own pixel art (nothing traced or',
+          '// copied), its colours and the catalogue. See the script.',
+          '#pragma once', '#include <stdint.h>', '',
+          'enum FurnCat : uint8_t {', '  ' + ', '.join('FC_' + c for c in CATS) + ', FC_COUNT', '};',
+          'enum FurnLayer : uint8_t {', '  ' + ', '.join('FL_' + c for c in LAYERS) + ', FL_COUNT', '};',
+          '#define FURN_SHADOW %d   // a contact shadow on the floor' % FLAG_SHADOW,
+          '#define FURN_SKY %d      // fixed colours 6 and 7 are the sky: night swaps them' % FLAG_SKY,
+          '#define FURN_BADGES %d   // the badge case: its slots show the badges won' % FLAG_BADGES,
+          '#define FURN_HIDDEN %d   // drawn, never in the catalogue' % FLAG_HIDDEN,
+          '#define FURN_TILE %d' % T, '#define FURN_WALL_H %d' % WALL_H, '#define FURN_TRIM_H %d' % TRIM_H,
+          '#define FURN_BADGE_X %d' % BADGE_SLOT[0], '#define FURN_BADGE_Y %d' % BADGE_SLOT[1],
+          '#define FURN_BADGE_DX %d' % BADGE_SLOT[2], '#define FURN_BADGE_DY %d' % BADGE_SLOT[3],
+          '#define FURN_SKY_NIGHT0 0x%04X' % rgb565(SKY_NIGHT[0]), '#define FURN_SKY_NIGHT1 0x%04X' % rgb565(SKY_NIGHT[1]), '',
+          '// a colour\'s ramp: outline, shade, base, light, shine (palette indices 1..5)',
+          'struct FurnColour { const char *name; uint16_t ramp[5]; };',
+          'static const FurnColour FURN_COLOUR[] = {']
+    for n, base in COLOURS:
+        L.append('  { "%s", { %s } },' % (n, ', '.join('0x%04X' % rgb565(c) for c in ramp(base))))
+    L += ['};', '#define FURN_COLOURS %d' % len(COLOURS), '',
+          '// aw x ah art pixels at FURN_ART[art]; w x h tiles of footprint, whose bottom is',
+          '// the box\'s bottom. lift: a surface\'s height (things on it stand that far up).',
+          '// fixed: palette indices 6..15.',
+          'struct FurnShape { const char *name; uint8_t cat, w, h, layer, lift, flags, aw, ah; uint32_t art; uint16_t fixed[10]; };',
+          'static const FurnShape FURN_SHAPE[] = {']
+    for sh, off in zip(SHAPES, offs):
+        a = sh['art']
+        fx = [rgb565(c) for c in a.fixed] + [0] * (10 - len(a.fixed))
+        L.append('  { "%s", FC_%s, %d, %d, FL_%s, %d, %d, %d, %d, %d, { %s } },' % (
+            sh['name'], sh['cat'], sh['w'], sh['h'], sh['layer'], sh['lift'], sh['flags'], a.w, a.h, off,
+            ', '.join('0x%04X' % v for v in fx)))
+    L += ['};', '#define FURN_SHAPES %d' % len(SHAPES), 'enum : uint8_t {']
+    for sh in SHAPES:
+        L.append('  FS_%s = %d,' % (ident(sh['key']), SK[sh['key']]))
+    L += ['};', '', 'struct FurnEntry { uint8_t shape, colour; };', 'static const FurnEntry FURN_ENTRY[] = {']
     for si, ci in CATALOGUE:
-        L.append('  { %d, %d },   // %s %s' % (si, ci, COLOURS[ci][0], SHAPES[si]['name']))
-        names.append(ident(COLOURS[ci][0] + ' ' + [k for k, v in S.items() if v == si][0]))
-    L.append('};')
-    L.append('#define FURN_COUNT %d' % len(CATALOGUE))
-    L.append('enum : uint16_t {')
-    seen = {}
-    for i, n in enumerate(names):
-        if n in seen:
-            seen[n] += 1
-            n = '%s_%d' % (n, seen[n])
-        else:
-            seen[n] = 1
+        L.append('  { %d, %d },   // %s' % (si, ci, entry_name(si, ci)))
+    L += ['};', '#define FURN_COUNT %d' % len(CATALOGUE), 'enum : uint16_t {']
+    seen = set()
+    for i, (si, ci) in enumerate(CATALOGUE):
+        n = ident(COLOURS[ci][0] + ' ' + SHAPES[si]['key'])
+        assert n not in seen
+        seen.add(n)
         L.append('  FURN_%s = %d,' % (n, i))
-    L.append('};')
-    L.append('')
-    L.append('// 4 bits a pixel, two to a byte, high nibble first, row by row')
-    L.append('static const uint8_t FURN_ART[%d] = {' % len(art))
+    L += ['};', '']
+    for g, idx in GROUP_IDX.items():
+        L.append('static const uint16_t FURN_GROUP_%s[] = { %s };' % (g.upper(), ', '.join(str(i) for i in idx)))
+    L += ['', '// 4 bits a pixel, two to a byte, high nibble first, row by row (rows padded to even)',
+          'static const uint8_t FURN_ART[%d] = {' % len(art)]
     for i in range(0, len(art), 24):
         L.append('  ' + ', '.join('0x%02X' % b for b in art[i:i + 24]) + ',')
     L.append('};')
@@ -875,36 +857,41 @@ def main():
           % (len(SHAPES), len(COLOURS), len(CATALOGUE), len(art)))
     preview()
 
+# ---------------------------------------------------------------- preview
+def palette(sh, ci):
+    fixed = list(sh['art'].fixed)
+    return [None] + ramp(COLOURS[ci][1]) + fixed + [None] * (10 - len(fixed))
+
+def paint(img, sh, ci, x, y, s=1):
+    pal = palette(sh, ci)
+    a = sh['art']; px = a.im.load(); out = img.load()
+    for yy in range(a.h):
+        for xx in range(a.w):
+            v = px[xx, yy]
+            if not v: continue
+            for dy in range(s):
+                for dx in range(s):
+                    X, Y = x + xx * s + dx, y + yy * s + dy
+                    if 0 <= X < img.width and 0 <= Y < img.height:
+                        out[X, Y] = pal[v]
+
 def preview():
-    try:
-        from PIL import Image, ImageDraw
-    except ImportError:
-        print('(no Pillow: preview skipped)')
-        return
     os.makedirs(PREVIEW, exist_ok=True)
-    SC, CELL = 3, 112
-    cols = 8
+    CELL, cols = 120, 8
     rows = (len(CATALOGUE) + cols - 1) // cols
-    im = Image.new('RGB', (cols * CELL, rows * CELL), (0xf4, 0xee, 0xe4))
-    dr = ImageDraw.Draw(im)
+    im = Image.new('RGB', (cols * CELL, rows * CELL), (244, 238, 228))
+    d = ImageDraw.Draw(im)
     for n, (si, ci) in enumerate(CATALOGUE):
-        sh = SHAPES[si]
-        _, b, s, l = COLOURS[ci]
-        ox, oy = (n % cols) * CELL + 8, (n // cols) * CELL + 4
-        if isinstance(sh['art'], str):
-            rows_ = [r.strip() for r in sh['art'].strip('\n').split('\n')]
-            sc = SC if sh['w'] == 1 and sh['h'] == 1 else (SC if sh['h'] == 1 else 2) if sh['w'] == 2 else 2
-            sc = 3 if max(sh['w'], sh['h']) == 1 else 2 if max(sh['w'], sh['h']) == 2 else 1
-            for y, r in enumerate(rows_):
-                for x, ch in enumerate(r):
-                    v = FIXED[ch]
-                    if v is None: continue
-                    col = {'base': b, 'shade': s, 'light': l}.get(v, v) if isinstance(v, str) else v
-                    dr.rectangle((ox + x * sc, oy + y * sc, ox + x * sc + sc - 1, oy + y * sc + sc - 1), fill=col)
+        sh = SHAPES[si]; a = sh['art']
+        cx, cy = (n % cols) * CELL, (n // cols) * CELL
+        if sh['layer'] in ('PAPER', 'TRIM', 'GROUND'):
+            for yy in range(0, 96 - a.h * 2 + 1, a.h * 2):
+                for xx in range(0, 96 - a.w * 2 + 1, a.w * 2):
+                    paint(im, sh, ci, cx + 12 + xx, cy + 4 + yy, 2)
         else:
-            dr.rectangle((ox, oy, ox + 64, oy + 64), fill=b, outline=s, width=3)
-            dr.text((ox + 6, oy + 26), sh['name'].split()[0], fill=l if ci != CI['WHITE'] else s)
-        dr.text((ox - 4, oy + 92), ('%d %s %s' % (n, COLOURS[ci][0], sh['name']))[:22], fill=(0x30, 0x30, 0x30))
+            s = 2 if max(a.w, a.h) <= 48 else 1
+            paint(im, sh, ci, cx + (CELL - a.w * s) // 2, cy + 4 + (96 - a.h * s), s)
+        d.text((cx + 4, cy + CELL - 14), ('%d %s' % (n, entry_name(si, ci)))[:24], fill=(40, 30, 50))
     p = os.path.join(PREVIEW, 'catalogue.png')
     im.save(p)
     print('preview:', p)

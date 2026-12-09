@@ -1,5 +1,6 @@
 // The trainer's room (fork), as LOGIC: room.cpp against the real Pet and tower.
-// Placement rules (layers, desks, the wall row, the cap, what you own), moving
+// The round room's usable tiles, placement rules (layers, desks, the wall row,
+// the cap, what you own), wallpaper / trim / floor, moving
 // a desk with what stands on it, the save surviving a reload and refusing what
 // no longer fits, and the furniture rewards: paid once, and paid to an old save
 // for what it has already done.
@@ -25,6 +26,9 @@ void sfxPlay(uint8_t) {}
 static int bad = 0;
 static void ck(bool ok, const char *w) { printf("%s  %s\n", ok ? "PASS" : "FAIL", w); if (!ok) bad++; }
 
+// Everything back in the box, the starter paper, trim and floor up.
+static void emptyRoom() { for (int i = room().n - 1; i >= 0; i--) roomStore(i); }
+
 int main() {
   Pet p; p.begin();
   towerBindPet(&p); towerBegin(); towerClearAll();
@@ -36,12 +40,13 @@ int main() {
     bool ok = true;
     for (uint16_t k = 0; k < FURN_COUNT; k++) {
       const FurnEntry &e = FURN_ENTRY[k];
-      if (e.shape >= FURN_SHAPES || e.colour >= FURN_COLOURS) ok = false;
+      if (e.shape >= FURN_SHAPES || e.colour >= FURN_COLOURS) { ok = false; continue; }
       const FurnShape &s = FURN_SHAPE[e.shape];
-      if (s.w < 1 || s.w > 2 || s.h < 1 || s.h > 2) ok = false;
+      if (s.w < 1 || s.w > 3 || s.h < 1 || s.h > 2) ok = false;
       if (s.layer == FL_SMALL && (s.w != 1 || s.h != 1)) ok = false;
       if (s.layer == FL_WALL && s.h != 1) ok = false;
-      if (s.pattern == 0xFF && (uint32_t)s.art + 128u * s.w * s.h > sizeof(FURN_ART)) ok = false;
+      if ((uint32_t)s.art + (uint32_t)s.ah * ((s.aw + 1) / 2) > sizeof(FURN_ART)) ok = false;
+      if (s.flags & FURN_HIDDEN) ok = false;   // the doll stand is never in the catalogue
     }
     ck(ok, "every catalogue entry names a real shape and colour, and its art is in bounds");
     ok = true;
@@ -54,121 +59,158 @@ int main() {
     ck(!strcmp(furnName(FURN_DOLL | 25, buf, sizeof buf), "PIKACHU DOLL"), "a doll is named for its species");
     ck(!furnValid(FURN_COUNT) && !furnValid(FURN_DOLL) && !furnValid(FURN_DOLL | (DEX_COUNT + 1)) && !furnValid(FURN_NONE),
        "no kind past the catalogue, and no doll of species 0 or past the dex");
-    bool unique = true;
+    bool real = true;
     for (uint8_t i = 0; i < roomRewardCount(); i++)
-      if (roomRewardEntry(i) >= FURN_COUNT) unique = false;
-    ck(unique, "every reward pays a real catalogue entry");
+      if (roomRewardEntry(i) >= FURN_COUNT) real = false;
+    ck(real, "every reward pays a real catalogue entry");
+    bool every = true;
+    for (uint16_t k = 0; k < FURN_COUNT; k++) {
+      bool paid = false;
+      for (uint8_t i = 0; i < roomRewardCount(); i++) if (roomRewardEntry(i) == k) paid = true;
+      if (!paid) { every = false; printf("      %s is never won\n", furnName(k, buf, sizeof buf)); }
+    }
+    ck(every, "every catalogue entry is some reward");
+    ck(furnSurface(FURN_OAK_DESK) && furnLift(FURN_OAK_DESK) > 0 && !furnSurface(FURN_OAK_CHAIR), "a desk is a surface, a chair is not");
+    ck(furnApplied(FURN_CREAM_STRIPE_WALL) && furnApplied(FURN_OAK_PANEL_TRIM) && furnApplied(FURN_PINE_PLANK_FLOOR)
+       && !furnApplied(FURN_PINK_WINDOW) && !furnApplied(FURN_DOLL | 25), "wallpaper, trim and floor are applied; a window is placed");
   }
 
-  // ---- the starter kit
-  ck(furnOwned(FURN_BROWN_SMALL_DESK) == 0, "a new player owns nothing yet");
+  // ---- the round room: only the tiles inside the glass take furniture
+  {
+    int floor = 0, wall = 0;
+    for (int y = 0; y < ROOM_H; y++) for (int x = 0; x < ROOM_W; x++) if (roomUsable(x, y)) (y ? floor : wall)++;
+    ck(floor == 39 && wall == 5, "39 floor tiles and 5 on the wall");
+    ck(!roomUsable(0, 1) && roomUsable(0, 2) && !roomUsable(0, 4) && !roomUsable(8, 5) && roomUsable(4, 5),
+       "the corners are behind the glass's curve");
+    ck(!roomUsable(1, 0) && roomUsable(2, 0) && roomUsable(6, 0) && !roomUsable(7, 0), "and the wall's ends");
+    ck(!roomUsable(-1, 2) && !roomUsable(ROOM_W, 2) && !roomUsable(3, ROOM_H), "and nothing off the room");
+  }
+
+  // ---- the starter room
+  ck(furnOwned(FURN_OAK_DESK) == 0 && room().n == 0, "a new player owns nothing yet");
   uint16_t last = FURN_NONE;
   const uint8_t got = roomCheckRewards(&last);
-  ck(got == 7, "the first check pays the starter kit (desk, chair, plant, cushion, mat, wall, floor)");
-  ck(furnOwned(FURN_BROWN_SMALL_DESK) == 1 && furnOwned(FURN_BLUE_PLAIN_MAT) == 1, "and they are owned");
+  ck(got == 9, "the first check pays the starter room (desk, chair, plant, cushion, rug, window, wall, trim, floor)");
+  ck(furnOwned(FURN_OAK_DESK) == 1 && furnOwned(FURN_BLUE_PLAIN_RUG) == 1, "and they are owned");
+  ck(room().n == 6 && furnFree(FURN_OAK_DESK) == 0 && furnFree(FURN_PINK_WINDOW) == 0, "and furnished: all six pieces are out");
+  ck(room().wall == FURN_CREAM_STRIPE_WALL && room().trim == FURN_OAK_PANEL_TRIM && room().floor == FURN_PINE_PLANK_FLOOR,
+     "papered, trimmed and floored");
   ck(roomCheckRewards() == 0, "a second check pays nothing again");
-  ck(room().wall == FURN_WHITE_PLAIN_WALL && room().floor == FURN_BROWN_WOOD_FLOOR, "the room starts papered and floored");
+  const uint32_t rev = roomRevision();
+  emptyRoom();
+  ck(room().n == 0 && furnFree(FURN_OAK_DESK) == 1, "everything goes back in the box");
+  ck(roomRevision() != rev, "and the room's revision moves (the screen redraws)");
 
   // ---- placement
-  ck(roomPlace(FURN_BROWN_CHAIR, 3, 0) == RF_OUT, "a chair cannot go on the wall row");
-  ck(roomPlace(FURN_BROWN_CHAIR, ROOM_W, 3) == RF_OUT, "nor off the room");
-  ck(roomPlace(FURN_BLUE_PLAIN_MAT, ROOM_W - 1, 3) == RF_OUT, "a 2x2 mat must fit whole");
-  ck(roomPlace(FURN_BLUE_PLAIN_MAT, 2, 4) == RF_OK, "a mat on the floor");
-  ck(roomPlace(FURN_BLUE_PLAIN_MAT, 5, 4) == RF_NONE_LEFT, "you own one mat, so only one goes down");
-  furnGive(FURN_BLUE_PLAIN_MAT);
-  ck(furnOwned(FURN_BLUE_PLAIN_MAT) == 2 && furnFree(FURN_BLUE_PLAIN_MAT) == 1, "duplicates stack");
-  ck(roomPlace(FURN_BLUE_PLAIN_MAT, 3, 5) == RF_OVERLAP, "mats do not overlap mats");
-  ck(roomPlace(FURN_BROWN_CHAIR, 3, 5) == RF_OK, "furniture stands on a mat");
-  ck(roomPlace(FURN_BROWN_SMALL_DESK, 3, 5) == RF_OVERLAP, "but not on other furniture");
-  ck(roomPlace(FURN_BROWN_SMALL_DESK, 6, 2) == RF_OK, "a desk");
-  ck(roomPlace(FURN_RED_ROUND_CUSHION, 3, 5) == RF_OVERLAP, "a cushion cannot sit on a chair");
-  ck(roomPlace(FURN_RED_ROUND_CUSHION, 6, 2) == RF_OK, "but it can sit on a desk");
-  ck(roomItemAt(6, 2) >= 0 && room().item[roomItemAt(6, 2)].kind == FURN_RED_ROUND_CUSHION,
-     "tapping the desk's tile means the cushion on it");
-  ck(roomItemAt(3, 5) >= 0 && room().item[roomItemAt(3, 5)].kind == FURN_BROWN_CHAIR, "and the chair over the mat");
-  ck(roomItemAt(2, 4) >= 0 && room().item[roomItemAt(2, 4)].kind == FURN_BLUE_PLAIN_MAT, "and the mat where nothing stands on it");
-  ck(roomItemAt(0, 7) < 0, "and nothing on a bare tile");
+  ck(roomPlace(FURN_OAK_CHAIR, 3, 0) == RF_OUT, "a chair cannot go on the wall row");
+  ck(roomPlace(FURN_OAK_CHAIR, ROOM_W, 3) == RF_OUT, "nor off the room");
+  ck(roomPlace(FURN_OAK_CHAIR, 0, 1) == RF_OUT, "nor behind the glass's curve");
+  ck(roomPlace(FURN_OAK_DESK, 7, 1) == RF_OUT, "a 2-wide desk must fit whole inside the glass");
+  ck(roomPlace(FURN_BLUE_PLAIN_RUG, 2, 3) == RF_OK, "a rug on the floor");
+  ck(roomPlace(FURN_BLUE_PLAIN_RUG, 5, 3) == RF_NONE_LEFT, "you own one rug, so only one goes down");
+  furnGive(FURN_BLUE_PLAIN_RUG);
+  ck(furnOwned(FURN_BLUE_PLAIN_RUG) == 2 && furnFree(FURN_BLUE_PLAIN_RUG) == 1, "duplicates stack");
+  ck(roomPlace(FURN_BLUE_PLAIN_RUG, 2, 3) == RF_OVERLAP, "rugs do not overlap rugs");
+  ck(roomPlace(FURN_OAK_CHAIR, 2, 3) == RF_OK, "furniture stands on a rug");
+  ck(roomPlace(FURN_OAK_DESK, 2, 3) == RF_OVERLAP, "but not on other furniture");
+  ck(roomPlace(FURN_OAK_DESK, 5, 2) == RF_OK, "a desk");
+  ck(roomPlace(FURN_PINK_CUSHION, 2, 3) == RF_OVERLAP, "a cushion cannot sit on a chair");
+  ck(roomPlace(FURN_PINK_CUSHION, 6, 2) == RF_OK, "but it can sit on a desk");
+  ck(roomItemAt(6, 2) >= 0 && room().item[roomItemAt(6, 2)].kind == FURN_PINK_CUSHION,
+     "the piece at the desk's tile is the cushion on it");
+  ck(roomItemAt(2, 3) >= 0 && room().item[roomItemAt(2, 3)].kind == FURN_OAK_CHAIR, "and the chair over the rug");
+  ck(roomItemAt(3, 3) >= 0 && room().item[roomItemAt(3, 3)].kind == FURN_BLUE_PLAIN_RUG, "and the rug where nothing stands on it");
+  ck(roomItemAt(4, 5) < 0, "and nothing on a bare tile");
 
-  // posters: wall row only
-  furnGive(FURN_RED_BALL_POSTER);
-  ck(roomPlace(FURN_RED_BALL_POSTER, 4, 3) == RF_OUT, "a poster cannot go on the floor");
+  // the wall row
+  ck(roomPlace(FURN_PINK_WINDOW, 4, 3) == RF_OUT, "a window cannot go on the floor");
+  ck(roomPlace(FURN_PINK_WINDOW, 1, 0) == RF_OUT, "nor on the wall behind the curve");
   int sx, sy;
-  ck(roomSnap(FURN_RED_BALL_POSTER, 4, 3, &sx, &sy) && sx == 4 && sy == 0, "a poster tapped on the floor snaps up to the wall");
-  ck(roomPlace(FURN_RED_BALL_POSTER, 4, 0) == RF_OK, "on the wall");
-  ck(roomSnap(FURN_BLACK_BIG_DESK, ROOM_W - 1, ROOM_H - 1, &sx, &sy) && sx == ROOM_W - 2 && sy == ROOM_H - 2,
-     "a 2x2 tapped at the corner snaps back inside");
-  ck(roomSnap(FURN_BROWN_CHAIR, 2, 0, &sx, &sy) && sy == 1, "a chair tapped on the wall comes down to the floor");
+  ck(roomSnap(FURN_PINK_WINDOW, 4, 3, &sx, &sy) && sx == 4 && sy == 0, "a window tapped on the floor snaps up to the wall");
+  ck(roomPlace(FURN_PINK_WINDOW, 4, 0) == RF_OK, "on the wall");
+  furnGive(FURN_GOLD_PAINTING);
+  ck(roomPlace(FURN_GOLD_PAINTING, 3, 0) == RF_OVERLAP, "a 2-wide painting cannot hang over the window");
+  ck(roomPlace(FURN_GOLD_PAINTING, 5, 0) == RF_OK, "but beside it");
+  ck(roomSnap(FURN_RED_BIG_RUG, ROOM_W - 1, ROOM_H - 1, &sx, &sy) && sx == ROOM_W - 3 && sy == ROOM_H - 2,
+     "a 3x2 tapped at the corner snaps back inside");
+  ck(roomSnap(FURN_OAK_CHAIR, 2, 0, &sx, &sy) && sy == 1, "a chair tapped on the wall comes down to the floor");
 
   // dolls: one per species in the dex
-  ck(roomPlace(FURN_DOLL | 25, 0, 7) == RF_NONE_LEFT, "no doll of a species you have not registered");
+  ck(roomPlace(FURN_DOLL | 25, 4, 5) == RF_NONE_LEFT, "no doll of a species you have not registered");
   p.dbgHatchAs(25, false);
   ck(furnOwned(FURN_DOLL | 25) == 1, "a registered species gives its doll");
-  ck(roomPlace(FURN_DOLL | 25, 0, 7) == RF_OK, "a doll on the floor");
-  ck(roomPlace(FURN_DOLL | 25, 1, 7) == RF_NONE_LEFT, "one doll of each species");
+  ck(roomPlace(FURN_DOLL | 25, 4, 5) == RF_OK, "a doll on the floor");
+  ck(roomPlace(FURN_DOLL | 25, 5, 5) == RF_NONE_LEFT, "one doll of each species");
 
   // ---- moving a desk carries what stands on it
   {
     int desk = -1;
-    for (int i = 0; i < room().n; i++) if (room().item[i].kind == FURN_BROWN_SMALL_DESK) desk = i;
-    ck(roomMove(desk, 3, 5) == RF_OVERLAP, "a desk cannot move onto the chair");
-    ck(roomMove(desk, 7, 6) == RF_OK, "a desk moves");
-    const int c = roomItemAt(7, 6);
-    ck(c >= 0 && room().item[c].kind == FURN_RED_ROUND_CUSHION, "and the cushion on it goes too");
+    for (int i = 0; i < room().n; i++) if (room().item[i].kind == FURN_OAK_DESK) desk = i;
+    ck(roomMove(desk, 1, 3) == RF_OVERLAP, "a desk cannot move onto the chair");
+    ck(roomMove(desk, 0, 1) == RF_OUT, "a desk cannot move behind the glass's curve");
+    ck(roomMove(desk, 6, 4) == RF_OK, "a desk moves");
+    const int c = roomItemAt(7, 4);
+    ck(c >= 0 && room().item[c].kind == FURN_PINK_CUSHION, "and the cushion on it goes too");
     ck(roomItemAt(6, 2) < 0, "leaving nothing behind");
-    ck(roomMove(desk, 7, 6) == RF_OK, "moving onto its own old place is fine");
-    // putting the desk away puts the cushion away with it
+    ck(roomMove(desk, 6, 4) == RF_OK, "moving onto its own old place is fine");
     const uint8_t before = room().n;
     ck(roomStore(desk) && room().n == before - 2, "putting a desk away takes what stands on it");
-    ck(furnFree(FURN_BROWN_SMALL_DESK) == 1 && furnFree(FURN_RED_ROUND_CUSHION) == 1, "both back in the box");
+    ck(furnFree(FURN_OAK_DESK) == 1 && furnFree(FURN_PINK_CUSHION) == 1, "both back in the box");
   }
 
-  // ---- wallpaper and floor
-  ck(!roomSetWall(FURN_YELLOW_STRIPE_WALL), "no wallpaper you do not own");
-  furnGive(FURN_YELLOW_STRIPE_WALL);
-  ck(roomSetWall(FURN_YELLOW_STRIPE_WALL) && room().wall == FURN_YELLOW_STRIPE_WALL, "an owned wallpaper goes up");
-  ck(!roomSetWall(FURN_BROWN_CHAIR) && !roomSetFloor(FURN_YELLOW_STRIPE_WALL), "a chair is not a wallpaper, nor a wallpaper a floor");
-  ck(roomPlace(FURN_YELLOW_STRIPE_WALL, 2, 0) == RF_INVALID, "wallpaper is applied, not placed");
+  // ---- wallpaper, trim and floor
+  ck(!roomApply(FURN_ROSE_FLORAL_WALL), "no wallpaper you do not own");
+  furnGive(FURN_ROSE_FLORAL_WALL);
+  ck(roomApply(FURN_ROSE_FLORAL_WALL) && room().wall == FURN_ROSE_FLORAL_WALL, "an owned wallpaper goes up");
+  furnGive(FURN_SKY_TILE_TRIM); furnGive(FURN_ROSE_CARPET_FLOOR);
+  ck(roomApply(FURN_SKY_TILE_TRIM) && roomApply(FURN_ROSE_CARPET_FLOOR) && room().trim == FURN_SKY_TILE_TRIM
+     && room().floor == FURN_ROSE_CARPET_FLOOR && room().wall == FURN_ROSE_FLORAL_WALL, "each to its own layer");
+  ck(!roomApply(FURN_OAK_CHAIR) && !roomApply(FURN_DOLL | 25), "a chair is not a wallpaper");
+  ck(roomPlace(FURN_ROSE_FLORAL_WALL, 2, 0) == RF_INVALID, "wallpaper is applied, not placed");
+  ck(furnPlaced(FURN_ROSE_FLORAL_WALL) == 1 && furnPlaced(FURN_CREAM_STRIPE_WALL) == 0, "the paper up counts as placed");
 
   // ---- the cap
   {
     furnGive(FURN_RED_POTTED_PLANT, 40);
-    int placed = room().n;
-    for (int y = 1; y < ROOM_H && placed < ROOM_MAX; y++)
-      for (int x = 0; x < ROOM_W && placed < ROOM_MAX; x++)
-        if (roomPlace(FURN_RED_POTTED_PLANT, x, y) == RF_OK) placed++;
+    for (int y = 1; y < ROOM_H; y++)
+      for (int x = 0; x < ROOM_W; x++) roomPlace(FURN_RED_POTTED_PLANT, x, y);
     ck(room().n == ROOM_MAX, "the room fills to ROOM_MAX");
-    int x = 0, y = 1, freeTile = 0;
-    for (y = 1; y < ROOM_H && !freeTile; y++) for (x = 0; x < ROOM_W; x++) if (roomItemAt(x, y) < 0) { freeTile = 1; break; }
-    ck(freeTile && roomCanPlace(FURN_RED_POTTED_PLANT, x, y - 1) == RF_FULL, "and then says it is full");
+    int fx = -1, fy = -1;
+    for (int y = 1; y < ROOM_H && fx < 0; y++) for (int x = 0; x < ROOM_W; x++) if (roomUsable(x, y) && roomItemAt(x, y) < 0) { fx = x; fy = y; break; }
+    ck(fx >= 0 && roomCanPlace(FURN_RED_POTTED_PLANT, fx, fy) == RF_FULL, "and then says it is full");
   }
 
   // ---- the save
+  roomCheckRewards();   // Pikachu, registered above, was an egg: the care row's first piece
   {
     Room before = room();
     roomBegin();   // re-read NVS
-    bool same = room().n == before.n && room().wall == before.wall && room().floor == before.floor;
+    bool same = room().n == before.n && room().wall == before.wall && room().trim == before.trim && room().floor == before.floor;
     for (int i = 0; same && i < before.n; i++)
       same = room().item[i].kind == before.item[i].kind && room().item[i].x == before.item[i].x && room().item[i].y == before.item[i].y;
     ck(same, "the room survives a reload");
-    ck(furnOwned(FURN_BLUE_PLAIN_MAT) == 2 && furnOwned(FURN_RED_POTTED_PLANT) == 41, "and so do the counts");
+    ck(furnOwned(FURN_BLUE_PLAIN_RUG) == 2 && furnOwned(FURN_RED_POTTED_PLANT) == 41, "and so do the counts");
     ck(roomCheckRewards() == 0, "and what was paid stays paid");
 
-    // a stored room that no longer adds up: two chairs on one tile, one chair owned
+    // a stored room that no longer adds up: two chairs on one tile, one owned;
+    // a chair behind the glass; a floor stored as the wallpaper
     Preferences pr; pr.begin("tamapoke", false);
-    const uint8_t blob[] = { 1, (uint8_t)FURN_WHITE_PLAIN_WALL, 0, (uint8_t)FURN_BROWN_WOOD_FLOOR, 0, 3,
-                             (uint8_t)FURN_BROWN_CHAIR, 0, 1, 1,
-                             (uint8_t)FURN_BROWN_CHAIR, 0, 1, 1,
-                             (uint8_t)FURN_BROWN_CHAIR, 0, 2, 2 };
+    const uint8_t blob[] = { 1, (uint8_t)FURN_ROSE_FLORAL_WALL, 0, (uint8_t)FURN_OAK_PANEL_TRIM, 0, (uint8_t)FURN_ROSE_FLORAL_WALL, 0, 4,
+                             (uint8_t)FURN_OAK_CHAIR, 0, 0, 1,
+                             (uint8_t)FURN_OAK_CHAIR, 0, 2, 2,
+                             (uint8_t)FURN_OAK_CHAIR, 0, 2, 2,
+                             (uint8_t)FURN_OAK_CHAIR, 0, 3, 3 };
     pr.putBytes("room", blob, sizeof blob);
     roomBegin();
-    ck(room().n == 1 && room().item[0].x == 1, "a stored room is re-placed by the rules: the overlap and the unowned chair are dropped");
+    ck(room().n == 1 && room().item[0].x == 2, "a stored room is re-placed by the rules: off-glass, overlapping and unowned pieces dropped");
+    ck(room().wall == FURN_ROSE_FLORAL_WALL && room().floor == FURN_PINE_PLANK_FLOOR, "and a wallpaper stored as the floor is refused");
     // a short counts blob, from a build with fewer catalogue entries
     const uint8_t few[3] = { 2, 5, 0 };
     pr.putBytes("furn", few, sizeof few);
     pr.remove("room");
     roomBegin();
-    ck(furnOwned(0) == 2 && furnOwned(1) == 5 && furnOwned(FURN_BLUE_PLAIN_MAT) == 0, "a short counts blob reads into the front");
-    ck(room().n == 0 && room().wall == FURN_WHITE_PLAIN_WALL, "no room stored: an empty one");
+    ck(furnOwned(0) == 2 && furnOwned(1) == 5 && furnOwned(FURN_BLUE_PLAIN_RUG) == 0, "a short counts blob reads into the front");
+    ck(room().n == 0 && room().wall == FURN_CREAM_STRIPE_WALL, "no room stored: a bare one");
     pr.end();
   }
 
@@ -180,15 +222,18 @@ int main() {
   p.bestStreak = 15;
   p.totalMedals = 6;
   roomCheckRewards();
+  ck(room().n == 6, "an old save's first check furnishes the starter room too");
   ck(furnOwned(FURN_GREEN_STAR_CUSHION) == 1, "region 2's first badge: its cushion");
   ck(furnOwned(FURN_GREEN_ARMCHAIR) == 1, "four badges on either difficulty: its armchair");
-  ck(furnOwned(FURN_GREEN_LONG_DESK) == 0, "not eight yet: no long desk");
+  ck(furnOwned(FURN_GREEN_SOFA) == 0, "not eight yet: no sofa");
   ck(furnOwned(FURN_BLUE_STAR_CUSHION) == 0, "the Elite Four are not gym badges");
-  ck(furnOwned(FURN_PINK_FLOWERS) == 1 && furnOwned(FURN_YELLOW_LAMP) == 1 && furnOwned(FURN_WHITE_BIG_PLANT) == 0,
+  ck(furnOwned(FURN_PINK_FLOWERS) == 1 && furnOwned(FURN_ROSE_FLORAL_WALL) == 1 && furnOwned(FURN_YELLOW_FLOOR_LAMP) == 0,
      "the best care streak of 15: the rows up to 14");
-  ck(furnOwned(FURN_BLUE_STAR_POSTER) == 1 && furnOwned(FURN_WHITE_FENCE) == 1 && furnOwned(FURN_WHITE_WINDOW) == 0,
+  ck(furnOwned(FURN_BLUE_STAR_POSTER) == 1 && furnOwned(FURN_GOLD_PAINTING) == 1 && furnOwned(FURN_BLUE_DOUBLE_WINDOW) == 0,
      "six medals: the rows up to six");
   ck(furnOwned(FURN_GREEN_TENT) == 0 && furnOwned(FURN_GOLD_TROPHY) == 0, "no champion yet: no tent, no trophy");
+  ck((furnOwned(FURN_WHITE_SMALL_TABLE) == 1) == (p.dexCountIn(DEXV_HATCHED, false, 1, DEX_COUNT) >= 1),
+     "a species raised from an egg: the care row's first piece");
   p.winBadge(2, TRAINER_COUNT - 1, true);
   p.winBadge(4, TRAINER_COUNT - 1, true);
   roomCheckRewards();
@@ -197,8 +242,8 @@ int main() {
   ck(roomCheckRewards() == 0 && furnOwned(FURN_GOLD_TROPHY) == 2, "and never twice");
   roomBegin();
   ck(roomCheckRewards() == 0, "not even after a reload");
+  ck(room().n == 6, "and the furnished room was saved");
   {
-    // the Tower: first win
     TowerReward r; towerStartRun(1); towerWin(&r);
     ck(roomCheckRewards() == 1 && furnOwned(FURN_RED_BALL_CUSHION) == 1, "the Tower's first floor: a ball cushion");
   }

@@ -10,19 +10,31 @@
 
 // ---------- storage ----------
 // Three blobs in "tamapoke" (see save.cpp):
-//   "room"   [0] version  [1..2] wall  [3..4] floor  [5] n  then n x (kind lo, kind hi, x, y)
+//   "room"   [0] version  [1..2] wall  [3..4] trim  [5..6] floor  [7] n
+//            then n x (kind lo, kind hi, x, y)
 //   "furn"   one count a catalogue entry, in catalogue order (a shorter blob,
 //            from a build with fewer entries, reads into the front)
 //   "furnRw" a bit a reward row, paid (shorter: the rest unpaid)
 #define ROOM_SAVE_VER 1
-#define ROOM_HDR 6
-#define RW_BYTES ((ROOM_REWARDS + 7) / 8)
+#define ROOM_HDR 8
 
 static Preferences s_prefs;
 static bool s_opened = false;
 static const Pet *s_pet = nullptr;
 static Room s_room;
 static uint8_t s_count[FURN_COUNT];
+static uint32_t s_rev = 1;
+
+// Which tiles are wholly inside the round glass and clear of the bottom
+// controls: worked out from the geometry in room.h (radius 112.5 about the
+// canvas's middle, nothing below y 190). A bit a column, row by row.
+static const uint16_t USABLE[ROOM_H] = {
+  0x07C,   // the wall: columns 2..6
+  0x0FE, 0x1FF, 0x1FF, 0x0FE, 0x0FE,
+};
+bool roomUsable(int x, int y) {
+  return x >= 0 && x < ROOM_W && y >= 0 && y < ROOM_H && ((USABLE[y] >> x) & 1);
+}
 
 // ---------- kinds ----------
 bool furnValid(uint16_t kind) {
@@ -41,7 +53,7 @@ uint8_t furnLayer(uint16_t kind) {
 }
 uint8_t furnW(uint16_t kind) { return furnIsDoll(kind) || kind >= FURN_COUNT ? 1 : shapeOf(kind).w; }
 uint8_t furnH(uint16_t kind) { return furnIsDoll(kind) || kind >= FURN_COUNT ? 1 : shapeOf(kind).h; }
-bool furnSurface(uint16_t kind) { return !furnIsDoll(kind) && kind < FURN_COUNT && shapeOf(kind).surface; }
+uint8_t furnLift(uint16_t kind) { return furnIsDoll(kind) || kind >= FURN_COUNT ? 0 : shapeOf(kind).lift; }
 
 const char *furnName(uint16_t kind, char *buf, size_t n) {
   if (!n) return buf;
@@ -61,8 +73,7 @@ uint8_t furnOwned(uint16_t kind) {
 }
 uint8_t furnPlaced(uint16_t kind) {
   uint8_t n = 0;
-  if (kind == s_room.wall && furnCat(kind) == FC_WALL) n++;
-  if (kind == s_room.floor && furnCat(kind) == FC_FLOOR) n++;
+  if (furnApplied(kind) && (kind == s_room.wall || kind == s_room.trim || kind == s_room.floor)) n++;
   for (uint8_t i = 0; i < s_room.n; i++) if (s_room.item[i].kind == kind) n++;
   return n;
 }
@@ -71,12 +82,14 @@ static void saveCounts() {
   if (s_opened) s_prefs.putBytes("furn", s_count, sizeof(s_count));
 }
 static void saveRoom() {
+  s_rev++;
   if (!s_opened) return;
   uint8_t b[ROOM_HDR + 4 * ROOM_MAX];
   b[0] = ROOM_SAVE_VER;
   b[1] = (uint8_t)s_room.wall; b[2] = (uint8_t)(s_room.wall >> 8);
-  b[3] = (uint8_t)s_room.floor; b[4] = (uint8_t)(s_room.floor >> 8);
-  b[5] = s_room.n;
+  b[3] = (uint8_t)s_room.trim; b[4] = (uint8_t)(s_room.trim >> 8);
+  b[5] = (uint8_t)s_room.floor; b[6] = (uint8_t)(s_room.floor >> 8);
+  b[7] = s_room.n;
   for (uint8_t i = 0; i < s_room.n; i++) {
     const RoomItem &it = s_room.item[i];
     b[ROOM_HDR + 4 * i] = (uint8_t)it.kind;
@@ -92,6 +105,7 @@ void furnGive(uint16_t entry, uint8_t n) {
   const uint16_t v = (uint16_t)s_count[entry] + n;
   s_count[entry] = v > 99 ? 99 : (uint8_t)v;
   saveCounts();
+  s_rev++;
 }
 
 // ---------- the rules ----------
@@ -115,13 +129,13 @@ static Occ occAt(int x, int y, uint32_t skip) {
 
 // Does `kind` fit at (x, y), with the pieces in `skip` taken out first?
 static uint8_t fits(uint16_t kind, int x, int y, uint32_t skip) {
-  if (!furnValid(kind)) return RF_INVALID;
+  if (!furnValid(kind) || furnApplied(kind)) return RF_INVALID;
   const uint8_t layer = furnLayer(kind), w = furnW(kind), h = furnH(kind);
-  if (layer == FL_PAPER || layer == FL_GROUND) return RF_INVALID;
   if (x < 0 || x + w > ROOM_W || y < 0 || y + h > ROOM_H) return RF_OUT;
   if (layer == FL_WALL ? (y != 0 || h != 1) : y < 1) return RF_OUT;
   for (int ty = y; ty < y + h; ty++)
     for (int tx = x; tx < x + w; tx++) {
+      if (!roomUsable(tx, ty)) return RF_OUT;
       const Occ o = occAt(tx, ty, skip);
       switch (layer) {
         case FL_MAT: if (o.mat >= 0) return RF_OVERLAP; break;
@@ -137,8 +151,7 @@ static uint8_t fits(uint16_t kind, int x, int y, uint32_t skip) {
 }
 
 uint8_t roomCanPlace(uint16_t kind, int x, int y) {
-  if (!furnValid(kind)) return RF_INVALID;
-  if (furnLayer(kind) == FL_PAPER || furnLayer(kind) == FL_GROUND) return RF_INVALID;
+  if (!furnValid(kind) || furnApplied(kind)) return RF_INVALID;
   if (s_room.n >= ROOM_MAX) return RF_FULL;
   if (!furnFree(kind)) return RF_NONE_LEFT;
   return fits(kind, x, y, 0);
@@ -160,7 +173,7 @@ int roomItemAt(int x, int y) {
   return o.mat;
 }
 
-// The pieces standing on piece i (small things on a desk's tiles), as bits.
+// The pieces standing on piece i (small things on a surface's tiles), as bits.
 static uint32_t ridersOf(int i) {
   uint32_t r = 0;
   const RoomItem &d = s_room.item[i];
@@ -176,9 +189,10 @@ static uint32_t ridersOf(int i) {
 uint8_t roomMove(int i, int x, int y) {
   if (i < 0 || i >= s_room.n) return RF_INVALID;
   const uint32_t riders = ridersOf(i);
+  const int dx = x - s_room.item[i].x, dy = y - s_room.item[i].y;
+  // (the riders stand on its tiles, so where it fits they land on the room too)
   const uint8_t r = fits(s_room.item[i].kind, x, y, riders | (1UL << i));
   if (r != RF_OK) return r;
-  const int dx = x - s_room.item[i].x, dy = y - s_room.item[i].y;
   s_room.item[i].x = (uint8_t)x;
   s_room.item[i].y = (uint8_t)y;
   for (uint8_t j = 0; j < s_room.n; j++)
@@ -198,93 +212,94 @@ bool roomStore(int i) {
   return true;
 }
 
-bool roomSetWall(uint16_t entry) {
-  if (furnCat(entry) != FC_WALL || furnIsDoll(entry) || !furnOwned(entry)) return false;
-  s_room.wall = entry;
-  saveRoom();
-  return true;
-}
-bool roomSetFloor(uint16_t entry) {
-  if (furnCat(entry) != FC_FLOOR || furnIsDoll(entry) || !furnOwned(entry)) return false;
-  s_room.floor = entry;
+bool roomApply(uint16_t entry) {
+  if (!furnValid(entry) || furnIsDoll(entry) || !furnApplied(entry) || !furnOwned(entry)) return false;
+  switch (furnLayer(entry)) {
+    case FL_PAPER: s_room.wall = entry; break;
+    case FL_TRIM: s_room.trim = entry; break;
+    default: s_room.floor = entry; break;
+  }
   saveRoom();
   return true;
 }
 
 bool roomSnap(uint16_t kind, int tx, int ty, int *x, int *y) {
-  if (!furnValid(kind)) return false;
+  if (!furnValid(kind) || furnApplied(kind)) return false;
   const int w = furnW(kind), h = furnH(kind);
-  int px = tx;
+  int px = tx, py = ty;
   if (px + w > ROOM_W) px = ROOM_W - w;
   if (px < 0) px = 0;
-  if (furnLayer(kind) == FL_WALL) { *x = px; *y = 0; return true; }
-  int py = ty < 1 ? 1 : ty;
-  if (py + h > ROOM_H) py = ROOM_H - h;
+  if (furnLayer(kind) == FL_WALL) py = 0;
+  else {
+    if (py < 1) py = 1;
+    if (py + h > ROOM_H) py = ROOM_H - h;
+  }
   *x = px; *y = py;
-  return py >= 1;
+  return true;
 }
 
 // ---------- rewards ----------
 enum : uint8_t { RW_START, RW_BADGES, RW_CHAMP, RW_STREAK, RW_TOWER, RW_WEEKLY,
-                 RW_REMATCH, RW_MEDALS, RW_DEX, RW_TRIPS };
+                 RW_REMATCH, RW_MEDALS, RW_DEX, RW_TRIPS, RW_HATCHED };
 struct RoomReward { uint8_t src; uint8_t a; uint16_t b; uint16_t entry; };
 // APPEND-ONLY: a save keeps one bit a row (furnRw).
-#define RG(r, c) { RW_BADGES, r, 1, (uint16_t)(FURN_RED_STAR_CUSHION + 4 * (r)) }, \
-                 { RW_BADGES, r, 4, (uint16_t)(FURN_RED_STAR_CUSHION + 4 * (r) + 1) }, \
-                 { RW_BADGES, r, 8, (uint16_t)(FURN_RED_STAR_CUSHION + 4 * (r) + 2) }, \
-                 { RW_CHAMP, r, 0, (uint16_t)(FURN_RED_STAR_CUSHION + 4 * (r) + 3) }
+#define RG(r) { RW_BADGES, r, 1, FURN_RED_STAR_CUSHION + 4 * (r) }, \
+              { RW_BADGES, r, 4, FURN_RED_ARMCHAIR + 4 * (r) }, \
+              { RW_BADGES, r, 8, FURN_RED_SOFA + 4 * (r) }, \
+              { RW_CHAMP, r, 0, FURN_RED_TENT + 4 * (r) }
+#define G(src, b, grp, i) { src, 0, b, FURN_GROUP_##grp[i] }
 static const RoomReward ROOM_REWARD[] = {
-  // the starter kit, and the first wallpaper and floor
-  { RW_START, 0, 0, FURN_BROWN_SMALL_DESK }, { RW_START, 0, 0, FURN_BROWN_CHAIR },
-  { RW_START, 0, 0, FURN_RED_POTTED_PLANT }, { RW_START, 0, 0, FURN_RED_ROUND_CUSHION },
-  { RW_START, 0, 0, FURN_BLUE_PLAIN_MAT }, { RW_START, 0, 0, FURN_WHITE_PLAIN_WALL },
-  { RW_START, 0, 0, FURN_BROWN_WOOD_FLOOR },
+  // the starter room
+  { RW_START, 0, 0, FURN_OAK_DESK }, { RW_START, 0, 0, FURN_OAK_CHAIR },
+  { RW_START, 0, 0, FURN_RED_POTTED_PLANT }, { RW_START, 0, 0, FURN_PINK_CUSHION },
+  { RW_START, 0, 0, FURN_BLUE_PLAIN_RUG }, { RW_START, 0, 0, FURN_PINK_WINDOW },
+  { RW_START, 0, 0, FURN_CREAM_STRIPE_WALL }, { RW_START, 0, 0, FURN_OAK_PANEL_TRIM },
+  { RW_START, 0, 0, FURN_PINE_PLANK_FLOOR },
   // each gym ladder, in its own colour: the first badge, four, eight, the champion
-  RG(0, 0), RG(1, 0), RG(2, 0), RG(3, 0), RG(4, 0), RG(5, 0), RG(6, 0), RG(7, 0), RG(8, 0),
+  RG(0), RG(1), RG(2), RG(3), RG(4), RG(5), RG(6), RG(7), RG(8),
   // a champion on HARD: a gold trophy each
   { RW_CHAMP, 0, 1, FURN_GOLD_TROPHY }, { RW_CHAMP, 1, 1, FURN_GOLD_TROPHY },
   { RW_CHAMP, 2, 1, FURN_GOLD_TROPHY }, { RW_CHAMP, 3, 1, FURN_GOLD_TROPHY },
   { RW_CHAMP, 4, 1, FURN_GOLD_TROPHY }, { RW_CHAMP, 5, 1, FURN_GOLD_TROPHY },
   { RW_CHAMP, 6, 1, FURN_GOLD_TROPHY }, { RW_CHAMP, 7, 1, FURN_GOLD_TROPHY },
   { RW_CHAMP, 8, 1, FURN_GOLD_TROPHY },
-  // the care streak (best ever)
-  { RW_STREAK, 0, 3, FURN_PINK_FLOWERS }, { RW_STREAK, 0, 7, FURN_PINK_HEART_CUSHION },
-  { RW_STREAK, 0, 10, FURN_YELLOW_STRIPE_WALL }, { RW_STREAK, 0, 14, FURN_YELLOW_LAMP },
-  { RW_STREAK, 0, 30, FURN_WHITE_BIG_PLANT }, { RW_STREAK, 0, 60, FURN_YELLOW_STAR_MAT },
-  { RW_STREAK, 0, 100, FURN_WHITE_CLOCK },
+  // a rematch won in each region: a pennant in its colour
+  { RW_REMATCH, 0, 0, FURN_RED_PENNANT }, { RW_REMATCH, 1, 0, FURN_RED_PENNANT + 1 },
+  { RW_REMATCH, 2, 0, FURN_RED_PENNANT + 2 }, { RW_REMATCH, 3, 0, FURN_RED_PENNANT + 3 },
+  { RW_REMATCH, 4, 0, FURN_RED_PENNANT + 4 }, { RW_REMATCH, 5, 0, FURN_RED_PENNANT + 5 },
+  { RW_REMATCH, 6, 0, FURN_RED_PENNANT + 6 }, { RW_REMATCH, 7, 0, FURN_RED_PENNANT + 7 },
+  { RW_REMATCH, 8, 0, FURN_RED_PENNANT + 8 },
+  // the care streak (best ever, days)
+  G(RW_STREAK, 3, STREAK, 0), G(RW_STREAK, 7, STREAK, 1), G(RW_STREAK, 14, STREAK, 2),
+  G(RW_STREAK, 21, STREAK, 3), G(RW_STREAK, 30, STREAK, 4), G(RW_STREAK, 60, STREAK, 5),
+  G(RW_STREAK, 100, STREAK, 6), G(RW_STREAK, 150, STREAK, 7),
   // the Battle Tower (best streak)
-  { RW_TOWER, 0, 1, FURN_RED_BALL_CUSHION }, { RW_TOWER, 0, 3, FURN_RED_BALL_POSTER },
-  { RW_TOWER, 0, 5, FURN_BLACK_CHECK_MAT }, { RW_TOWER, 0, 7, FURN_BLACK_TV },
-  { RW_TOWER, 0, 10, FURN_BLUE_STOOL }, { RW_TOWER, 0, 14, FURN_BROWN_BOOKSHELF },
-  { RW_TOWER, 0, 20, FURN_PURPLE_SPIRAL_MAT }, { RW_TOWER, 0, 35, FURN_BLACK_BIG_DESK },
-  { RW_TOWER, 0, 50, FURN_RED_BRICK_WALL }, { RW_TOWER, 0, 75, FURN_BLACK_TILE_FLOOR },
-  // the weekly challenge (weeks cleared)
-  { RW_WEEKLY, 0, 1, FURN_SILVER_TROPHY }, { RW_WEEKLY, 0, 1, FURN_GREEN_STRIPE_MAT },
-  { RW_WEEKLY, 0, 3, FURN_RED_BALLOON }, { RW_WEEKLY, 0, 5, FURN_BLUE_BALLOON },
-  { RW_WEEKLY, 0, 8, FURN_YELLOW_BALLOON }, { RW_WEEKLY, 0, 12, FURN_PINK_DOT_MAT },
-  { RW_WEEKLY, 0, 20, FURN_PINK_DOT_WALL },
-  // a rematch won in each region: a brick in its colour
-  { RW_REMATCH, 0, 0, FURN_RED_BRICK }, { RW_REMATCH, 1, 0, FURN_RED_BRICK + 1 },
-  { RW_REMATCH, 2, 0, FURN_RED_BRICK + 2 }, { RW_REMATCH, 3, 0, FURN_RED_BRICK + 3 },
-  { RW_REMATCH, 4, 0, FURN_RED_BRICK + 4 }, { RW_REMATCH, 5, 0, FURN_RED_BRICK + 5 },
-  { RW_REMATCH, 6, 0, FURN_RED_BRICK + 6 }, { RW_REMATCH, 7, 0, FURN_RED_BRICK + 7 },
-  { RW_REMATCH, 8, 0, FURN_RED_BRICK + 8 },
+  G(RW_TOWER, 1, TOWER, 0), G(RW_TOWER, 3, TOWER, 1), G(RW_TOWER, 5, TOWER, 2),
+  G(RW_TOWER, 7, TOWER, 3), G(RW_TOWER, 10, TOWER, 4), G(RW_TOWER, 14, TOWER, 5),
+  G(RW_TOWER, 20, TOWER, 6), G(RW_TOWER, 30, TOWER, 7), G(RW_TOWER, 50, TOWER, 8),
+  G(RW_TOWER, 75, TOWER, 9), G(RW_TOWER, 100, TOWER, 10),
+  // the weekly challenge (weeks cleared): a silver trophy for the first
+  { RW_WEEKLY, 0, 1, FURN_SILVER_TROPHY },
+  G(RW_WEEKLY, 1, WEEKLY, 0), G(RW_WEEKLY, 2, WEEKLY, 1), G(RW_WEEKLY, 3, WEEKLY, 2),
+  G(RW_WEEKLY, 5, WEEKLY, 3), G(RW_WEEKLY, 8, WEEKLY, 4), G(RW_WEEKLY, 12, WEEKLY, 5),
+  G(RW_WEEKLY, 20, WEEKLY, 6),
   // medals (all creatures, ever)
-  { RW_MEDALS, 0, 3, FURN_BLUE_STAR_POSTER }, { RW_MEDALS, 0, 6, FURN_WHITE_FENCE },
-  { RW_MEDALS, 0, 10, FURN_WHITE_WINDOW }, { RW_MEDALS, 0, 15, FURN_BLUE_CHECK_WALL },
-  { RW_MEDALS, 0, 20, FURN_RED_STOOL },
+  G(RW_MEDALS, 3, MEDALS, 0), G(RW_MEDALS, 6, MEDALS, 1), G(RW_MEDALS, 10, MEDALS, 2),
+  G(RW_MEDALS, 15, MEDALS, 3), G(RW_MEDALS, 20, MEDALS, 4),
   // the dex (species registered)
-  { RW_DEX, 0, 10, FURN_ORANGE_CACTUS }, { RW_DEX, 0, 25, FURN_GREEN_LEAF_POSTER },
-  { RW_DEX, 0, 50, FURN_GREEN_GRASS_FLOOR }, { RW_DEX, 0, 75, FURN_GREEN_BIG_PLANT },
-  { RW_DEX, 0, 100, FURN_SILVER_STONE_FLOOR }, { RW_DEX, 0, 151, FURN_ORANGE_FLAME_POSTER },
-  { RW_DEX, 0, 200, FURN_BLUE_DROP_POSTER }, { RW_DEX, 0, 251, FURN_YELLOW_BOLT_POSTER },
-  { RW_DEX, 0, 300, FURN_YELLOW_SAND_FLOOR }, { RW_DEX, 0, 386, FURN_RED_CARPET_FLOOR },
+  G(RW_DEX, 10, DEX, 0), G(RW_DEX, 25, DEX, 1), G(RW_DEX, 40, DEX, 2), G(RW_DEX, 60, DEX, 3),
+  G(RW_DEX, 80, DEX, 4), G(RW_DEX, 100, DEX, 5), G(RW_DEX, 151, DEX, 6), G(RW_DEX, 200, DEX, 7),
+  G(RW_DEX, 251, DEX, 8), G(RW_DEX, 300, DEX, 9), G(RW_DEX, 350, DEX, 10), G(RW_DEX, 386, DEX, 11),
   // Adventure trips
-  { RW_TRIPS, 0, 1, FURN_BROWN_FENCE }, { RW_TRIPS, 0, 5, FURN_BLUE_POTTED_PLANT },
-  { RW_TRIPS, 0, 10, FURN_GREEN_LAMP }, { RW_TRIPS, 0, 20, FURN_GREEN_CHAIR },
-  { RW_TRIPS, 0, 40, FURN_WHITE_SMALL_DESK },
+  G(RW_TRIPS, 1, TRIPS, 0), G(RW_TRIPS, 3, TRIPS, 1), G(RW_TRIPS, 5, TRIPS, 2), G(RW_TRIPS, 10, TRIPS, 3),
+  G(RW_TRIPS, 15, TRIPS, 4), G(RW_TRIPS, 20, TRIPS, 5), G(RW_TRIPS, 30, TRIPS, 6), G(RW_TRIPS, 40, TRIPS, 7),
+  // species raised from an egg
+  G(RW_HATCHED, 1, CARE, 0), G(RW_HATCHED, 2, CARE, 1), G(RW_HATCHED, 3, CARE, 2), G(RW_HATCHED, 5, CARE, 3),
+  G(RW_HATCHED, 8, CARE, 4), G(RW_HATCHED, 12, CARE, 5), G(RW_HATCHED, 16, CARE, 6), G(RW_HATCHED, 20, CARE, 7),
+  G(RW_HATCHED, 25, CARE, 8), G(RW_HATCHED, 30, CARE, 9), G(RW_HATCHED, 40, CARE, 10), G(RW_HATCHED, 50, CARE, 11),
 };
 #undef RG
+#undef G
 #define ROOM_REWARDS (sizeof(ROOM_REWARD) / sizeof(ROOM_REWARD[0]))
 static_assert(ROOM_REWARDS <= 255, "roomRewardCount is a byte");
 static uint8_t s_paid[(ROOM_REWARDS + 7) / 8];
@@ -312,11 +327,28 @@ static bool earned(const RoomReward &r) {
     case RW_MEDALS: return p.totalMedals >= r.b;
     case RW_DEX: return p.dexCountIn(DEXV_COMPLETE, false, 1, DEX_COUNT) >= r.b;
     case RW_TRIPS: return p.advTrips >= r.b;
+    case RW_HATCHED: return p.dexCountIn(DEXV_HATCHED, false, 1, DEX_COUNT) >= r.b;
   }
   return false;
 }
 
+// The starter room, furnished: the first time there is furniture to own and
+// nothing has been placed yet.
+static void furnishStarter() {
+  s_room.wall = FURN_CREAM_STRIPE_WALL;
+  s_room.trim = FURN_OAK_PANEL_TRIM;
+  s_room.floor = FURN_PINE_PLANK_FLOOR;
+  roomPlace(FURN_PINK_WINDOW, 3, 0);
+  roomPlace(FURN_OAK_DESK, 5, 1);
+  roomPlace(FURN_OAK_CHAIR, 2, 1);
+  roomPlace(FURN_RED_POTTED_PLANT, 1, 2);
+  roomPlace(FURN_BLUE_PLAIN_RUG, 3, 3);
+  roomPlace(FURN_PINK_CUSHION, 6, 4);
+  saveRoom();
+}
+
 uint8_t roomCheckRewards(uint16_t *last) {
+  const bool first = !roomRewardPaid(0);
   uint8_t n = 0;
   for (uint8_t i = 0; i < ROOM_REWARDS; i++) {
     if (roomRewardPaid(i) || !earned(ROOM_REWARD[i])) continue;
@@ -326,11 +358,15 @@ uint8_t roomCheckRewards(uint16_t *last) {
     if (last) *last = ROOM_REWARD[i].entry;
     n++;
   }
-  if (n && s_opened) {
-    // the paid bits first: a reset between the two loses a piece rather than
-    // paying it twice
-    s_prefs.putBytes("furnRw", s_paid, sizeof(s_paid));
-    saveCounts();
+  if (n) {
+    s_rev++;
+    if (s_opened) {
+      // the paid bits first: a reset between the two loses a piece rather
+      // than paying it twice
+      s_prefs.putBytes("furnRw", s_paid, sizeof(s_paid));
+      saveCounts();
+    }
+    if (first && s_room.n == 0) furnishStarter();
   }
   return n;
 }
@@ -338,23 +374,26 @@ uint8_t roomCheckRewards(uint16_t *last) {
 // ---------- load ----------
 bool roomBindPet(const Pet *p) { s_pet = p; return p != nullptr; }
 
+static void bareRoom() {
+  s_room = Room();
+  s_room.wall = FURN_CREAM_STRIPE_WALL;
+  s_room.trim = FURN_OAK_PANEL_TRIM;
+  s_room.floor = FURN_PINE_PLANK_FLOOR;
+}
+
 // Never trust a stored room: each piece is re-placed by the rules, and one
 // that does not fit (or is not owned) is dropped rather than kept half-legal.
 static void loadRoom() {
-  s_room = Room();
-  s_room.wall = FURN_WHITE_PLAIN_WALL;
-  s_room.floor = FURN_BROWN_WOOD_FLOOR;
+  bareRoom();
   uint8_t b[ROOM_HDR + 4 * ROOM_MAX];
   const size_t len = s_prefs.getBytesLength("room");
   if (len < ROOM_HDR || len > sizeof(b)) return;
   s_prefs.getBytes("room", b, len);
   if (b[0] != ROOM_SAVE_VER) return;
-  const uint16_t wall = (uint16_t)(b[1] | (b[2] << 8)), floor = (uint16_t)(b[3] | (b[4] << 8));
-  if (furnValid(wall) && !furnIsDoll(wall) && furnCat(wall) == FC_WALL && s_count[wall]) s_room.wall = wall;
-  if (furnValid(floor) && !furnIsDoll(floor) && furnCat(floor) == FC_FLOOR && s_count[floor]) s_room.floor = floor;
-  uint8_t n = b[5];
-  if (n > ROOM_MAX || len != (size_t)(ROOM_HDR + 4 * n)) n = (uint8_t)((len - ROOM_HDR) / 4);
-  for (uint8_t i = 0; i < n && i < ROOM_MAX; i++) {
+  const uint16_t ap[3] = { (uint16_t)(b[1] | (b[2] << 8)), (uint16_t)(b[3] | (b[4] << 8)), (uint16_t)(b[5] | (b[6] << 8)) };
+  for (uint16_t e : ap) roomApply(e);   // refuses what is not owned, or not that layer
+  const uint8_t n = (uint8_t)((len - ROOM_HDR) / 4);
+  for (uint8_t i = 0; i < n && i < b[7] && i < ROOM_MAX; i++) {
     const uint16_t kind = (uint16_t)(b[ROOM_HDR + 4 * i] | (b[ROOM_HDR + 4 * i + 1] << 8));
     roomPlace(kind, b[ROOM_HDR + 4 * i + 2], b[ROOM_HDR + 4 * i + 3]);
   }
@@ -375,14 +414,14 @@ void roomBegin() {
   s_opened = false;
   loadRoom();
   s_opened = true;
+  s_rev++;
 }
 
 void roomClearAll() {
-  s_room = Room();
-  s_room.wall = FURN_WHITE_PLAIN_WALL;
-  s_room.floor = FURN_BROWN_WOOD_FLOOR;
+  bareRoom();
   memset(s_count, 0, sizeof(s_count));
   memset(s_paid, 0, sizeof(s_paid));
+  s_rev++;
   if (s_opened) {
     s_prefs.remove("room");
     s_prefs.remove("furn");
@@ -391,3 +430,4 @@ void roomClearAll() {
 }
 
 const Room &room() { return s_room; }
+uint32_t roomRevision() { return s_rev; }

@@ -43,6 +43,7 @@
 #include "tower.h"       // fork: the Battle Tower, its stones, rematches (vunguyen2712, MIT)
 #include "challenge.h"   // fork: the weekly gym challenge (vunguyen2712, MIT)
 #include "room.h"        // fork: the trainer's room
+#include "room_draw.h"   // fork: its drawing types
 #include "sdmon.h"
 #include "rtcbat.h"
 #include "imu.h"
@@ -580,7 +581,9 @@ void roomTap(int16_t x, int16_t y);
 void roomRewardTick();
 bool roomBannerUp();
 void roomBannerText(char *out, size_t n);
-int roomPadAt(int16_t x, int16_t y);
+int roomPieceAt(int16_t x, int16_t y);
+int sceneHour();
+void drawGamePet(int x, int ground, uint8_t act, uint8_t maxS);
 extern bool roomEdit, roomPick;
 extern int8_t roomSel;
 void drawStone(uint8_t i, int cx, int cy, int r, bool earned);
@@ -2698,7 +2701,11 @@ void onSwipeV(int dir) {
   if (advOpen) { if (back) uiTileGo(TILE_PET); return; }
   if (towerOpen || chalOpen) { if (back) uiTileGo(TILE_PET); return; }   // fork
   if (roomOpen) {   // fork: down closes the picker first, then leaves
-    if (back) { if (roomPick) roomPick = false; else uiTileGo(TILE_PET); }
+    if (back) {
+      if (roomPick) roomPick = false;
+      else if (roomEdit) { roomEdit = false; roomSel = -1; }
+      else uiTileGo(TILE_PET);
+    }
     return;
   }
 
@@ -3234,7 +3241,7 @@ void onTap(int16_t x, int16_t y) {
     battleTap(x, y);
     return;
   }
-  if (roomOpen && roomPick) { roomTap(x, y); return; }   // fork: over the tabs
+  if (roomOpen && (roomPick || roomEdit)) { roomTap(x, y); return; }   // fork: over the tabs
   if (uiSectionTap(x, y)) return;   // fork: a grouped stop's neighbour tab
   if (advOpen) {
     advTap(x, y);
@@ -6516,24 +6523,18 @@ void chalTap(int16_t x, int16_t y) {
 }
 
 // ===========================================================================
-// Fork: the trainer's room (room.h). The TRAINER stop's last section: a
-// top-down room of ROOM_W x ROOM_H tiles (row 0 the wall), furnished with what
-// the player has won, and the creature standing in it. EDIT turns taps into
-// placing: a tap on a bare tile opens the picker, a tap on a piece selects it,
-// and with one selected a tap elsewhere moves it there.
-#define RM_T 32                         // a tile on screen: 16 art px at 2x
-#define RM_X0 (CX - ROOM_W * RM_T / 2)  // 89
-#define RM_Y0 86
-#define RM_BTN_Y 350
+// Fork: the trainer's room (room.h). The TRAINER stop's last section: the room
+// fills the round screen like the home screen's scene, drawn at 2x on a
+// ROOM_ART canvas, with the creature standing in it. A tap on the room starts
+// decorating: a tap on a bare tile opens the picker, a tap on a piece selects
+// it, and with one selected a tap elsewhere moves it there. DONE / PUT AWAY
+// float along the bottom while decorating.
+#define RM_BTN_Y 386
 #define RM_BTN_H 44
 #define RM_BACK_Y 406
-// with a piece selected, the title row is a pad that nudges it a tile at a
-// time: a tile (32 px) is too small to aim at, the pad's buttons are not
-#define RM_PAD_Y 36
-#define RM_PAD_W 50
-#define RM_PAD_H 44
-#define RM_PAD_GAP 12
-#define RM_PAD_X0 (CX - (4 * RM_PAD_W + 3 * RM_PAD_GAP) / 2)
+#define RM_B2_W 112
+#define RM_B2_GAP 12
+#define RM_B1_W 150
 // the picker
 #define RP_ROW_Y 86                     // < category >
 #define RP_GRID_X 118
@@ -6545,11 +6546,13 @@ void chalTap(int16_t x, int16_t y) {
 
 bool roomEdit = false;
 bool roomPick = false;
-int8_t roomSel = -1;                    // the selected piece, in edit mode
+int8_t roomSel = -1;                    // the selected piece, while decorating
 uint8_t roomPickCat = FC_DESK, roomPickPage = 0;
-int8_t roomPickTx = 0, roomPickTy = 1;  // the tile the picker was opened from
+int8_t roomPickTx = 4, roomPickTy = 3;  // the tile the picker was opened from
 static char roomMsg[40];
 static uint64_t roomMsgUntil = 0;
+static uint64_t roomPetActUntil = 0;    // a tap on the creature: a little pose
+static uint8_t roomPetAct = PMD_IDLE;
 // the newest win, for the banner on the main screen
 static uint64_t roomNewUntil = 0;
 static uint16_t roomNewKind = FURN_NONE;
@@ -6584,238 +6587,250 @@ void roomRewardTick() {
 }
 bool roomBannerUp() { return deadlinePending(roomNewUntil); }
 
-// One row of a shape's art, as runs, at (x, y) and `s` screen px a pixel.
-static void drawFurnArt(const FurnShape &sh, const FurnColour &c, int x, int y, int s) {
-  const int w = 16 * sh.w, h = 16 * sh.h;
-  const uint8_t *a = FURN_ART + sh.art;
-  for (int r = 0; r < h; r++) {
-    int c0 = 0;
-    while (c0 < w) {
-      const uint8_t v = (a[(r * w + c0) / 2] >> (((r * w + c0) & 1) ? 0 : 4)) & 15;
-      int len = 1;
-      while (c0 + len < w) {
-        const int i = r * w + c0 + len;
-        if (((a[i / 2] >> ((i & 1) ? 0 : 4)) & 15) != v) break;
-        len++;
-      }
-      if (v) {
-        const uint16_t col = v == FURN_INK_BASE ? c.base : v == FURN_INK_SHADE ? c.shade
-                           : v == FURN_INK_LIGHT ? c.light : FURN_INK[v];
-        gfx->fillRect(x + c0 * s, y + r * s, len * s, s, col);
-      }
-      c0 += len;
+// ---------- drawing ----------
+static RoomDst roomDst(uint16_t *p, int w, int h, int s, int ox = 0, int oy = 0) {
+  return { p, w, h, s, ox, oy, 0, 0, w, h };
+}
+static inline void dstPut(const RoomDst &d, int x, int y, uint16_t c) {
+  const int sx = d.ox + x * d.s, sy = d.oy + y * d.s;
+  for (int j = 0; j < d.s; j++) {
+    const int yy = sy + j;
+    if (yy < d.cy0 || yy >= d.cy1) continue;
+    uint16_t *row = d.p + (size_t)yy * d.w;
+    for (int i = 0; i < d.s; i++) {
+      const int xx = sx + i;
+      if (xx >= d.cx0 && xx < d.cx1) row[xx] = c;
     }
   }
 }
-
-// The code-drawn pieces: a mat (sh.w x sh.h tiles), a wallpaper or floor tile.
-// `t` is one tile on screen; (tx, ty) the tile's place in the room, so a
-// pattern runs on across tiles.
-static void drawFurnPattern(const FurnShape &sh, const FurnColour &c, int x, int y, int t, int tx, int ty) {
-  const int W = sh.w * t, H = sh.h * t, u = t / 16 ? t / 16 : 1;   // u: one art pixel
-  switch (sh.layer) {
-    case FL_MAT: {
-      gfx->fillRoundRect(x + u, y + u, W - 2 * u, H - 2 * u, 3 * u, c.base);
-      switch (sh.pattern) {
-        case 1:   // stripes
-          for (int k = 4 * u; k < H - 4 * u; k += 6 * u) gfx->fillRect(x + 3 * u, y + k, W - 6 * u, 2 * u, c.light);
-          break;
-        case 2:   // check
-          for (int j = 0; 3 * u + (j + 1) * 6 * u <= H - 3 * u; j++)
-            for (int i = 0; 3 * u + (i + 1) * 6 * u <= W - 3 * u; i++)
-              if ((i + j) & 1) gfx->fillRect(x + 3 * u + i * 6 * u, y + 3 * u + j * 6 * u, 6 * u, 6 * u, c.shade);
-          break;
-        case 3:   // dots
-          for (int j = 0; j < 4; j++)
-            for (int i = 0; i < 4; i++)
-              gfx->fillRect(x + W * (2 * i + 1) / 8 - u, y + H * (2 * j + 1) / 8 - u, 3 * u, 3 * u, c.light);
-          break;
-        case 4:   // spiral: rings
-          for (int k = 0; k < 3; k++)
-            gfx->drawRect(x + (4 + 4 * k) * u, y + (4 + 4 * k) * u, W - (8 + 8 * k) * u, H - (8 + 8 * k) * u, c.light);
-          break;
-        case 5: { // a star
-          const int cx = x + W / 2, cy = y + H / 2, r = W / 4;
-          gfx->fillTriangle(cx, cy - r, cx - r, cy + r / 2, cx + r, cy + r / 2, c.light);
-          gfx->fillTriangle(cx, cy + r, cx - r, cy - r / 2, cx + r, cy - r / 2, c.light);
-          break;
+static inline uint16_t darken565(uint16_t c, int k) {   // k of 256
+  const int r = ((c >> 11) & 31) * k >> 8, g = ((c >> 5) & 63) * k >> 8, b = (c & 31) * k >> 8;
+  return (uint16_t)((r << 11) | (g << 5) | b);
+}
+static void dstDarken(const RoomDst &d, int x, int y, int w, int h, int k) {
+  for (int yy = y; yy < y + h; yy++)
+    for (int xx = x; xx < x + w; xx++)
+      for (int j = 0; j < d.s; j++)
+        for (int i = 0; i < d.s; i++) {
+          const int sx = d.ox + xx * d.s + i, sy = d.oy + yy * d.s + j;
+          if (sx < d.cx0 || sx >= d.cx1 || sy < d.cy0 || sy >= d.cy1) continue;
+          uint16_t &c = d.p[(size_t)sy * d.w + sx];
+          c = darken565(c, k);
         }
-        default:  // plain: a border
-          gfx->drawRoundRect(x + 3 * u, y + 3 * u, W - 6 * u, H - 6 * u, 2 * u, c.light);
-          break;
-      }
-      gfx->drawRoundRect(x + u, y + u, W - 2 * u, H - 2 * u, 3 * u, c.shade);
-      break;
-    }
-    case FL_PAPER: {
-      gfx->fillRect(x, y, t, t, c.base);
-      switch (sh.pattern) {
-        case 1: for (int i = 0; i < t; i += 8 * u) gfx->fillRect(x + i + 2 * u, y, 3 * u, t, c.light); break;
-        case 2:   // brick
-          for (int r = 0; r < 4; r++) {
-            gfx->fillRect(x, y + r * 4 * u, t, u, c.shade);
-            const int off = (r & 1) ? 4 * u : 0;
-            for (int i = off; i < t; i += 8 * u) gfx->fillRect(x + i, y + r * 4 * u, u, 4 * u, c.shade);
-          }
-          break;
-        case 3:
-          for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++)
-            gfx->fillRect(x + (3 + 8 * i + 4 * j) * u, y + (3 + 7 * j) * u, 2 * u, 2 * u, c.light);
-          break;
-        case 4:
-          if ((tx & 1) == 0) gfx->fillRect(x, y, t / 2, t / 2, c.light), gfx->fillRect(x + t / 2, y + t / 2, t / 2, t / 2 - 3 * u, c.light);
-          else gfx->fillRect(x + t / 2, y, t / 2, t / 2, c.light), gfx->fillRect(x, y + t / 2, t / 2, t / 2 - 3 * u, c.light);
-          break;
-        default: break;
-      }
-      gfx->fillRect(x, y + t - 3 * u, t, 3 * u, c.shade);   // the skirting board
-      break;
-    }
-    case FL_GROUND: {
-      gfx->fillRect(x, y, t, t, c.base);
-      switch (sh.pattern) {
-        case 0:   // wood: long planks, a seam under each, a joint now and then
-          gfx->fillRect(x, y, t, u, c.light);
-          gfx->fillRect(x, y + t - u, t, u, c.shade);
-          if ((tx * 3 + ty) % 4 == 0) gfx->fillRect(x + 9 * u, y + u, u, t - 2 * u, c.shade);
-          gfx->fillRect(x + ((tx * 5 + ty * 3) % 11 + 2) * u, y + ((tx + ty * 5) % 9 + 4) * u, 3 * u, u, c.shade);
-          break;
-        case 1:   // tile
-          if ((tx + ty) & 1) gfx->fillRect(x, y, t, t, c.shade);
-          gfx->fillRect(x + u, y + u, 3 * u, u, c.light);
-          break;
-        case 2:   // carpet: a fleck
-          gfx->fillRect(x + ((tx * 5 + ty * 3) % 12 + 2) * u, y + ((tx * 3 + ty * 7) % 12 + 2) * u, u, u, c.light);
-          gfx->fillRect(x + ((tx * 7 + ty * 5) % 12 + 2) * u, y + ((tx + ty * 11) % 12 + 2) * u, u, u, c.shade);
-          break;
-        case 3:   // stone
-          gfx->drawRect(x, y, t, t, c.shade);
-          gfx->fillRect(x + 2 * u, y + 2 * u, 5 * u, u, c.light);
-          break;
-        case 4:   // grass: tufts
-          for (int k = 0; k < 2; k++) {
-            const int gx = x + ((tx * 7 + ty * 3 + k * 8) % 13 + 1) * u, gy = y + ((tx * 5 + ty * 9 + k * 6) % 12 + 2) * u;
-            gfx->fillRect(gx, gy, u, 2 * u, c.shade);
-            gfx->fillRect(gx + 2 * u, gy - u, u, 3 * u, c.shade);
-          }
-          break;
-        case 5:   // sand
-          for (int k = 0; k < 3; k++)
-            gfx->fillRect(x + ((tx * 5 + ty * 7 + k * 5) % 14 + 1) * u, y + ((tx * 3 + ty * 5 + k * 7) % 14 + 1) * u, u, u, c.shade);
-          break;
-      }
-      break;
-    }
-  }
 }
 
-// One piece at screen (x, y), `t` px a tile.
-static void drawFurnKind(uint16_t kind, int x, int y, int t) {
-  if (!furnValid(kind)) return;
-  if (furnIsDoll(kind)) {
-    const uint8_t *th = thumbs.get(furnDollDex(kind));
-    if (th) drawThumbFitEx(th, x + t / 2, y + t, t, t, false);
-    else {   // no card: a plain ball
-      gfx->fillCircle(x + t / 2, y + t / 2, t / 3, UI_WHITE);
-      gfx->drawCircle(x + t / 2, y + t / 2, t / 3, UI_INK);
+static void furnPalette(const FurnShape &sh, uint8_t colour, uint16_t pal[16]) {
+  pal[0] = 0;
+  for (int i = 0; i < 5; i++) pal[1 + i] = FURN_COLOUR[colour < FURN_COLOURS ? colour : 0].ramp[i];
+  for (int i = 0; i < 10; i++) pal[6 + i] = sh.fixed[i];
+  if ((sh.flags & FURN_SKY) && gNight) { pal[6] = FURN_SKY_NIGHT0; pal[7] = FURN_SKY_NIGHT1; }
+}
+static inline uint8_t furnPixel(const FurnShape &sh, int x, int y) {
+  const uint8_t *a = FURN_ART + sh.art + (size_t)y * ((sh.aw + 1) / 2) + x / 2;
+  return (x & 1) ? (*a & 15) : (*a >> 4);
+}
+static void blitShape(const RoomDst &d, const FurnShape &sh, const uint16_t *pal, int x, int y) {
+  for (int r = 0; r < sh.ah; r++)
+    for (int c = 0; c < sh.aw; c++) {
+      const uint8_t v = furnPixel(sh, c, r);
+      if (v) dstPut(d, x + c, y + r, pal[v]);
     }
-    return;
-  }
-  const FurnEntry &e = FURN_ENTRY[kind];
+}
+// A tile pattern (wallpaper, trim, floor) over [x0, x1) x [y0, y1), lined up
+// with the room's columns so it does not slide when the room scrolls.
+static void tileShape(const RoomDst &d, uint16_t entry, int x0, int y0, int x1, int y1) {
+  const FurnEntry &e = FURN_ENTRY[entry];
   const FurnShape &sh = FURN_SHAPE[e.shape];
-  const FurnColour &c = FURN_COLOUR[e.colour];
-  if (sh.pattern != 0xFF) drawFurnPattern(sh, c, x, y, t, 0, 0);
-  else drawFurnArt(sh, c, x, y, t / 16);
-}
-
-// Where the creature stands: the free floor tile nearest the room's middle
-// (a mat is fine; anything standing is not). -1 if the floor is full.
-static int roomPetTile() {
-  int best = -1, bd = 1 << 30;
-  for (int y = 2; y < ROOM_H; y++)
-    for (int x = 0; x < ROOM_W; x++) {
-      const int i = roomItemAt(x, y);
-      if (i >= 0 && furnLayer(room().item[i].kind) != FL_MAT) continue;
-      const int d = (x - ROOM_W / 2) * (x - ROOM_W / 2) * 4 + (y - 5) * (y - 5) * 5;
-      if (d < bd) { bd = d; best = y * ROOM_W + x; }
+  uint16_t pal[16];
+  furnPalette(sh, e.colour, pal);
+  for (int y = y0; y < y1; y++) {
+    const int ty = ((y - y0) % sh.ah + sh.ah) % sh.ah;
+    for (int x = x0; x < x1; x++) {
+      const int tx = ((x - ROOM_X0) % sh.aw + sh.aw) % sh.aw;
+      const uint8_t v = furnPixel(sh, tx, ty);
+      if (v) dstPut(d, x, y, pal[v]);
     }
-  return best;
+  }
 }
 
-// The piece a small thing stands on, if any.
+// A doll's thumbnail, trimmed to what is drawn: false if there is none.
+static bool dollArt(int16_t dex, DollArt *a) {
+  const uint8_t *b = thumbs.get(dex);
+  if (!b) return false;
+  const int w = b[0], h = b[1], n = b[2];
+  a->pal = b + 3; a->idx = a->pal + n * 2; a->w = w;
+  a->x0 = w; a->y0 = h; a->x1 = -1; a->y1 = -1;
+  for (int r = 0; r < h; r++)
+    for (int c = 0; c < w; c++)
+      if (indexedKey(a->idx[r * w + c], false) >= 0) {
+        if (c < a->x0) a->x0 = c;
+        if (c > a->x1) a->x1 = c;
+        if (r < a->y0) a->y0 = r;
+        if (r > a->y1) a->y1 = r;
+      }
+  return a->x1 >= 0;
+}
+// A doll on its stand, the stand's foot on `bottom`, centred in the tile at x.
+static void drawDoll(const RoomDst &d, int16_t dex, int x, int bottom) {
+  uint16_t pal[16];
+  const FurnShape &st = FURN_SHAPE[FS_DOLL_STAND];
+  furnPalette(st, 13 /* CREAM */, pal);
+  blitShape(d, st, pal, x + (FURN_TILE - st.aw) / 2, bottom - st.ah);
+  DollArt a;
+  if (!dollArt(dex, &a)) return;
+  const int dw = a.x1 - a.x0 + 1, dh = a.y1 - a.y0 + 1;
+  const int ox = x + (FURN_TILE - dw) / 2 - a.x0, oy = bottom - 4 - dh - a.y0;   // the feet on the stand's middle
+  for (int r = a.y0; r <= a.y1; r++)
+    for (int c = a.x0; c <= a.x1; c++) {
+      const int k = indexedKey(a.idx[r * a.w + c], false);
+      if (k >= 0) dstPut(d, ox + c, oy + r, (uint16_t)(a.pal[k * 2] | (a.pal[k * 2 + 1] << 8)));
+    }
+}
+
+// The piece under a small thing, if it stands on a surface.
 static int roomUnder(int i) {
   const RoomItem &it = room().item[i];
   if (furnLayer(it.kind) != FL_SMALL) return -1;
   for (int j = 0; j < room().n; j++) {
-    const RoomItem &d = room().item[j];
-    if (j != i && furnSurface(d.kind) && it.x >= d.x && it.x < d.x + furnW(d.kind) && it.y >= d.y && it.y < d.y + furnH(d.kind))
+    const RoomItem &s = room().item[j];
+    if (j != i && furnSurface(s.kind) && it.x >= s.x && it.x < s.x + furnW(s.kind) && it.y >= s.y && it.y < s.y + furnH(s.kind))
       return j;
   }
   return -1;
 }
 
-static void drawRoomScene(bool withPet) {
-  const Room &r = room();
-  // the wall, the floor
-  const FurnEntry &we = FURN_ENTRY[r.wall], &fe = FURN_ENTRY[r.floor];
-  for (int x = 0; x < ROOM_W; x++)
-    drawFurnPattern(FURN_SHAPE[we.shape], FURN_COLOUR[we.colour], RM_X0 + x * RM_T, RM_Y0, RM_T, x, 0);
-  for (int y = 1; y < ROOM_H; y++)
-    for (int x = 0; x < ROOM_W; x++)
-      drawFurnPattern(FURN_SHAPE[fe.shape], FURN_COLOUR[fe.colour], RM_X0 + x * RM_T, RM_Y0 + y * RM_T, RM_T, x, y);
-  // a mat carries on the floor's pattern under it? No: it is a rug, drawn whole
-  for (int i = 0; i < r.n; i++) {
-    const uint8_t l = furnLayer(r.item[i].kind);
-    if (l == FL_WALL || l == FL_MAT) drawFurnKind(r.item[i].kind, RM_X0 + r.item[i].x * RM_T, RM_Y0 + r.item[i].y * RM_T, RM_T);
+// Piece i's drawn box on the art canvas.
+static void roomBox(int i, int *x, int *y, int *w, int *h) {
+  const RoomItem &it = room().item[i];
+  *x = roomTileX(it.x);
+  if (furnIsDoll(it.kind)) {
+    DollArt a;
+    *w = FURN_TILE;
+    *h = dollArt(furnDollDex(it.kind), &a) ? a.y1 - a.y0 + 1 + 4 : FURN_TILE;
   }
-  // what stands, back to front: by the row its foot is on; a thing on a desk
-  // right after the desk; the creature after what stands in its row
-  int key[ROOM_MAX + 1], who[ROOM_MAX + 1], n = 0;
-  for (int i = 0; i < r.n; i++) {
-    const uint8_t l = furnLayer(r.item[i].kind);
+  else { const FurnShape &sh = FURN_SHAPE[FURN_ENTRY[it.kind].shape]; *w = sh.aw; *h = sh.ah; }
+  if (furnLayer(it.kind) == FL_WALL) { *y = ROOM_FLOOR_Y - FURN_TRIM_H - FURN_WALL_H; return; }
+  int bottom = roomTileY(it.y) + furnH(it.kind) * FURN_TILE;
+  const int u = roomUnder(i);
+  if (u >= 0) bottom -= furnLift(room().item[u].kind);
+  *y = bottom - *h;
+}
+
+static void drawPiece(const RoomDst &d, int i) {
+  const RoomItem &it = room().item[i];
+  int x, y, w, h;
+  roomBox(i, &x, &y, &w, &h);
+  if (furnIsDoll(it.kind)) { drawDoll(d, furnDollDex(it.kind), x, y + h); return; }
+  const FurnEntry &e = FURN_ENTRY[it.kind];
+  const FurnShape &sh = FURN_SHAPE[e.shape];
+  if ((sh.flags & FURN_SHADOW) && roomUnder(i) < 0)
+    dstDarken(d, x + 2, y + h - 3, w - 4, 3, 212);
+  uint16_t pal[16];
+  furnPalette(sh, e.colour, pal);
+  blitShape(d, sh, pal, x, y);
+  if (sh.flags & FURN_BADGES) {   // the player's best region's gym badges
+    uint8_t best = 0, rg = 0;
+    for (uint8_t r = 0; r < GYM_REGIONS; r++) {
+      uint8_t k = 0;
+      for (uint8_t g = 0; g < TRAINER_GYMS; g++) k += pet.hasBadge(r, g, false) || pet.hasBadge(r, g, true);
+      if (k > best) { best = k; rg = r; }
+    }
+    static const uint16_t GEM[8] = { 0xF9E7, 0xFE40, 0x5EAA, 0x4C9F, 0xC2DF, 0xFC80, 0x7FFF, 0xFBB7 };
+    for (uint8_t g = 0; g < 8 && g < TRAINER_GYMS; g++) {
+      if (!(pet.hasBadge(rg, g, false) || pet.hasBadge(rg, g, true))) continue;
+      const int bx = x + FURN_BADGE_X + (g % 4) * FURN_BADGE_DX, by = y + FURN_BADGE_Y + (g / 4) * FURN_BADGE_DY;
+      for (int yy = 0; yy < 3; yy++) for (int xx = 0; xx < 3; xx++) dstPut(d, bx + xx, by + yy, GEM[g]);
+      dstPut(d, bx, by, 0xFFFF);
+    }
+  }
+}
+
+// The standing pieces, back to front: by the row their foot is on, a thing on
+// a surface right after it, and left to right within a row.
+static int roomDrawOrder(int *who, int *key) {
+  int n = 0;
+  for (int i = 0; i < room().n; i++) {
+    const uint8_t l = furnLayer(room().item[i].kind);
     if (l != FL_FURN && l != FL_SMALL) continue;
     const int u = roomUnder(i);
-    const RoomItem &base = r.item[u >= 0 ? u : i];
-    key[n] = (base.y + furnH(base.kind)) * 8 + (u >= 0 ? 2 : l == FL_SMALL ? 1 : 0);
+    const RoomItem &base = room().item[u >= 0 ? u : i];
+    key[n] = ((base.y + furnH(base.kind)) * 16 + (u >= 0 ? 8 : 0)) * 16 + room().item[i].x;
     who[n++] = i;
   }
-  const int pt = withPet ? roomPetTile() : -1;
-  if (pt >= 0) { key[n] = (pt / ROOM_W + 1) * 8 + 3; who[n++] = -1; }
   for (int a = 1; a < n; a++)
     for (int b = a; b > 0 && key[b - 1] > key[b]; b--) {
       int t = key[b]; key[b] = key[b - 1]; key[b - 1] = t;
       t = who[b]; who[b] = who[b - 1]; who[b - 1] = t;
     }
-  for (int k = 0; k < n; k++) {
-    if (who[k] < 0) {
-      drawGamePet(RM_X0 + (pt % ROOM_W) * RM_T + RM_T / 2, RM_Y0 + (pt / ROOM_W + 1) * RM_T - 2, PMD_IDLE, 2);
-      continue;
+  return n;
+}
+
+// Where the creature stands: the free floor tile nearest the room's middle (a
+// mat is fine; anything standing is not). -1 if there is none.
+static int roomPetTile() {
+  int best = -1, bd = 1 << 30;
+  for (int y = 2; y < ROOM_H; y++)
+    for (int x = 0; x < ROOM_W; x++) {
+      if (!roomUsable(x, y)) continue;
+      bool clear = true;
+      for (int i = 0; i < room().n && clear; i++) {
+        const RoomItem &it = room().item[i];
+        const uint8_t l = furnLayer(it.kind);
+        if ((l == FL_FURN || l == FL_SMALL) && x >= it.x && x < it.x + furnW(it.kind) && y >= it.y && y < it.y + furnH(it.kind))
+          clear = false;
+      }
+      if (!clear) continue;
+      const int d = (x - 4) * (x - 4) * 4 + (y - 3) * (y - 3) * 5;
+      if (d < bd) { bd = d; best = y * ROOM_W + x; }
     }
-    const RoomItem &it = r.item[who[k]];
-    const int lift = roomUnder(who[k]) >= 0 ? 10 : 0;   // up onto the desk's top
-    drawFurnKind(it.kind, RM_X0 + it.x * RM_T, RM_Y0 + it.y * RM_T - lift, RM_T);
+  return best;
+}
+static int roomPetKey(int pt) { return pt < 0 ? 1 << 30 : ((pt / ROOM_W + 1) * 16 + 12) * 16 + pt % ROOM_W; }
+
+// The room without the creature, cached on the art canvas: only redrawn when
+// the room, the time of day or the decorating mode changes. What stands in
+// front of the creature is left out, and drawn over it every frame.
+static uint16_t *roomCanvas = nullptr;
+static uint32_t roomCanvasRev = 0;
+static int8_t roomCanvasKey = -1;
+static const uint8_t *roomCanvasThumbs = nullptr;   // the dolls' art, reloaded when the SD is updated
+static void roomCompose(int petKey) {
+  if (!roomCanvas) roomCanvas = (uint16_t *)ps_malloc((size_t)ROOM_ART * ROOM_ART * 2);
+  if (!roomCanvas) return;
+  const RoomDst d = roomDst(roomCanvas, ROOM_ART, ROOM_ART, 1);
+  const Room &r = room();
+  const int trimY = ROOM_FLOOR_Y - FURN_TRIM_H;
+  tileShape(d, r.wall, 0, 0, ROOM_ART, trimY);
+  tileShape(d, r.trim, 0, trimY, ROOM_ART, ROOM_FLOOR_Y);
+  tileShape(d, r.floor, 0, ROOM_FLOOR_Y, ROOM_ART, ROOM_ART);
+  dstDarken(d, 0, ROOM_FLOOR_Y, ROOM_ART, 3, 220);       // the wall's shadow on the floor
+  dstDarken(d, 0, ROOM_FLOOR_Y + 3, ROOM_ART, 1, 238);
+  for (int i = 0; i < r.n; i++) if (furnLayer(r.item[i].kind) == FL_WALL) drawPiece(d, i);
+  for (int i = 0; i < r.n; i++) if (furnLayer(r.item[i].kind) == FL_MAT) drawPiece(d, i);
+  int who[ROOM_MAX], key[ROOM_MAX];
+  const int n = roomDrawOrder(who, key);
+  for (int k = 0; k < n; k++) if (key[k] <= petKey) drawPiece(d, who[k]);
+}
+
+static void roomBlit() {
+  uint16_t *fb = gfx->getFramebuffer();
+  if (!fb || !roomCanvas) return;
+  for (int y = 0; y < ROOM_ART && 2 * y + 1 < LCD_HEIGHT; y++) {
+    const uint16_t *src = roomCanvas + (size_t)y * ROOM_ART;
+    uint16_t *row = fb + (size_t)(2 * y) * LCD_WIDTH;
+    for (int x = 0; x < ROOM_ART && 2 * x + 1 < LCD_WIDTH; x++) row[2 * x] = row[2 * x + 1] = src[x];
+    memcpy(row + LCD_WIDTH, row, LCD_WIDTH * 2);
   }
 }
 
-static void roomTitle(const char *t) {
-  const int x = CX - TITLE_PILL_W / 2;
-  gfx->fillRoundRect(x, TITLE_PILL_Y, TITLE_PILL_W, TITLE_PILL_H, TITLE_PILL_H / 2, UI_BG_DAY);
-  gfx->drawRoundRect(x, TITLE_PILL_Y, TITLE_PILL_W, TITLE_PILL_H, TITLE_PILL_H / 2, UI_INK);
-  uiDrawTextCenter(CX, TITLE_PILL_Y, TITLE_PILL_H, TITLE_PILL_W - 36, UIT_MID, UIT_MICRO, t, UI_INK);
+static void roomPill(int x, int y, int w, const char *t, bool hot) {
+  advCard(x, y, w, RM_BTN_H, hot ? UI_ACCENT : UI_WHITE, UI_INK);
+  uiDrawTextCenter(x + w / 2, y, RM_BTN_H, w - 14, UIT_MID, UIT_MICRO, t, hot ? UI_WHITE : UI_INK);
 }
-
-static void roomButton(int x, int w, const char *t, bool hot) {
-  advCard(x, RM_BTN_Y, w, RM_BTN_H, hot ? UI_ACCENT : UI_WHITE, UI_INK);
-  uiDrawTextCenter(x + w / 2, RM_BTN_Y, RM_BTN_H, w - 16, UIT_MID, UIT_MICRO, t, hot ? UI_WHITE : UI_INK);
-}
-// the two buttons with a piece selected: PUT AWAY | DONE
-#define RM_B2_W 144
-#define RM_B2_GAP 12
-#define RM_B1_W 170
 
 static StrId roomCatName(uint8_t c) {
-  static const StrId N[FC_COUNT] = { S_FC_DESK, S_FC_CHAIR, S_FC_PLANT, S_FC_ORNAMENT, S_FC_MAT,
-                                     S_FC_POSTER, S_FC_DOLL, S_FC_CUSHION, S_FC_WALL, S_FC_FLOOR };
+  static const StrId N[FC_COUNT] = { S_FC_DESK, S_FC_CHAIR, S_FC_PLANT, S_FC_ORNAMENT, S_FC_MAT, S_FC_CUSHION,
+                                     S_FC_DOLL, S_FC_POSTER, S_FC_WINDOW, S_FC_WALL, S_FC_TRIM, S_FC_FLOOR };
   return c < FC_COUNT ? N[c] : S_ROOM;
 }
 
@@ -6839,8 +6854,9 @@ static int roomPickList(uint8_t cat, int skip, uint16_t *out, int max) {
 }
 
 static void renderRoomPicker() {
-  roomTitle(T(roomCatName(roomPickCat)));
-  // < category >
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  drawTitlePill(T(roomCatName(roomPickCat)));
   advCard(CX - 140, RP_ROW_Y, 50, 44, UI_WHITE, UI_INK);
   advText("<", CX - 115, RP_ROW_Y + 14, 2, UI_INK);
   advCard(CX + 90, RP_ROW_Y, 50, 44, UI_WHITE, UI_INK);
@@ -6851,30 +6867,44 @@ static void renderRoomPicker() {
   uint16_t k[RP_PER];
   const int total = roomPickList(roomPickCat, roomPickPage * RP_PER, k, RP_PER);
   const int n = total - roomPickPage * RP_PER < RP_PER ? total - roomPickPage * RP_PER : RP_PER;
-  if (!total) {
-    uiDrawTextCenter(CX, RP_GRID_Y + 70, 60, 250, UIT_SMALL, UIT_MICRO, T(S_ROOM_NONE_YET), UI_INK_SOFT);
-  }
+  if (!total) uiDrawTextCenter(CX, RP_GRID_Y + 70, 60, 250, UIT_SMALL, UIT_MICRO, T(S_ROOM_NONE_YET), UI_INK_SOFT);
+  uint16_t *fb = gfx->getFramebuffer();
   for (int i = 0; i < n; i++) {
     const int x = RP_GRID_X + (i % 3) * (RP_CELL + RP_GAP), y = RP_GRID_Y + (i / 3) * (RP_CELL + RP_GAP);
-    const uint8_t cat = furnCat(k[i]);
-    const bool paper = cat == FC_WALL || cat == FC_FLOOR;
-    const bool current = paper && (k[i] == room().wall || k[i] == room().floor);
+    const bool applied = furnApplied(k[i]);
+    const bool current = applied && (k[i] == room().wall || k[i] == room().trim || k[i] == room().floor);
     const uint8_t left = furnFree(k[i]);
-    const bool can = paper || left;
-    advCard(x, y, RP_CELL, RP_CELL, can ? UI_WHITE : UI_TRACK, current ? UI_ACCENT : UI_INK);
+    advCard(x, y, RP_CELL, RP_CELL, applied || left ? UI_WHITE : UI_TRACK, current ? UI_ACCENT : UI_INK);
     if (current) gfx->drawRoundRect(x + 2, y + 2, RP_CELL - 4, RP_CELL - 4, 8, UI_ACCENT);
-    // the piece, as big as fits: one tile at 3x, two at 2x
-    const int big = furnW(k[i]) > furnH(k[i]) ? furnW(k[i]) : furnH(k[i]);
-    const int t = furnIsDoll(k[i]) ? 56 : big == 1 ? 48 : 30;
-    const int pw = furnW(k[i]) * t, ph = furnH(k[i]) * t;
-    drawFurnKind(k[i], x + (RP_CELL - pw) / 2, y + (RP_CELL - ph) / 2 - (paper ? 0 : 4), t);
-    if (!paper) {
-      char q[8];
-      snprintf(q, sizeof(q), "x%u", (unsigned)left);
-      uiDrawTextLeft(x + RP_CELL - 26, y + RP_CELL - 18, 14, 24, UIT_MICRO, UIT_MICRO, q, UI_INK);
+    if (!fb) continue;
+    if (applied) {   // a patch of the pattern
+      RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, 2, x + 7, y + 7);
+      d.cx0 = x + 7; d.cy0 = y + 7; d.cx1 = x + RP_CELL - 7; d.cy1 = y + RP_CELL - 7;
+      tileShape(d, k[i], 0, 0, 30, 30);
+      continue;
     }
+    if (furnIsDoll(k[i])) {   // 2x when it fits the card, else 1x: never a blurry shrink
+      DollArt da;
+      const bool big = dollArt(furnDollDex(k[i]), &da) && da.x1 - da.x0 < 30 && da.y1 - da.y0 < 24;
+      const int s = big ? 2 : 1;
+      RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, s, x + RP_CELL / 2 - FURN_TILE * s / 2, y + RP_CELL - 10 - 32 * s);
+      d.cx0 = x + 3; d.cy0 = y + 3; d.cx1 = x + RP_CELL - 3; d.cy1 = y + RP_CELL - 3;
+      drawDoll(d, furnDollDex(k[i]), 0, 32);
+    } else {
+      const FurnEntry &e = FURN_ENTRY[k[i]];
+      const FurnShape &sh = FURN_SHAPE[e.shape];
+      const int s = sh.aw * 2 <= RP_CELL - 8 && sh.ah * 2 <= RP_CELL - 14 ? 2 : 1;
+      uint16_t pal[16];
+      furnPalette(sh, e.colour, pal);
+      const int top = sh.layer == FL_WALL ? -12 * s : 0;   // a wall piece's box has room above it
+      const RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, s, x + (RP_CELL - sh.aw * s) / 2,
+                                y + RP_CELL - 14 - sh.ah * s - top / 2);
+      blitShape(d, sh, pal, 0, 0);
+    }
+    char q[8];
+    snprintf(q, sizeof(q), "x%u", (unsigned)left);
+    uiDrawTextLeft(x + RP_CELL - 26, y + RP_CELL - 17, 14, 24, UIT_MICRO, UIT_MICRO, q, UI_INK);
   }
-  // < page  CLOSE  page >
   const int pages = (total + RP_PER - 1) / RP_PER;
   if (pages > 1) {
     advCard(CX - 135, RP_BOT_Y, 48, 44, UI_WHITE, UI_INK);
@@ -6887,58 +6917,116 @@ static void renderRoomPicker() {
 }
 
 void renderRoom() {
-  gfx->fillScreen(RGB565_BLACK);
-  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
   if (roomPick) {
     renderRoomPicker();
     gfx->flush();
     return;
   }
-  drawRoomScene(!roomEdit);
-  gfx->drawRect(RM_X0 - 1, RM_Y0 - 1, ROOM_W * RM_T + 2, ROOM_H * RM_T + 2, UI_INK);
-  if (roomEdit) {
-    // a faint grid, and the selected piece outlined
-    for (int x = 1; x < ROOM_W; x++)
-      for (int y = 0; y < ROOM_H; y++) gfx->fillRect(RM_X0 + x * RM_T - 1, RM_Y0 + y * RM_T + RM_T / 2 - 1, 2, 2, UI_INK_SOFT);
-    if (roomSel >= 0 && roomSel < room().n) {
-      const RoomItem &it = room().item[roomSel];
-      const int x = RM_X0 + it.x * RM_T, y = RM_Y0 + it.y * RM_T, w = furnW(it.kind) * RM_T, h = furnH(it.kind) * RM_T;
-      for (int k = 0; k < 3; k++) gfx->drawRect(x + k, y + k, w - 2 * k, h - 2 * k, k == 1 ? UI_WHITE : UI_ACCENT);
+  gNight = pet.sleeping || sceneHour() < 6 || sceneHour() >= 20;
+  const int pt = roomEdit ? -1 : roomPetTile();
+  const int petKey = roomPetKey(pt);
+  const int8_t ckey = (int8_t)((roomEdit ? 1 : 0) | (gNight ? 2 : 0));
+  if (!roomCanvas || roomCanvasRev != roomRevision() || roomCanvasKey != ckey || roomCanvasThumbs != thumbs.data) {
+    roomCompose(petKey);
+    roomCanvasThumbs = thumbs.data;
+    roomCanvasRev = roomRevision();
+    roomCanvasKey = ckey;
+  }
+  gfx->fillScreen(RGB565_BLACK);
+  roomBlit();
+  uint16_t *fb = gfx->getFramebuffer();
+  if (pt >= 0) {
+    const uint8_t act = deadlinePending(roomPetActUntil) ? roomPetAct : PMD_IDLE;
+    const int ground = roomTileY(pt / ROOM_W) + FURN_TILE - 3;
+    if (fb) dstDarken(roomDst(fb, LCD_WIDTH, LCD_HEIGHT, 2), roomTileX(pt % ROOM_W) + 3, ground - 1, FURN_TILE - 6, 3, 205);
+    drawGamePet((roomTileX(pt % ROOM_W) + FURN_TILE / 2) * 2, ground * 2 + 2, act, 2);
+    // what stands in front of it
+    if (fb) {
+      const RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, 2);
+      int who[ROOM_MAX], key[ROOM_MAX];
+      const int n = roomDrawOrder(who, key);
+      for (int k = 0; k < n; k++) if (key[k] > petKey) drawPiece(d, who[k]);
     }
   }
-  if (roomEdit && roomSel >= 0 && roomSel < room().n) {
-    // the pad: left, up, down, right
-    for (int i = 0; i < 4; i++) {
-      const int x = RM_PAD_X0 + i * (RM_PAD_W + RM_PAD_GAP), mx = x + RM_PAD_W / 2, my = RM_PAD_Y + RM_PAD_H / 2;
-      advCard(x, RM_PAD_Y, RM_PAD_W, RM_PAD_H, UI_WHITE, UI_INK);
-      const int a = 9;
-      switch (i) {
-        case 0: gfx->fillTriangle(mx - a, my, mx + a / 2 + 2, my - a, mx + a / 2 + 2, my + a, UI_INK); break;
-        case 1: gfx->fillTriangle(mx, my - a, mx - a, my + a / 2 + 2, mx + a, my + a / 2 + 2, UI_INK); break;
-        case 2: gfx->fillTriangle(mx, my + a, mx - a, my - a / 2 - 2, mx + a, my - a / 2 - 2, UI_INK); break;
-        default: gfx->fillTriangle(mx + a, my, mx - a / 2 - 2, my - a, mx - a / 2 - 2, my + a, UI_INK); break;
+  if (roomEdit) {
+    // the tiles that take furniture, marked at their corners
+    for (int y = 0; y < ROOM_H; y++)
+      for (int x = 0; x < ROOM_W; x++) {
+        if (!roomUsable(x, y)) continue;
+        const int sx = roomTileX(x) * 2, sy = (y ? roomTileY(y) : ROOM_FLOOR_Y - FURN_TRIM_H - FURN_TILE) * 2;
+        for (int c = 0; c < 4; c++)
+          gfx->fillRect(sx + (c & 1) * (FURN_TILE * 2 - 3) - 1 + 1, sy + (c >> 1) * (FURN_TILE * 2 - 3) - 1 + 1, 3, 3, UI_WHITE);
+      }
+    if (roomSel >= 0 && roomSel < room().n) {   // gold brackets round the selected piece
+      int x, y, w, h;
+      roomBox(roomSel, &x, &y, &w, &h);
+      x *= 2; y *= 2; w *= 2; h *= 2;
+      const int L = 14;
+      const uint16_t gold = C565(255, 214, 80);
+      for (int c = 0; c < 4; c++) {
+        const int cx = c & 1 ? x + w - 1 : x, cy = c & 2 ? y + h - 1 : y;
+        const int sx = c & 1 ? -1 : 1, sy = c & 2 ? -1 : 1;
+        for (int pass = 0; pass < 2; pass++) {
+          const int t = pass ? 2 : 4, o = pass ? 1 : 0;
+          const uint16_t col = pass ? gold : UI_INK;
+          gfx->fillRect(sx > 0 ? cx - o : cx - L + 1 + o, cy - t / 2, L, t, col);
+          gfx->fillRect(cx - t / 2, sy > 0 ? cy - o : cy - L + 1 + o, t, L, col);
+        }
       }
     }
-  } else roomTitle(roomEdit ? T(S_ROOM_TAP_ADD) : T(S_ROOM));
-  // a message, or the name of what was just picked, over the wall for a moment
+    if (roomSel >= 0) {
+      roomPill(CX - RM_B2_W - RM_B2_GAP / 2, RM_BTN_Y, RM_B2_W, T(S_ROOM_STORE), false);
+      roomPill(CX + RM_B2_GAP / 2, RM_BTN_Y, RM_B2_W, T(S_ROOM_DONE), true);
+    } else roomPill(CX - RM_B1_W / 2, RM_BTN_Y, RM_B1_W, T(S_ROOM_DONE), true);
+  } else {
+    const char *hint = T(S_ROOM_TAP_EDIT);
+    const int w = uiTextWidth(UIT_MICRO, hint) + 24;
+    advCard(CX - w / 2, RM_BACK_Y - 30, w, 24, UI_WHITE, UI_INK);
+    uiDrawTextCenter(CX, RM_BACK_Y - 30, 24, w - 12, UIT_MICRO, UIT_MICRO, hint, UI_INK);
+    uiDrawBackPill(RM_BACK_Y);
+    uiChrome();
+  }
+  // a message, or the name of what was just picked, along the top
   if (deadlinePending(roomMsgUntil)) {
-    const int w = 250;
-    gfx->fillRoundRect(CX - w / 2, RM_Y0 + 4, w, 26, 13, UI_INK);
-    uiDrawTextCenter(CX, RM_Y0 + 4, 26, w - 20, UIT_SMALL, UIT_MICRO, roomMsg, UI_WHITE);
+    const int w = 236;
+    advCard(CX - w / 2, 30, w, 30, UI_INK, UI_INK);
+    uiDrawTextCenter(CX, 30, 30, w - 20, UIT_SMALL, UIT_MICRO, roomMsg, UI_WHITE);
   }
-  if (!roomEdit) roomButton(CX - RM_B1_W / 2, RM_B1_W, T(S_ROOM_EDIT), false);
-  else if (roomSel < 0) roomButton(CX - RM_B1_W / 2, RM_B1_W, T(S_ROOM_DONE), true);
-  else {
-    roomButton(CX - RM_B2_W - RM_B2_GAP / 2, RM_B2_W, T(S_ROOM_STORE), false);
-    roomButton(CX + RM_B2_GAP / 2, RM_B2_W, T(S_ROOM_DONE), true);
-  }
-  uiDrawBackPill(RM_BACK_Y);
-  uiChrome();
   gfx->flush();
 }
 
+// ---------- taps ----------
 static StrId roomFitMsg(uint8_t r) {
   return r == RF_FULL ? S_ROOM_FULL : r == RF_NONE_LEFT ? S_ROOM_ALL_OUT : S_ROOM_NOFIT;
+}
+
+// The tile under a screen point (row 0 is the whole wall), false off the room.
+static bool roomTileAt(int16_t sx, int16_t sy, int *tx, int *ty) {
+  const int ax = sx / 2, ay = sy / 2;
+  if (ax < ROOM_X0 || ax >= ROOM_X0 + ROOM_W * FURN_TILE || ay < 0) return false;
+  *tx = (ax - ROOM_X0) / FURN_TILE;
+  *ty = ay < ROOM_FLOOR_Y ? 0 : 1 + (ay - ROOM_FLOOR_Y) / FURN_TILE;
+  return *ty < ROOM_H;
+}
+
+// The piece drawn at a screen point, front first: what you see is what you
+// get, so the top of a tall plant is the plant even over the wall.
+int roomPieceAt(int16_t sx, int16_t sy) {
+  const int ax = sx / 2, ay = sy / 2;
+  int who[ROOM_MAX], key[ROOM_MAX];
+  const int n = roomDrawOrder(who, key);
+  auto hit = [&](int i) {
+    int x, y, w, h;
+    roomBox(i, &x, &y, &w, &h);
+    if (ax < x || ay < y || ax >= x + w || ay >= y + h) return false;
+    const uint16_t kind = room().item[i].kind;
+    if (furnIsDoll(kind)) return true;
+    return furnPixel(FURN_SHAPE[FURN_ENTRY[kind].shape], ax - x, ay - y) != 0;
+  };
+  for (int k = n - 1; k >= 0; k--) if (hit(who[k])) return who[k];
+  for (int i = 0; i < room().n; i++) if (furnLayer(room().item[i].kind) == FL_WALL && hit(i)) return i;
+  for (int i = 0; i < room().n; i++) if (furnLayer(room().item[i].kind) == FL_MAT && hit(i)) return i;
+  return -1;
 }
 
 // Place `kind` as near the tapped tile as it fits.
@@ -6983,8 +7071,8 @@ static void roomPickTap(int16_t x, int16_t y) {
   if (i >= total - roomPickPage * RP_PER) return;
   const uint16_t kind = k[i];
   char name[32];
-  if (furnCat(kind) == FC_WALL || furnCat(kind) == FC_FLOOR) {
-    if (furnCat(kind) == FC_WALL) roomSetWall(kind); else roomSetFloor(kind);
+  if (furnApplied(kind)) {
+    roomApply(kind);
     roomSay(furnName(kind, name, sizeof(name)));
     roomPick = false;
     sfxPlay(SFX_TAP);
@@ -6993,63 +7081,52 @@ static void roomPickTap(int16_t x, int16_t y) {
   const uint8_t r = roomPlaceNear(kind, roomPickTx, roomPickTy);
   if (r != RF_OK) { roomSay(T(roomFitMsg(r))); sfxPlay(SFX_DENY); if (r != RF_NONE_LEFT) roomPick = false; return; }
   roomPick = false;
-  roomSelect(room().n - 1);   // selected: the pad or the next tap moves it
+  roomSelect(room().n - 1);   // selected: the next tap moves it
   sfxPlay(SFX_TAP);
 }
 
-// Moves the selected piece one step; past whatever is in the way, to the
-// first place it fits that way.
-static bool roomNudge(int dx, int dy) {
-  if (roomSel < 0 || roomSel >= room().n) return false;
-  const RoomItem it = room().item[roomSel];
-  for (int k = 1; k < ROOM_W + ROOM_H; k++) {
-    const int x = it.x + dx * k, y = it.y + dy * k;
-    if (x < 0 || y < 0 || x >= ROOM_W || y >= ROOM_H) break;
-    if (roomMove(roomSel, x, y) == RF_OK) return true;
-  }
-  return false;
-}
-
-// Which pad button a tap is on (0 left, 1 up, 2 down, 3 right), or -1. The
-// gaps between them belong to the nearer one: no dead pixels.
-int roomPadAt(int16_t x, int16_t y) {
-  if (roomPick || !roomEdit || roomSel < 0) return -1;
-  if (y < RM_PAD_Y - 6 || y >= RM_Y0) return -1;
-  const int span = 4 * RM_PAD_W + 3 * RM_PAD_GAP;
-  if (x < RM_PAD_X0 - 6 || x >= RM_PAD_X0 + span + 6) return -1;
-  int i = (x - RM_PAD_X0 + RM_PAD_GAP / 2) / (RM_PAD_W + RM_PAD_GAP);
-  return i < 0 ? 0 : i > 3 ? 3 : i;
+// The creature's tap area: its tile and the sprite above it.
+static bool roomPetHit(int16_t sx, int16_t sy) {
+  const int pt = roomPetTile();
+  if (pt < 0) return false;
+  const int ax = sx / 2, ay = sy / 2, x = roomTileX(pt % ROOM_W), bottom = roomTileY(pt / ROOM_W) + FURN_TILE;
+  return ax >= x - 6 && ax < x + FURN_TILE + 6 && ay >= bottom - 44 && ay < bottom + 2;
 }
 
 void roomTap(int16_t x, int16_t y) {
   if (roomPick) { roomPickTap(x, y); return; }
-  if (y >= RM_BACK_Y - 2) { uiTileGo(TILE_PET); return; }
-  const int pad = roomPadAt(x, y);
-  if (pad >= 0) {
-    static const int8_t DX[4] = { -1, 0, 0, 1 }, DY[4] = { 0, -1, 1, 0 };
-    if (roomNudge(DX[pad], DY[pad])) sfxPlay(SFX_TAP);
-    else { roomSay(T(S_ROOM_NOFIT)); sfxPlay(SFX_DENY); }
+  if (!roomEdit) {
+    if (y >= RM_BACK_Y - 2) { uiTileGo(TILE_PET); return; }
+    if (roomPetHit(x, y)) {   // a little pose, not the editor
+      static const uint8_t ACTS[] = { PMD_POSE, PMD_HOP, PMD_NOD };
+      roomPetAct = PMD_IDLE;
+      for (uint8_t a : ACTS) if (pmd.has(a)) { roomPetAct = a; break; }
+      roomPetActUntil = deadlineIn(pmd.loaded && roomPetAct != PMD_IDLE ? pmdActTotalMs(pmd.acts[roomPetAct]) : 600);
+      sfxPlay(SFX_TAP);
+      return;
+    }
+    roomEdit = true;
+    roomSel = -1;
+    roomSay(T(S_ROOM_TAP_ADD));
+    sfxPlay(SFX_TAP);
     return;
   }
   if (y >= RM_BTN_Y - 4) {
-    if (!roomEdit) { roomEdit = true; roomSel = -1; sfxPlay(SFX_TAP); return; }
     if (roomSel >= 0 && x < CX) {   // PUT AWAY
       roomStore(roomSel);
       roomSel = -1;
       sfxPlay(SFX_TAP);
       return;
     }
-    roomEdit = false; roomSel = -1;
+    roomEdit = false; roomSel = -1; roomMsgUntil = 0;
     sfxPlay(SFX_TAP);
     return;
   }
-  if (!roomEdit) return;
-  if (x < RM_X0 || x >= RM_X0 + ROOM_W * RM_T || y < RM_Y0 || y >= RM_Y0 + ROOM_H * RM_T) {
-    roomSel = -1;   // a tap off the room lets go
-    return;
-  }
-  const int tx = (x - RM_X0) / RM_T, ty = (y - RM_Y0) / RM_T;
-  const int at = roomItemAt(tx, ty);
+  int tx, ty;
+  const bool onRoom = roomTileAt(x, y, &tx, &ty);
+  int at = roomPieceAt(x, y);   // what is drawn there, or failing that, what stands on the tile
+  if (at < 0 && onRoom) at = roomItemAt(tx, ty);
+  if (!onRoom) { if (at < 0) roomSel = -1; else roomSelect(at); return; }
   if (roomSel >= 0 && roomSel < room().n) {
     if (at == roomSel) { roomSel = -1; return; }   // tapped again: let go
     int sx, sy;
@@ -7061,9 +7138,10 @@ void roomTap(int16_t x, int16_t y) {
     return;
   }
   if (at >= 0) { roomSelect(at); sfxPlay(SFX_TAP); return; }
+  if (!roomUsable(tx, ty)) return;   // the room's edge, behind the glass's curve
   roomPickTx = (int8_t)tx; roomPickTy = (int8_t)ty;
-  if (ty == 0) roomPickCat = FC_POSTER;
-  else if (roomPickCat == FC_POSTER || roomPickCat == FC_WALL) roomPickCat = FC_DESK;
+  if (ty == 0) { if (roomPickCat != FC_WINDOW) roomPickCat = FC_WALLART; }
+  else if (roomPickCat == FC_WALLART || roomPickCat == FC_WINDOW) roomPickCat = FC_DESK;
   roomPickPage = 0;
   roomPick = true;
   sfxPlay(SFX_TAP);

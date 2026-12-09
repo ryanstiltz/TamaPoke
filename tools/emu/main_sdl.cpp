@@ -299,38 +299,47 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     extern void roomRewardTick(); pet.newMedal = 0;
     roomClearAll(); roomRewardTick();
   }
-  else if (!strncmp(screen, "room", 4)) {   // fork: the trainer's room: room, roomedit, roompick, roomwall
+  else if (!strncmp(screen, "room", 4)) {   // fork: the trainer's room: room, roomnight, roomedit, roompick, roomdolls, roomwall
     extern bool roomOpen, roomEdit, roomPick; extern int8_t roomSel; extern uint8_t roomPickCat;
     roomClearAll();
     for (int i = 0; i < 8; i++) pet.winBadge(0, i, false);
+    for (int i = 0; i < 5; i++) pet.winBadge(1, i, false);
     pet.winBadge(0, TRAINER_COUNT - 1, true);
-    for (int i = 0; i < 4; i++) pet.winBadge(3, i, false);
     pet.bestStreak = 31; pet.totalMedals = 12; pet.newMedal = 0;
     for (int d = 1; d <= 60; d++) pet.dbgHatchAs(d, false);
     pet.dbgHatchAs(6, false);
+    while (pet.hasLearnOffer()) pet.declineLearn();
     towerClearAll(); towerStartRun(3); for (int i = 0; i < 15; i++) towerWin(nullptr);
-    roomCheckRewards();
-    roomSetWall(FURN_YELLOW_STRIPE_WALL);
-    roomPlace(FURN_RED_BALL_POSTER, 1, 0);
-    roomPlace(FURN_BLUE_STAR_POSTER, 6, 0);
-    roomPlace(FURN_RED_LONG_DESK, 0, 1);
-    roomPlace(FURN_BLACK_TV, 0, 1);
-    furnGive(FURN_YELLOW_LAMP); roomPlace(FURN_YELLOW_LAMP, 6, 1);
-    roomPlace(FURN_GOLD_TROPHY, 1, 1);
-    roomPlace(FURN_BROWN_BOOKSHELF, 3, 1);
-    roomPlace(FURN_WHITE_BIG_PLANT, 8, 1);
-    roomPlace(FURN_BLUE_PLAIN_MAT, 3, 4);
-    roomPlace(FURN_RED_ARMCHAIR, 1, 4);
-    roomPlace(FURN_BROWN_SMALL_DESK, 6, 4);
-    roomPlace(FURN_DOLL | 25, 6, 4);
-    roomPlace(FURN_RED_STAR_CUSHION, 7, 5);
-    roomPlace(FURN_PINK_FLOWERS, 0, 7);
-    roomPlace(FURN_RED_TENT, 6, 6);
-    roomPlace(FURN_DOLL | 1, 2, 7);
+    roomCheckRewards();   // the starter room, furnished, and the rest
+    // a lived-in room
+    for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+    roomApply(FURN_ROSE_FLORAL_WALL);
+    furnGive(FURN_OAK_CLOCK); furnGive(FURN_WALNUT_BADGE_CASE);   // not won yet on this save
+    roomPlace(FURN_PINK_WINDOW, 3, 0);
+    roomPlace(FURN_RED_POSTER, 5, 0);
+    roomPlace(FURN_WALNUT_BADGE_CASE, 6, 0);
+    roomPlace(FURN_OAK_CLOCK, 2, 0);
+    roomPlace(FURN_OAK_BOOKSHELF, 1, 1);
+    roomPlace(FURN_OAK_DESK, 4, 1);
+    roomPlace(FURN_BLACK_TV, 4, 1);
+    roomPlace(FURN_GOLD_TROPHY, 5, 1);
+    roomPlace(FURN_WHITE_TALL_PLANT, 7, 1);
+    roomPlace(FURN_BLUE_PLAIN_RUG, 3, 3);
+    roomPlace(FURN_RED_ARMCHAIR, 1, 3);
+    roomPlace(FURN_PINK_HEART_CUSHION, 6, 4);
+    roomPlace(FURN_DOLL | 25, 7, 3);
+    roomPlace(FURN_RED_POTTED_PLANT, 1, 5);
+    roomPlace(FURN_DOLL | 1, 5, 5);
     roomOpen = true;
-    if (!strcmp(screen, "roomedit")) { roomEdit = true; roomSel = 8; }
-    if (!strcmp(screen, "roompick")) { roomEdit = true; roomPick = true; roomPickCat = FC_CUSHION; }
+    if (!strcmp(screen, "roomnight")) pet.lastSeenEpoch = 1767225600 + 22 * 3600;
+    if (!strcmp(screen, "roomedit")) { roomEdit = true; roomSel = 5; }
+    if (!strcmp(screen, "roompick")) { roomEdit = true; roomPick = true; roomPickCat = FC_CHAIR; }
     if (!strcmp(screen, "roomdolls")) { roomEdit = true; roomPick = true; roomPickCat = FC_DOLL; }
+    if (!strcmp(screen, "roomwall")) { roomEdit = true; roomPick = true; roomPickCat = FC_WALLPAPER; }
+    if (!strcmp(screen, "roomstart")) {   // a new player's room
+      for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+      roomClearAll(); roomCheckRewards();
+    }
   }
   else if (!strcmp(screen, "buffs") || !strcmp(screen, "buffinfo")) {   // fork: the care badges
     pet.buffLum = 90; pet.buffOran = 30; pet.careFlags |= CF_GUARD | CF_SWEET;

@@ -9,14 +9,21 @@
 // GAME LOGIC ONLY: no gfx, no SD, no touch -- this links into the headless
 // tests next to pet.cpp. The screen is the sketch's (renderRoom).
 //
-// The room is ROOM_W x ROOM_H tiles. Row 0 is the wall (posters, windows,
-// clocks); rows 1.. are the floor. Every piece has a layer:
+// The room fills the round screen. It is drawn on a ROOM_ART x ROOM_ART canvas
+// at 2x (one art pixel = two screen pixels, the creature's own size), in
+// FURN_TILE px tiles: ROOM_W x ROOM_H of them from (ROOM_X0, ROOM_FLOOR_Y -
+// FURN_TILE). Row 0 is the wall (windows, posters, clocks), rows 1.. the
+// floor. Only the tiles wholly inside the glass take furniture (roomUsable):
+// the rest of the floor and wall still shows, out to the rim.
+//
+// Every piece has a layer:
 //   FL_MAT    on the floor, under everything; mats do not overlap each other
 //   FL_FURN   furniture; nothing else stands on its tiles, except ...
-//   FL_SMALL  1x1 things (cushions, dolls, trophies): on a free floor tile, or
-//             on a SURFACE (a desk), one to a tile
-//   FL_WALL   on the wall row only
-//   FL_PAPER / FL_GROUND  the wallpaper and the floor: applied, not placed
+//   FL_SMALL  1x1 things (cushions, dolls, TVs): on a free floor tile, or on a
+//             SURFACE (a desk, a table), one to a tile
+//   FL_WALL   on the wall row
+//   FL_PAPER / FL_TRIM / FL_GROUND  the wallpaper, the trim along the wall's
+//             foot and the floor: applied, not placed
 //
 // A "kind" names what is placed: a catalogue index (FURN_*), or FURN_DOLL |
 // dex for a doll of a species. You own a doll of every species in your dex;
@@ -26,17 +33,26 @@
 class Pet;
 
 #define ROOM_W 9
-#define ROOM_H 8
-#define ROOM_MAX 20             // pieces in the room at once (the wallpaper and floor aside)
+#define ROOM_H 6
+#define ROOM_ART 233            // the canvas, in art pixels (drawn at 2x)
+#define ROOM_X0 8               // column 0's left edge
+#define ROOM_FLOOR_Y 70         // where the wall meets the floor (row 1's top)
+#define ROOM_MAX 24             // pieces in the room at once (wallpaper, trim and floor aside)
 #define FURN_DOLL 0x8000        // kind = FURN_DOLL | dex
 #define FURN_NONE 0xFFFF
 
 struct RoomItem { uint16_t kind; uint8_t x, y; };
 struct Room {
-  uint16_t wall = 0, floor = 0;   // catalogue entries (FC_WALL / FC_FLOOR)
+  uint16_t wall = 0, trim = 0, floor = 0;   // catalogue entries
   uint8_t n = 0;
   RoomItem item[ROOM_MAX];
 };
+
+// A tile's top-left on the art canvas (row 0's is the wall's).
+inline int roomTileX(int x) { return ROOM_X0 + x * FURN_TILE; }
+inline int roomTileY(int y) { return ROOM_FLOOR_Y + (y - 1) * FURN_TILE; }
+// Wholly inside the round glass (and clear of the controls along the bottom).
+bool roomUsable(int x, int y);
 
 // ---- what a kind is
 bool furnValid(uint16_t kind);            // a catalogue entry, or a doll of a real species
@@ -46,9 +62,14 @@ uint8_t furnCat(uint16_t kind);
 uint8_t furnLayer(uint16_t kind);
 uint8_t furnW(uint16_t kind);
 uint8_t furnH(uint16_t kind);
-bool furnSurface(uint16_t kind);
-// "RED CHAIR"; a doll is "<SPECIES> DOLL". Names are proper nouns, English in
-// every language, like the bag's item names.
+uint8_t furnLift(uint16_t kind);          // a surface's height in art px; 0: not a surface
+inline bool furnSurface(uint16_t kind) { return furnLift(kind) > 0; }
+inline bool furnApplied(uint16_t kind) {  // the wallpaper, trim or floor
+  const uint8_t l = furnLayer(kind);
+  return l == FL_PAPER || l == FL_TRIM || l == FL_GROUND;
+}
+// "RED ARMCHAIR"; a doll is "<SPECIES> DOLL". Names are proper nouns, English
+// in every language, like the bag's item names.
 const char *furnName(uint16_t kind, char *buf, size_t n);
 
 // ---- state
@@ -56,6 +77,7 @@ bool roomBindPet(const Pet *p);   // whose dex, badges, streak... (unbound: none
 void roomBegin();                 // setup(): read NVS (re-read: the tests' reload)
 void roomClearAll();              // tests, and the game reset
 const Room &room();
+uint32_t roomRevision();          // changes whenever the room does (the screen's cache)
 
 uint8_t furnOwned(uint16_t kind);   // a doll: 1 if the species is in the dex
 uint8_t furnPlaced(uint16_t kind);
@@ -68,7 +90,7 @@ void furnGive(uint16_t entry, uint8_t n = 1);   // saved
 // ---- editing (each saves on success)
 enum RoomFit : uint8_t {
   RF_OK = 0,
-  RF_OUT,         // off the room, or the wrong row (a poster on the floor)
+  RF_OUT,         // off the room, outside the glass, or the wrong row
   RF_OVERLAP,     // something is in the way
   RF_FULL,        // ROOM_MAX pieces already
   RF_NONE_LEFT,   // you have none of it left to place
@@ -82,18 +104,18 @@ int roomItemAt(int x, int y);
 // Moves piece i; anything standing on it (a desk's dolls) goes with it.
 uint8_t roomMove(int i, int x, int y);
 bool roomStore(int i);              // back to the box, with anything standing on it
-bool roomSetWall(uint16_t entry);   // an owned FC_WALL entry
-bool roomSetFloor(uint16_t entry);  // an owned FC_FLOOR entry
-// The nearest legal top-left for `kind` to a tapped tile (a poster tapped on
-// the floor goes up to the wall above it). False if none in that column.
+bool roomApply(uint16_t entry);     // an owned wallpaper, trim or floor
+// The nearest top-left for `kind` to a tapped tile that is on the room (a
+// poster tapped on the floor goes up to the wall above it).
 bool roomSnap(uint16_t kind, int tx, int ty, int *x, int *y);
 
 // ---- rewards
-// Furniture is won by playing: the starter kit, gym badges, champions, the care
-// streak, the Battle Tower, the weekly challenge, rematches, medals, the dex
-// and Adventure trips (ROOM_REWARD in room.cpp). Each is paid once, and an
-// old save is paid for everything it has already done. Returns how many
-// pieces were newly given; `last` (if given) is the last of them.
+// Furniture is won by playing: the starter room, gym badges, champions, the
+// care streak, the Battle Tower, the weekly challenge, rematches, medals, the
+// dex, eggs hatched and Adventure trips (ROOM_REWARD in room.cpp). Each is
+// paid once, and an old save is paid for everything it has already done. The
+// first payment also furnishes an empty room with the starter pieces. Returns
+// how many pieces were newly given; `last` (if given) is the last of them.
 uint8_t roomCheckRewards(uint16_t *last = nullptr);
 uint8_t roomRewardCount();          // the table's size, for the tests
 bool roomRewardPaid(uint8_t i);
