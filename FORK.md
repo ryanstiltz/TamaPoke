@@ -314,7 +314,7 @@ eperdeme; features live on their own branches and are merged in from there.
     GBA-era bedroom and secret base, nothing traced or copied: 4-bit
     shapes, each with a five-step colour ramp, so one drawing gives several
     pieces. `tools/gen_room_art.py` writes `room_art.h` and a catalogue
-    sheet: 127 shapes, 28 colours, 192 pieces (metal posters, painted walls and
+    sheet: 147 shapes, 28 colours, 219 pieces (metal posters, painted walls and
     more floors came later, won by the Tower, weekly, streak, medals, eggs,
     dex and trips; then cozy village-life pieces -- rocking and wicker chairs,
     a garden bench, log stool, pads and poufs, a moon pillow, wreath, bunting,
@@ -323,7 +323,11 @@ eperdeme; features live on their own branches and are merged in from there.
     mushroom stool and cushion, rune pad, banners, shield and swords, wall
     torch, spell scroll, cauldron, crystal ball, potion shelf, treasure chest,
     candelabra, glow mushrooms, crystal flowers -- won by battles; the feel of
-    those genres, this fork's own drawings), plus a doll of every species
+    those genres, this fork's own drawings; then the Pokemon world's own
+    things -- Great, Ultra and Master Ball cushions and rugs, a ball table,
+    lamp and clock, a healing machine, storage PC, game console, egg
+    incubator, Pokedex, berry plants, apricorn trees, a region map, gym
+    statues, bicycles, a mart shelf), plus a doll of every species
     in your dex (its thumbnail at its own size on a little stand, never
     shrunk). The catalogue, shapes and colours are append-only from here on
     (a save names them by index).

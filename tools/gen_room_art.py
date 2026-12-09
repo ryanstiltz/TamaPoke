@@ -908,6 +908,26 @@ IRON, IRON_L = (70, 70, 82), (120, 120, 134)
 FLAME, FLAME_L, FLAME_C = (240, 110, 50), (250, 180, 70), (255, 240, 170)
 GLOW, GLOW_L = (110, 220, 230), (210, 255, 250)
 
+def mush_cap(a, x0, x1, top, h, spots):
+    """a mushroom's cap as a dome: round on top, its rim a curve that dips
+    toward you, shaded below, lit top-left; spots (cap-relative 0..1) shrink
+    toward the edge"""
+    wh = (250, 248, 240)
+    cx, rx = (x0 + x1) / 2, (x1 - x0) / 2
+    a.ellipse((x0, top, x1, top + 2 * h), O); a.ellipse((x0 + 1, top + 1, x1 - 1, top + 2 * h - 1), B)
+    for x in range(x0, x1 + 1):
+        t = (x - cx) / rx
+        if abs(t) > 1: continue
+        ry = top + h + round(h * 0.35 * math.sqrt(max(0.0, 1 - t * t)))
+        for y in range(ry + 1, top + 2 * h + 1): a.px(x, y, 0)
+        a.px(x, ry, O)
+        if abs(t) < 0.92: a.px(x, ry - 1, S)
+        if abs(t) < 0.75: a.px(x, ry - 2, S) if abs(t) > 0.5 else None
+    a.ellipse((x0 + 3, top + 2, cx - 1, top + round(h * 0.8)), L); a.px(x0 + 5, top + 3, H); a.px(x0 + 6, top + 3, H)
+    for u, v, r in spots:
+        sx, sy = x0 + u * (x1 - x0), top + v * h
+        a.ellipse((sx - r, sy - r * 0.8, sx + r, sy + r * 0.8), wh)
+
 # chairs
 @shape('ROCKING CHAIR', 'ROCKING CHAIR', 'CHAIR', 1, 1, 'FURN', up=6, flags=FLAG_SHADOW, seat=(SEAT_SIT, 19, 12))
 def _(a):
@@ -933,14 +953,12 @@ def _(a):
     a.px(9, yb - 5, L); a.px(13, yb - 3, L)
     a.ellipse((4, yb - 16, 19, yb - 9), O); a.ellipse((5, yb - 15, 18, yb - 10), ring)
     a.ellipse((8, yb - 14, 15, yb - 11), None, ring_d); a.px(11, yb - 13, ring_d)
-@shape('MUSHROOM STOOL', 'MUSHROOM STOOL', 'CHAIR', 1, 1, 'FURN', up=2, flags=FLAG_SHADOW, seat=(SEAT_SIT, 11, 12))
+@shape('MUSHROOM STOOL', 'MUSHROOM STOOL', 'CHAIR', 1, 1, 'FURN', up=2, flags=FLAG_SHADOW, seat=(SEAT_SIT, 8, 12))
 def _(a):
-    yb = a.h - 1; wh = (250, 248, 240)
-    a.box(8, yb - 11, 8, 11, CREAM_F, (150, 130, 110)); a.rect(9, yb - 10, 2, 9, (255, 252, 244))
-    a.ellipse((2, yb - 22, 21, yb - 8), O); a.ellipse((3, yb - 21, 20, yb - 9), B)
-    a.rect(3, yb - 14, 18, 6, 0); a.rect(3, yb - 15, 18, 1, O); a.rect(4, yb - 16, 16, 1, S)
-    for x, y in ((6, yb - 19), (12, yb - 21), (16, yb - 18), (9, yb - 17)): a.rect(x, y, 2, 2, wh)
-    a.px(5, yb - 20, L)
+    yb = a.h - 1
+    mush_cap(a, 1, 22, yb - 25, 11, [(0.3, 0.45, 1.6), (0.62, 0.3, 1.8), (0.8, 0.75, 1.2), (0.5, 0.85, 1.2), (0.15, 0.8, 0.8)])
+    a.box(8, yb - 9, 8, 10, CREAM_F, (150, 130, 110)); a.rect(9, yb - 8, 2, 8, (255, 252, 244))
+    a.rect(9, yb - 8, 6, 1, (200, 184, 160))   # the cap's shadow on the stem
 @shape('THRONE', 'THRONE', 'CHAIR', 1, 1, 'FURN', up=18, flags=FLAG_SHADOW, seat=(SEAT_SIT, 32, 12))
 def _(a):
     yb = a.h - 1
@@ -992,13 +1010,9 @@ def _(a):
     a.poly(star(17, yb - 2, 3, 1.3), (250, 226, 120))
 @shape('MUSHROOM CUSHION', 'MUSHROOM CUSHION', 'CUSHION', 1, 1, 'SMALL', seat=(SEAT_SIT, 18, 12))
 def _(a):
-    yb = a.h - 3; wh = (250, 248, 240)
-    a.box(6, yb - 9, 12, 10, CREAM_F, (150, 130, 110)); a.rect(7, yb - 3, 10, 1, (226, 212, 186))
-    a.d.chord((2, yb - 17, 21, yb + 1), 180, 360, fill=O)
-    a.d.chord((3, yb - 16, 20, yb), 180, 360, fill=B)
-    a.rect(3, yb - 8, 18, 1, S)
-    for x, y in ((6, yb - 12), (12, yb - 14), (16, yb - 11)): a.rect(x, y, 2, 2, wh)
-    a.px(5, yb - 14, L)
+    yb = a.h - 3
+    mush_cap(a, 2, 21, yb - 19, 8, [(0.3, 0.5, 1.4), (0.64, 0.3, 1.5), (0.8, 0.8, 1.0), (0.48, 0.9, 1.0)])
+    a.box(6, yb - 7, 12, 8, CREAM_F, (150, 130, 110)); a.rect(7, yb - 6, 10, 1, (226, 212, 186))
 @shape('RUNE PAD', 'RUNE PAD', 'CUSHION', 1, 1, 'SMALL', seat=(SEAT_SIT, 18, 12))
 def _(a):
     yb = a.h - 4
@@ -1224,6 +1238,168 @@ def _(a):
         a.rect(x, top, 2, 5, CREAM_F); a.rect(x - 1, top + 5, 4, 1, B)
         a.px(x, top - 2, FLAME_L); a.px(x + 1, top - 1, FLAME); a.px(x, top - 1, FLAME_C)
 
+# ---- added later: the Pokemon world's own things (this fork's drawings)
+BALL_W, BALL_WS = (250, 248, 244), (214, 212, 216)
+def ball(a, x0, y0, x1, y1, top=B, marks=None, band=True):
+    """a ball: the top half `top`, the bottom white, a band and a button; marks(a, cx, cy, rx, ry) decorate the top"""
+    a.ellipse((x0, y0, x1, y1), O); a.ellipse((x0 + 1, y0 + 1, x1 - 1, y1 - 1), BALL_W)
+    a.d.chord((x0 + 1, y0 + 1, x1 - 1, y1 - 1), 180, 360, fill=a.col(top))
+    a.d.chord((x0 + 2, y0 + (y1 - y0) // 2 + 1, x1 - 2, y1 - 2), 20, 160, fill=a.col(BALL_WS))
+    cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
+    if marks: marks(a, cx, cy, rx, ry)
+    if band: a.rect(x0 + 1, round(cy), x1 - x0 - 1, max(1, round(ry / 7)), O)
+    br = max(2, round(rx / 3.2))
+    a.ellipse((cx - br, cy - br, cx + br, cy + br), O); a.ellipse((cx - br + 1, cy - br + 1, cx + br - 1, cy + br - 1), BALL_W)
+    a.px(round(x0 + rx * 0.5), round(y0 + ry * 0.45), H); a.px(round(x0 + rx * 0.5) + 1, round(y0 + ry * 0.45), L)
+GB_RED = (226, 64, 64)
+def great_marks(a, cx, cy, rx, ry):
+    for s in (-1, 1):
+        a.poly([(cx + s * rx * 0.25, cy - ry * 0.95), (cx + s * rx * 0.8, cy - ry * 0.55), (cx + s * rx * 0.62, cy - ry * 0.3), (cx + s * rx * 0.2, cy - ry * 0.75)], GB_RED)
+UB_Y = (246, 204, 64)
+def ultra_marks(a, cx, cy, rx, ry):
+    for s in (-1, 1):
+        a.rect(round(cx + s * rx * 0.42 - (rx * 0.18 if s > 0 else 0)), round(cy - ry * 0.9), max(2, round(rx * 0.2)), round(ry * 0.9), UB_Y)
+    a.rect(round(cx - rx * 0.4), round(cy - ry * 0.5), round(rx * 0.8), max(1, round(ry * 0.14)), UB_Y)
+MB_PINK = (240, 120, 186)
+def master_marks(a, cx, cy, rx, ry):
+    for s in (-1, 1):
+        a.ellipse((cx + s * rx * 0.62 - rx * 0.2, cy - ry * 0.62, cx + s * rx * 0.62 + rx * 0.2, cy - ry * 0.25), MB_PINK)
+    w = rx * 0.3; y0, y1 = cy - ry * 0.85, cy - ry * 0.35
+    a.line([(cx - w, y1), (cx - w, y0), (cx, y1 - (y1 - y0) * 0.4), (cx + w, y0), (cx + w, y1)], BALL_W)
+
+for nm, mk in (('GREAT', great_marks), ('ULTRA', ultra_marks), ('MASTER', master_marks)):
+    def cush(a, mk=mk):
+        yb = a.h - 3; ball(a, 3, yb - 17, 20, yb, marks=mk)
+    shape(nm + ' BALL CUSHION', nm + ' BALL CUSHION', 'CUSHION', 1, 1, 'SMALL', seat=(SEAT_SIT, 18, 12))(cush)
+    def rug(a, mk=mk):
+        ball(a, 3, 4, a.w - 4, a.h - 3, marks=mk)
+    shape(nm + ' BALL RUG', nm + ' BALL RUG', 'MAT', 2, 2, 'MAT')(rug)
+
+@shape('BALL TABLE', 'BALL TABLE', 'DESK', 1, 1, 'FURN', up=4, lift=15, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 1; t = yb - 21
+    a.ellipse((1, t + 3, 22, t + 11), O); a.rect(2, t + 6, 20, 3, BALL_WS)
+    a.ellipse((1, t, 22, t + 8), O); a.ellipse((2, t + 1, 21, t + 7), BALL_W)
+    a.d.chord((2, t + 1, 21, t + 7), 180, 360, fill=B); a.rect(2, t + 4, 20, 1, O)
+    a.ellipse((9, t + 2, 14, t + 6), O); a.ellipse((10, t + 3, 13, t + 5), BALL_W)
+    a.box(10, t + 11, 4, yb - t - 13, (110, 110, 120), O); a.box(5, yb - 2, 14, 3, B)
+@shape('BALL LAMP', 'BALL LAMP', 'ORNAMENT', 1, 1, 'FURN', up=24, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    ball(a, 3, 1, 20, 18)
+    a.px(11, 19, (255, 236, 160)); a.px(12, 19, (255, 236, 160))
+    a.rect(11, 19, 2, yb - 22, (120, 120, 132)); a.rect(11, 19, 1, yb - 22, (170, 170, 180))
+    a.ellipse((5, yb - 4, 18, yb + 1), O); a.ellipse((6, yb - 3, 17, yb), S)
+@shape('BALL CLOCK', 'BALL CLOCK', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    ball(a, 2, 14, 21, 33)
+    a.line([(11, 23), (11, 18)], O); a.line([(12, 24), (16, 26)], O)
+    for x, y in ((11, 16), (19, 23), (4, 23)): a.px(x, y, (60, 60, 70))
+    a.rect(11, 34, 2, 6, S); a.ellipse((9, 39, 14, 43), B, O)
+@shape('HEALING MACHINE', 'HEALING MACHINE', 'ORNAMENT', 2, 1, 'FURN', up=8, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; wh, whs, scr, scl = (244, 244, 248), (200, 202, 214), (80, 190, 180), (170, 240, 230)
+    a.box(2, yb - 18, 44, 19, wh); a.rect(3, yb - 17, 42, 2, (255, 255, 255))
+    a.rect(3, yb - 10, 42, 3, B); a.rect(3, yb - 7, 42, 1, S)
+    a.rect(3, yb - 4, 42, 4, whs)
+    a.box(4, yb - 24, 26, 7, whs); a.rect(5, yb - 23, 24, 5, (170, 172, 186))
+    for k in range(6):
+        x = 6 + (k % 3) * 8; y = yb - 24 + (k // 3) * 3
+        a.ellipse((x, y, x + 4, y + 3), O); a.d.chord((x + 1, y + 1, x + 3, y + 2), 180, 360, fill=a.col(B)); a.px(x + 2, y + 2, wh)
+    a.box(32, yb - 30, 12, 13, whs); a.rect(34, yb - 28, 8, 7, scr); a.rect(35, yb - 27, 4, 1, scl); a.rect(35, yb - 25, 6, 1, scl)
+    a.rect(36, yb - 17, 4, 2, whs)
+    a.ellipse((18, yb - 15, 24, yb - 12), B, O)
+@shape('STORAGE PC', 'STORAGE PC', 'ORNAMENT', 1, 1, 'FURN', up=14, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; y = yb - 36; scr, txt = (50, 80, 120), (140, 220, 170)
+    a.box(2, y, 20, 37); a.rect(3, y + 1, 18, 2, L)
+    a.box(4, y + 4, 16, 12, (80, 84, 96)); a.rect(5, y + 5, 14, 10, scr)
+    for k, w in enumerate((8, 11, 6)): a.rect(6, y + 7 + k * 3, w, 1, txt)
+    a.rect(4, y + 19, 16, 2, S); a.rect(5, y + 23, 14, 2, S)
+    a.rect(15, y + 28, 4, 2, (90, 210, 120)); a.rect(5, y + 28, 7, 2, O)
+    a.rect(3, yb - 1, 3, 2, O); a.rect(18, yb - 1, 3, 2, O)
+@shape('GAME CONSOLE', 'GAME CONSOLE', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 2; bp, bl = (120, 100, 180), (190, 170, 230)
+    a.box(3, yb - 9, 18, 8); a.rect(4, yb - 8, 16, 2, L); a.rect(6, yb - 5, 12, 1, S)
+    a.rect(5, yb - 10, 4, 1, bp); a.rect(15, yb - 10, 3, 1, (90, 90, 100))
+    a.line([(6, yb - 1), (4, yb + 1)], (60, 60, 70))
+    a.rrect((0, yb - 3, 8, yb + 1), 1, L, O); a.px(2, yb - 1, O); a.px(6, yb - 2, bp); a.px(5, yb - 1, bl)
+@shape('EGG INCUBATOR', 'EGG INCUBATOR', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 2; gl, gh, eg, sp = (190, 224, 240), (236, 248, 255), (248, 242, 224), (120, 190, 110)
+    a.ellipse((4, yb - 22, 19, yb - 4), O); a.ellipse((5, yb - 21, 18, yb - 5), gl)
+    a.ellipse((8, yb - 17, 15, yb - 6), (170, 160, 140)); a.ellipse((9, yb - 16, 14, yb - 7), eg)
+    a.rect(10, yb - 13, 2, 2, sp); a.px(13, yb - 10, sp); a.px(10, yb - 9, sp)
+    a.line([(7, yb - 18), (9, yb - 20)], gh); a.px(7, yb - 16, gh)
+    a.box(3, yb - 6, 18, 6); a.rect(4, yb - 5, 16, 1, L); a.rect(15, yb - 3, 3, 1, (90, 210, 120))
+@shape('POKEDEX', 'POKEDEX', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 2; lens, lensl, scr = (70, 150, 230), (180, 220, 255), (150, 210, 160)
+    a.box(1, yb - 14, 11, 14); a.rect(2, yb - 13, 9, 1, L)
+    a.ellipse((3, yb - 12, 8, yb - 7), (240, 240, 244)); a.ellipse((4, yb - 11, 7, yb - 8), lens); a.px(5, yb - 10, lensl)
+    for x, c in ((9, (230, 60, 60)), (10, (240, 200, 60))): a.px(x, yb - 12, c)
+    a.rect(3, yb - 5, 7, 3, (60, 60, 70)); a.px(4, yb - 4, scr)
+    a.box(12, yb - 12, 11, 12); a.rect(14, yb - 10, 7, 5, scr); a.rect(14, yb - 3, 3, 1, (60, 60, 70)); a.rect(18, yb - 3, 3, 1, (60, 60, 70))
+    a.rect(11, yb - 13, 2, 13, S)
+TERRA, TERRA_D, TERRA_L = (200, 110, 70), (130, 70, 44), (230, 150, 100)
+@shape('BERRY PLANT', 'BERRY PLANT', 'PLANT', 1, 1, 'FURN', up=6, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    leaves(a, [(12, yb - 19, 7), (6, yb - 15, 5), (18, yb - 15, 5), (12, yb - 25, 4)])
+    for x, y in ((7, yb - 18), (15, yb - 21), (17, yb - 14), (10, yb - 13), (12, yb - 26), (5, yb - 13)):
+        a.rect(x, y, 3, 3, B); a.px(x, y, L); a.px(x + 2, y + 2, S)
+    a.box(6, yb - 8, 12, 9, TERRA, TERRA_D); a.box(5, yb - 9, 14, 3, TERRA_L, TERRA_D)
+@shape('APRICORN TREE', 'APRICORN TREE', 'PLANT', 1, 1, 'FURN', up=18, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    a.rect(10, yb - 22, 4, 14, (120, 84, 54)); a.rect(10, yb - 22, 1, 14, (150, 110, 74))
+    leaves(a, [(12, yb - 30, 9), (5, yb - 25, 5), (19, yb - 25, 5), (12, yb - 37, 5)])
+    for x, y in ((6, yb - 28), (15, yb - 33), (17, yb - 24), (9, yb - 22)):
+        a.ellipse((x, y, x + 4, y + 4), O); a.ellipse((x + 1, y + 1, x + 3, y + 3), B); a.px(x + 1, y + 1, H)
+    a.box(6, yb - 8, 12, 9, TERRA, TERRA_D); a.box(5, yb - 9, 14, 3, TERRA_L, TERRA_D)
+@shape('REGION MAP', 'REGION MAP', 'WALLART', 2, 1, 'WALL', size=(48, WALL_H))
+def _(a):
+    x, y = 4, 15; sea, land, land_l, route, town = (110, 170, 226), (130, 190, 110), (170, 214, 130), (236, 220, 160), (230, 70, 70)
+    a.box(x, y, 40, 27); a.rect(x + 2, y + 2, 36, 23, sea)
+    a.poly([(x + 3, y + 5), (x + 20, y + 3), (x + 36, y + 6), (x + 37, y + 22), (x + 22, y + 24), (x + 4, y + 21)], land)
+    a.poly([(x + 8, y + 7), (x + 16, y + 6), (x + 14, y + 12)], land_l)
+    towns = [(x + 8, y + 18), (x + 8, y + 9), (x + 18, y + 9), (x + 29, y + 9), (x + 29, y + 18), (x + 19, y + 18)]
+    a.line(towns + [towns[0]], route); a.line([towns[2], towns[5]], route)
+    for tx, ty in towns: a.rect(tx - 1, ty - 1, 3, 3, town); a.px(tx, ty, (255, 255, 255))
+    a.rect(x + 1, y + 1, 38, 1, L)
+@shape('GYM STATUE', 'GYM STATUE', 'ORNAMENT', 1, 1, 'FURN', up=22, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; st, sl, sd, pl = (170, 168, 176), (206, 204, 212), (110, 108, 120), (240, 200, 90)
+    a.box(3, yb - 6, 18, 7, st, sd); a.rect(4, yb - 5, 16, 1, sl)
+    a.box(6, yb - 26, 12, 21, st, sd); a.rect(7, yb - 25, 2, 19, sl)
+    a.rect(8, yb - 16, 8, 4, pl); a.rect(9, yb - 15, 6, 1, (180, 140, 50))
+    a.box(4, yb - 28, 16, 3, sl, sd)
+    ball(a, 4, yb - 45, 19, yb - 29)
+@shape('BICYCLE', 'BICYCLE', 'ORNAMENT', 2, 1, 'FURN', up=2, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; tyre, rim, seat = (50, 50, 60), (190, 196, 210), (60, 50, 50)
+    for cx in (11, 37):
+        a.ellipse((cx - 9, yb - 18, cx + 9, yb), tyre); a.ellipse((cx - 7, yb - 16, cx + 7, yb - 2), rim); a.ellipse((cx - 6, yb - 15, cx + 6, yb - 3), 0)
+        a.px(cx, yb - 9, tyre); a.line([(cx - 6, yb - 9), (cx + 6, yb - 9)], rim); a.line([(cx, yb - 15), (cx, yb - 3)], rim)
+    for p, q in (((11, yb - 9), (22, yb - 9)), ((22, yb - 9), (17, yb - 22)), ((17, yb - 22), (33, yb - 22)), ((33, yb - 22), (22, yb - 9)), ((11, yb - 9), (17, yb - 22)), ((33, yb - 22), (37, yb - 9))):
+        a.line([p, q], B); a.line([(p[0], p[1] - 1), (q[0], q[1] - 1)], L)
+    a.line([(33, yb - 22), (31, yb - 27)], B); a.rect(28, yb - 28, 7, 2, (80, 80, 90))
+    a.rect(14, yb - 25, 7, 2, seat); a.line([(17, yb - 22), (17, yb - 24)], (80, 80, 90))
+    a.ellipse((20, yb - 12, 24, yb - 7), None, (80, 80, 90))
+@shape('MART SHELF', 'MART SHELF', 'ORNAMENT', 1, 1, 'FURN', up=14, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; y = yb - 34; pot_, pot_l, cap = (140, 90, 200), (190, 150, 240), (240, 240, 244)
+    a.box(1, y, 22, 34); a.rect(2, y + 1, 20, 3, L)
+    for k, sy in enumerate((y + 5, y + 18)):
+        a.rect(3, sy, 18, 11, (236, 236, 240)); a.rect(3, sy + 11, 18, 2, L)
+        for j in range(3):
+            bx = 4 + j * 6
+            if k == 0:
+                a.rect(bx, sy + 4, 4, 7, pot_); a.rect(bx, sy + 4, 1, 7, pot_l); a.rect(bx + 1, sy + 2, 2, 2, cap)
+            else:
+                ball(a, bx - 1, sy + 4, bx + 5, sy + 10, top=GB_RED, band=False)
+    a.rect(3, y + 31, 18, 2, S)
 # ---------------------------------------------------------------- catalogue
 # (shape, colour). The first time a room is set up it gets the STARTER pieces,
 # placed (room.cpp's default room); everything else is won (ROOM_REWARD).
@@ -1282,6 +1458,13 @@ GROUPS = {
                 ('SPELL SCROLL', 'WALNUT'), ('TREASURE CHEST', 'OAK'), ('SHIELD', 'BLUE'), ('CAULDRON', 'GREEN'),
                 ('CRYSTAL FLOWER', 'PURPLE'), ('POTION SHELF', 'WALNUT'), ('CANDELABRA', 'GOLD'), ('BANNER', 'BLUE'),
                 ('MUSHROOM CUSHION', 'BLUE'), ('CRYSTAL FLOWER', 'TEAL')],
+    'poke': [('POKEDEX', 'RED'), ('GREAT BALL CUSHION', 'BLUE'), ('HEALING MACHINE', 'RED'), ('STORAGE PC', 'WHITE'),
+             ('BALL TABLE', 'RED'), ('BERRY PLANT', 'BLUE'), ('GAME CONSOLE', 'STONE'), ('EGG INCUBATOR', 'CREAM'),
+             ('BERRY PLANT', 'PINK'), ('GREAT BALL RUG', 'BLUE'), ('MART SHELF', 'BLUE'), ('BALL CLOCK', 'RED'),
+             ('BERRY PLANT', 'RED'), ('APRICORN TREE', 'RED'), ('BICYCLE', 'RED'), ('BALL LAMP', 'RED'),
+             ('APRICORN TREE', 'YELLOW'), ('ULTRA BALL CUSHION', 'BLACK'), ('BERRY PLANT', 'YELLOW'), ('ULTRA BALL RUG', 'BLACK'),
+             ('REGION MAP', 'OAK'), ('APRICORN TREE', 'BLUE'), ('GYM STATUE', 'STONE'), ('MASTER BALL CUSHION', 'PURPLE'),
+             ('MASTER BALL RUG', 'PURPLE'), ('BICYCLE', 'BLUE'), ('GYM STATUE', 'GOLD')],
 }
 GROUP_IDX = {}
 for g, items in GROUPS.items():

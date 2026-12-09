@@ -363,6 +363,18 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
       roomPlace(A[v], 2, 0); roomPlace(FURN_PINK_WINDOW, 3, 0); roomPlace(C[v], 4, 0); roomPlace(B[v], 5, 0);
       roomActorsSimulate(6000);
     }
+    if (!strcmp(screen, "roompoke")) {   // fork: the Pokemon world's things
+      for (uint16_t k = 0; k < FURN_COUNT; k++) if (!furnOwned(k)) furnGive(k);
+      for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+      roomApply(FURN_CREAM_STRIPE_WALL); roomApply(FURN_RED_CHECKER_FLOOR); roomApply(FURN_WHITE_BEAD_TRIM);
+      roomPlace(FURN_RED_BALL_CLOCK, 2, 0); roomPlace(FURN_OAK_REGION_MAP, 3, 0); roomPlace(FURN_PINK_WINDOW, 5, 0); roomPlace(FURN_WALNUT_BADGE_CASE, 6, 0);
+      roomPlace(FURN_WHITE_STORAGE_PC, 1, 1); roomPlace(FURN_RED_HEALING_MACHINE, 3, 1); roomPlace(FURN_BLUE_MART_SHELF, 6, 1);
+      roomPlace(FURN_RED_APRICORN_TREE, 7, 1); roomPlace(FURN_BLUE_GREAT_BALL_RUG, 3, 3); roomPlace(FURN_RED_BALL_TABLE, 6, 3);
+      roomPlace(FURN_RED_POKEDEX, 6, 3); roomPlace(FURN_STONE_GYM_STATUE, 0, 2); roomPlace(FURN_RED_BICYCLE, 1, 5);
+      roomPlace(FURN_BLACK_ULTRA_BALL_CUSHION, 2, 3); roomPlace(FURN_PURPLE_MASTER_BALL_CUSHION, 5, 5); roomPlace(FURN_BLUE_BERRY_PLANT, 7, 4);
+      roomPlace(FURN_CREAM_EGG_INCUBATOR, 7, 3); roomPlace(FURN_RED_BALL_LAMP, 4, 5); roomPlace(FURN_RED_MUSHROOM_STOOL, 6, 5);
+      roomActorsSimulate(14000);
+    }
     if (!strcmp(screen, "roomcozy") || !strcmp(screen, "roomfantasy")) {   // fork: the cozy and the fantasy pieces
       const bool fz = screen[4] == 'f';
       for (uint16_t k = 0; k < FURN_COUNT; k++) if (!furnOwned(k)) furnGive(k);

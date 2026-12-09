@@ -241,6 +241,11 @@ int main() {
   ck(furnOwned(FURN_RED_MUSHROOM_CUSHION) == 1 && furnOwned(FURN_TEAL_GLOW_MUSHROOMS) == 1 && furnOwned(FURN_PURPLE_RUNE_PAD) == 0,
      "fantasy pieces: medals 2 and 5, not 7");
   ck(furnOwned(FURN_RED_MUSHROOM_STOOL) == 0 && furnOwned(FURN_MAROON_THRONE) == 0, "no Kanto badges: no mushroom stool, no throne");
+  ck(furnOwned(FURN_STONE_GAME_CONSOLE) == 1 && furnOwned(FURN_RED_BALL_CLOCK) == 1 && furnOwned(FURN_RED_BALL_LAMP) == 0,
+     "Pokemon pieces: the streak's 8 and 15, not 20");
+  ck(FURN_SHAPE[FS_GREAT_BALL_CUSHION].seat == FURN_SEAT_SIT && FURN_SHAPE[FS_MASTER_BALL_CUSHION].seat == FURN_SEAT_SIT,
+     "the ball cushions are seats");
+  ck(roomRewardCount() > 200, "the reward table still fits its byte");
   {
     bool seats = FURN_SHAPE[FS_BENCH].sx2 && FURN_SHAPE[FS_THRONE].seat == FURN_SEAT_SIT && FURN_SHAPE[FS_RUNE_PAD].seat == FURN_SEAT_SIT;
     ck(seats, "the new chairs and pads are seats (the bench two)");
@@ -275,6 +280,7 @@ int main() {
        "a gold trophy: the next champion on HARD not yet beaten (regions 2 and 4 are)");
     ck(roomHow(FURN_STEEL_BOLT_METAL_POSTER, &h) && h.src == RW_TOWER && h.have == 1 && h.need == 2,
        "a metal poster: the Tower's best streak, 1 of 2");
+    ck(roomHow(FURN_STONE_GYM_STATUE, &h) && h.src == RW_CHAMP && h.region == 1, "the gym statue: the second region's champion");
     ck(roomHow(FURN_MAROON_THRONE, &h) && h.src == RW_CHAMP && h.region == 0 && !h.hard, "the throne: the first region's champion");
     ck(roomHow(FURN_STEEL_METAL_FLOOR, &h) && h.src == RW_DEX && h.need == 225, "the diamond plate: 225 species");
     ck(roomHow(FURN_BLUE_PENNANT, &h) && h.src == RW_REMATCH && h.region == 3 && h.have == 0 && h.need == 1,
