@@ -2472,7 +2472,8 @@ bool inPetZone(int16_t x, int16_t y) {
 bool mainPetHold(int16_t x, int16_t y) {
   if (uiCurrentScreen() != SCR_MAIN || feedMenuUntil || careMenuKind || choiceKind ||
       confirmUntil || bathUntil || pet.isEgg() || pet.sleeping ||
-      pet.ceremony != CER_NONE || pet.evolving() || !inPetZone(x, y))
+      pet.ceremony != CER_NONE || pet.evolving() || !inPetZone(x, y) ||
+      buffInfoUntil || careBuffsHit(x, y))   // fork: the care badges' pill is a button
     return false;
   pet.cuddle();
   audioCry(pet.speciesId);
@@ -15824,9 +15825,12 @@ static void sumoShield(int x, int y);
 // line. Each timed one has a ring that empties as its time runs out; tapping
 // the row opens a card that says, in words, what each one does and for how
 // long (they were only pictures before, and a shield alone said little).
-#define BUFF_Y 154
+#define BUFF_Y 158   // the pill: 141..175, clear of the step pill (114..138)
 #define BUFF_GAP 30
 #define BUFF_MAX 5
+#define BUFF_PILL_H 34     // the pill round the badges
+#define BUFF_PILL_PAD 22   // from the end badges' centres to the pill's ends
+#define BUFF_HIT_PAD 8     // the tap area reaches this far past the pill (>= 44 px tall)
 static uint8_t careBuffList(CareBuff *out) {
   uint8_t n = 0;
   if (pet.buffOran) out[n++] = { IT_ORANBERRY, false, S_BUFF_ORAN, pet.buffOran };
@@ -15848,6 +15852,10 @@ void drawCareBuffs() {
   const uint8_t n = careBuffList(row);
   if (!n) { buffInfoUntil = 0; return; }
   const uint16_t ink = inkColor();
+  // the pill they sit in, like the step pill above: it reads as one button
+  const int pw = (n - 1) * BUFF_GAP + BUFF_PILL_PAD * 2, ph = BUFF_PILL_H;
+  gfx->fillRoundRect(CX - pw / 2, BUFF_Y - ph / 2, pw, ph, ph / 2, gNight ? C565(0x1c, 0x26, 0x44) : UI_WHITE);
+  gfx->drawRoundRect(CX - pw / 2, BUFF_Y - ph / 2, pw, ph, ph / 2, ink);
   int x = CX - (n - 1) * BUFF_GAP / 2;
   for (uint8_t i = 0; i < n; i++, x += BUFF_GAP) {
     drawBuffBadge(row[i], x, BUFF_Y, ink);
@@ -15865,8 +15873,10 @@ bool careBuffsHit(int x, int y) {
   CareBuff row[BUFF_MAX];
   const uint8_t n = careBuffList(row);
   if (!n) return false;
-  const int half = (n - 1) * BUFF_GAP / 2 + 22;
-  return y >= BUFF_Y - 22 && y <= BUFF_Y + 22 && x >= CX - half && x <= CX + half;
+  // the whole pill, and a margin round it
+  const int half = (n - 1) * BUFF_GAP / 2 + BUFF_PILL_PAD + BUFF_HIT_PAD;
+  const int vh = BUFF_PILL_H / 2 + BUFF_HIT_PAD;
+  return y >= BUFF_Y - vh && y <= BUFF_Y + vh && x >= CX - half && x <= CX + half;
 }
 // The card: one line per effect, its badge, what it does, and the time left.
 void drawCareBuffInfo() {

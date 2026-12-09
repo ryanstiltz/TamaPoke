@@ -157,9 +157,11 @@ eperdeme; features live on their own branches and are merged in from there.
     mess); Sweet Heart, the next training session's gain +25% (rounded up,
     once); Sweet Apple, +15 energy too. Running effects show as small badges
     under the step pill; they run down a minute at a time, live and while away.
-    A timed badge has a ring that empties as its time runs out, and tapping
-    the row opens a card naming each effect in words with its minutes left
-    (`drawCareBuffInfo`); any tap closes it.
+    The badges sit in a pill like the step counter's, and the whole pill is
+    a button (a 44 px target even with one badge): a tap opens a card naming
+    each effect in words with its minutes left (`drawCareBuffInfo`), and any
+    tap closes it. A long press on the pill does not cuddle. A timed badge
+    has a ring that empties as its time runs out. `buffs_test` drives it.
   - a packed lunch: any food item eaten in the half hour before an Adventure
     adds 25 / 15 points to its extra-find chances (a half-hour trip's average
     extras 0.72 -> 1.15); a Sponge used in the half hour before shortens that

@@ -296,6 +296,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   }
   else if (!strcmp(screen, "buffs") || !strcmp(screen, "buffinfo")) {   // fork: the care badges
     pet.buffLum = 90; pet.buffOran = 30; pet.careFlags |= CF_GUARD | CF_SWEET;
+    pet.newMedal = 0;   // no MEDAL! banner over the badges
     if (!strcmp(screen, "buffinfo")) { extern uint64_t buffInfoUntil; buffInfoUntil = deadlineIn(60000); }
   }
   else if (!strcmp(screen, "bagheld")) {   // fork: the bag's HELD ITEMS page
