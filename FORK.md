@@ -161,7 +161,8 @@ eperdeme; features live on their own branches and are merged in from there.
     mess); Sweet Heart, the next training session's gain +25% (rounded up,
     once); Sweet Apple, +15 energy too. Running effects show as small badges
     under the step pill; they run down a minute at a time, live and while away.
-    The badges sit in a pill like the step counter's, and the whole pill is
+    The badges sit in a pill beside the step counter's, on the row under the
+    status line (the two centred as a pair, either alone centred), and the whole pill is
     a button (a 44 px target even with one badge): a tap opens a card naming
     each effect in words with its minutes left (`drawCareBuffInfo`), and any
     tap closes it. A long press on the pill does not cuddle. A timed badge

@@ -568,6 +568,7 @@ extern uint64_t buffInfoUntil;      // fork: the care badges' card
 void drawCareBuffInfo();
 bool careBuffsHit(int x, int y);
 bool streakHit(int x, int y);
+void stepPillRect(int *x, int *y, int *w, int *h);
 // fork: the Battle Tower and the weekly challenge (defined after Adventure)
 void renderTower();
 void towerTap(int16_t x, int16_t y);
@@ -7861,12 +7862,38 @@ bool streakHit(int x, int y) {
   return pet.streak >= 1 && y >= 0 && y <= 44 && x >= STREAK_RIGHT - 90 && x <= STREAK_SHIELD_X + 30;
 }
 
-// Compact daily step counter pill centered below statusMsg(). Hidden whenever
-// the player turns the step counter off in Settings -> GAME.
+// Fork: the row under the status line: the step pill and the care effects
+// pill, side by side, centred as a pair; either one alone is centred.
+#define STATUS_ROW_Y 110    // the row's top: clear of the status line (ends ~106)
+#define STATUS_ROW_H 32
+#define STEP_PILL_W 132
+#define STATUS_ROW_GAP 10   // between the two; more than BUFF_HIT_PAD, so their taps never meet
+#define BUFF_GAP 30
+#define BUFF_PILL_PAD 22   // from the end badges' centres to the pill's ends
+uint8_t careBuffCount();
+static int buffPillW(uint8_t n) { return n ? (n - 1) * BUFF_GAP + BUFF_PILL_PAD * 2 : 0; }
+static void statusRowLayout(int *stepX, int *buffX, int *buffW) {
+  const uint8_t n = careBuffCount();
+  const int bw = buffPillW(n), sw = gStepCounterEnabled ? STEP_PILL_W : 0;
+  const int total = sw + bw + (sw && bw ? STATUS_ROW_GAP : 0);
+  const int x0 = CX - total / 2;
+  if (stepX) *stepX = x0;
+  if (buffX) *buffX = x0 + sw + (sw && bw ? STATUS_ROW_GAP : 0);
+  if (buffW) *buffW = bw;
+}
+void stepPillRect(int *x, int *y, int *w, int *h) {
+  statusRowLayout(x, nullptr, nullptr);
+  *y = STATUS_ROW_Y; *w = STEP_PILL_W; *h = STATUS_ROW_H;
+}
+
+// Compact daily step counter pill below statusMsg(). Hidden whenever the
+// player turns the step counter off in Settings -> GAME. Fork: it shares its
+// row with the care effects pill (statusRowLayout), side by side and centred
+// together, so it is no longer always at the centre.
 void drawStepPill() {
   if (!gStepCounterEnabled) return;
-  const int w = 132, h = 24;
-  const int x = CX - w / 2, y = 114;
+  int x, y, w, h;
+  stepPillRect(&x, &y, &w, &h);
   const uint32_t steps = pet.stepsToday();
   const uint16_t ink = inkColor();
   gfx->fillRoundRect(x, y, w, h, 10, gNight ? C565(0x1c, 0x26, 0x44) : UI_WHITE);
@@ -7875,7 +7902,7 @@ void drawStepPill() {
   // Two small staggered footprints on the left of the pill
   for (int f = 0; f < 2; f++) {
     int fx = x + 10 + f * 6;
-    int fy = y + (f ? 7 : 4);
+    int fy = y + (f ? 11 : 8);
     gfx->fillRoundRect(fx, fy, 4, 6, 1, ink);
     gfx->fillRect(fx + 1, fy + 7, 2, 2, ink);
   }
@@ -7886,7 +7913,7 @@ void drawStepPill() {
   const int areaX = x + 28, areaW = w - 36;
   gfx->setTextColor(ink);
   gfx->setTextSize(2);
-  gfx->setCursor(areaX + (areaW - tw) / 2, y + 3);
+  gfx->setCursor(areaX + (areaW - tw) / 2, y + 6);
   gfx->print(buf);
 
   const int barX = x + 10, barY = y + h - 5, barW = w - 20;
@@ -15847,11 +15874,9 @@ void drawBars() {
 // line. Each timed one has a ring that empties as its time runs out; tapping
 // the row opens a card that says, in words, what each one does and for how
 // long (they were only pictures before, and a shield alone said little).
-#define BUFF_Y 158   // the pill: 141..175, clear of the step pill (114..138)
-#define BUFF_GAP 30
+#define BUFF_Y (STATUS_ROW_Y + STATUS_ROW_H / 2)   // beside the step pill (statusRowLayout)
 #define BUFF_MAX 5
-#define BUFF_PILL_H 34     // the pill round the badges
-#define BUFF_PILL_PAD 22   // from the end badges' centres to the pill's ends
+#define BUFF_PILL_H STATUS_ROW_H
 #define BUFF_HIT_PAD 8     // the tap area reaches this far past the pill (>= 44 px tall)
 static uint8_t careBuffList(CareBuff *out, bool withGuard = false) {
   uint8_t n = 0;
@@ -15871,23 +15896,26 @@ static void drawBuffBadge(const CareBuff &b, int x, int y, uint16_t ink) {
   else drawItemIcon(b.icon, x, y, 1);
 }
 uint64_t buffInfoUntil = 0;   // the card is open until then
+uint8_t careBuffCount() { CareBuff row[BUFF_MAX]; return careBuffList(row); }
 void drawCareBuffs() {
   CareBuff row[BUFF_MAX];
   const uint8_t n = careBuffList(row);
   if (!n) return;
   const uint16_t ink = inkColor();
-  // the pill they sit in, like the step pill above: it reads as one button
-  const int pw = (n - 1) * BUFF_GAP + BUFF_PILL_PAD * 2, ph = BUFF_PILL_H;
-  gfx->fillRoundRect(CX - pw / 2, BUFF_Y - ph / 2, pw, ph, ph / 2, gNight ? C565(0x1c, 0x26, 0x44) : UI_WHITE);
-  gfx->drawRoundRect(CX - pw / 2, BUFF_Y - ph / 2, pw, ph, ph / 2, ink);
-  int x = CX - (n - 1) * BUFF_GAP / 2;
+  // the pill they sit in, like the step pill beside it: it reads as one button
+  int px, pw;
+  statusRowLayout(nullptr, &px, &pw);
+  const int ph = BUFF_PILL_H;
+  gfx->fillRoundRect(px, BUFF_Y - ph / 2, pw, ph, ph / 2, gNight ? C565(0x1c, 0x26, 0x44) : UI_WHITE);
+  gfx->drawRoundRect(px, BUFF_Y - ph / 2, pw, ph, ph / 2, ink);
+  int x = px + BUFF_PILL_PAD;
   for (uint8_t i = 0; i < n; i++, x += BUFF_GAP) {
     drawBuffBadge(row[i], x, BUFF_Y, ink);
     if (row[i].minLeft) {   // the time left, as a ring that runs down clockwise from the top
       const int deg = (int)row[i].minLeft * 360 / CARE_BUFF_MIN;
       for (int a = 0; a < deg; a += 4) {
-        const float r = (a - 90) * 0.0174533f;
-        gfx->fillRect(x + (int)lroundf(15.5f * cosf(r)) - 1, BUFF_Y + (int)lroundf(15.5f * sinf(r)) - 1, 3, 3, UI_ACCENT);
+        const float r = (a - 90) * 0.0174533f;   // inside the 32 px pill
+        gfx->fillRect(x + (int)lroundf(14.5f * cosf(r)) - 1, BUFF_Y + (int)lroundf(14.5f * sinf(r)) - 1, 2, 2, UI_ACCENT);
       }
     }
   }
@@ -15898,9 +15926,10 @@ bool careBuffsHit(int x, int y) {
   const uint8_t n = careBuffList(row);
   if (!n) return false;
   // the whole pill, and a margin round it
-  const int half = (n - 1) * BUFF_GAP / 2 + BUFF_PILL_PAD + BUFF_HIT_PAD;
+  int px, pw;
+  statusRowLayout(nullptr, &px, &pw);
   const int vh = BUFF_PILL_H / 2 + BUFF_HIT_PAD;
-  return y >= BUFF_Y - vh && y <= BUFF_Y + vh && x >= CX - half && x <= CX + half;
+  return y >= BUFF_Y - vh && y <= BUFF_Y + vh && x >= px - BUFF_HIT_PAD && x <= px + pw + BUFF_HIT_PAD;
 }
 // The card: one line per effect, its badge, what it does, and the time left.
 void drawCareBuffInfo() {

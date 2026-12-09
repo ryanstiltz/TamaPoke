@@ -1,7 +1,7 @@
 // The home screen's care badges (fork): their pill is a button. A tap anywhere
 // on it (and a little past it) opens the card that says what each effect does,
 // any tap closes it, a long press there does not cuddle the creature, and the
-// pill stays clear of the step pill above it. The streak guard is the
+// pill sits beside the step pill without their taps meeting. The streak guard is the
 // player's: it is drawn by the streak, not in the pill, and tapping the streak
 // opens the same card. Real taps through the real sketch.
 #include "Arduino.h"
@@ -21,6 +21,8 @@ void onTap(int16_t x, int16_t y);
 bool mainPetHold(int16_t x, int16_t y);
 bool careBuffsHit(int x, int y);
 bool streakHit(int x, int y);
+void stepPillRect(int *x, int *y, int *w, int *h);
+extern bool gStepCounterEnabled;
 extern Pet pet;
 extern uint64_t buffInfoUntil;
 
@@ -36,7 +38,8 @@ int main() {
   pet.careFlags = 0;
   render();
 
-  const int Y = 158;   // BUFF_Y
+  const int Y = 126;   // BUFF_Y: the status row's middle
+  gStepCounterEnabled = true;
   ck(!careBuffsHit(233, Y), "no effects: no pill to tap");
   onTap(233, Y);
   ck(!buffInfoUntil, "and a tap there opens nothing");
@@ -72,11 +75,32 @@ int main() {
   pet.buffSoap = 60;   // one badge: the smallest pill
   render();
   int top = 999, bot = -1, left = 999, right = -1;
-  for (int y = 100; y < 220; y++) if (careBuffsHit(233, y)) { if (y < top) top = y; if (y > bot) bot = y; }
-  for (int x = 100; x < 370; x++) if (careBuffsHit(x, Y)) { if (x < left) left = x; if (x > right) right = x; }
+  for (int x = 0; x < 466; x++) if (careBuffsHit(x, Y)) { if (x < left) left = x; if (x > right) right = x; }
+  const int mid = (left + right) / 2;
+  for (int y = 60; y < 220; y++) if (careBuffsHit(mid, y)) { if (y < top) top = y; if (y > bot) bot = y; }
   printf("      one badge: tap area x %d..%d, y %d..%d\n", left, right, top, bot);
   ck(bot - top + 1 >= 44 && right - left + 1 >= 44, "even one badge is a 44 px target");
-  ck(top > 138 - 8, "and it does not reach up over the step pill");
+  {
+    int sx, sy, sw, sh;
+    stepPillRect(&sx, &sy, &sw, &sh);
+    printf("      step pill x %d..%d, y %d..%d\n", sx, sx + sw, sy, sy + sh);
+    ck(left > sx + sw, "side by side: the effects pill's taps never reach the step pill");
+    ck(sy <= Y && Y <= sy + sh, "on the same row as the step pill");
+    const int pairMid = (sx + right - 8) / 2;
+    ck(pairMid >= 231 && pairMid <= 235, "and the pair is centred");
+    gStepCounterEnabled = false;
+    render();
+    int l1 = 999, r1 = -1;
+    for (int x = 0; x < 466; x++) if (careBuffsHit(x, Y)) { if (x < l1) l1 = x; if (x > r1) r1 = x; }
+    ck((l1 + r1) / 2 >= 231 && (l1 + r1) / 2 <= 235, "steps off: the effects pill alone is centred");
+    gStepCounterEnabled = true;
+    pet.buffSoap = 0;
+    render();
+    stepPillRect(&sx, &sy, &sw, &sh);
+    ck(sx + sw / 2 >= 231 && sx + sw / 2 <= 235, "no effects: the step pill alone is centred");
+    pet.buffSoap = 60;
+    render();
+  }
 
   onTap(left + 2, top + 2);
   ck(buffInfoUntil != 0, "a tap at the pill's edge opens the card");
@@ -86,14 +110,14 @@ int main() {
   pet.buffLum = 90; pet.buffOran = 30; pet.careFlags |= CF_SWEET;
   render();
   int l2 = 999, r2 = -1;
-  for (int x = 60; x < 410; x++) if (careBuffsHit(x, Y)) { if (x < l2) l2 = x; if (x > r2) r2 = x; }
+  for (int x = 0; x < 466; x++) if (careBuffsHit(x, Y)) { if (x < l2) l2 = x; if (x > r2) r2 = x; }
   ck(r2 - l2 > right - left, "more effects: a longer pill, all of it tappable");
   onTap(r2 - 2, Y);
   ck(buffInfoUntil != 0, "the pill's far end opens it too");
   render();   // the card draws, and flushes, like any other frame
   onTap(233, 300);
 
-  ck(!mainPetHold(233, Y), "a long press on the pill does not cuddle");
+  ck(!mainPetHold((l2 + r2) / 2, Y), "a long press on the pill does not cuddle");
   ck(mainPetHold(233, 260), "but one on the creature still does");
 
   printf(bad ? "buffs_test: %d FAILED\n" : "buffs_test: all passed\n", bad);
