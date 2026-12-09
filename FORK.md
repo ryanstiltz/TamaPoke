@@ -152,7 +152,8 @@ eperdeme; features live on their own branches and are merged in from there.
   bag has some. A short tap still opens the free food picker or the bath.
   Each item also does something the free buttons cannot:
   - a lasting effect: Oran Berry, joy drains at half speed for 2 h; Lum
-    Berry, hunger at half speed for 2 h; Soap, fresh for 2 h (no grime, no
+    Berry, hunger at half speed for 2 h (the poop chance is halved too, so a
+    meal makes no more mess than without); Soap, fresh for 2 h (no grime, no
     mess); Sweet Heart, the next training session's gain +25% (rounded up,
     once); Sweet Apple, +15 energy too. Running effects show as small badges
     under the step pill; they run down a minute at a time, live and while away.

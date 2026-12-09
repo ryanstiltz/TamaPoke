@@ -920,8 +920,11 @@ void Pet::tick() {
 
   fullness = clamp100(fullness - (buffLum ? 1 : 2));   // fork: a Lum Berry halves the hunger
   energy = clamp100(energy - 1);
-  // fork: fresh from a Soap, no mess and no grime
-  if (!buffSoap && fullness > 40 && poops < 3 && random(100) < 15) poops++;
+  // fork: fresh from a Soap, no mess and no grime. A Lum Berry halves the
+  // hunger, so fullness stays over 40 twice as long; rolling only every other
+  // minute meanwhile keeps a meal's mess what it would be without the Lum.
+  if (!buffSoap && fullness > 40 && poops < 3 && (!buffLum || liveMinutes % 2 == 0) &&
+      random(100) < 15) poops++;
 
   if (!buffSoap) hygiene = clamp100(hygiene - 1 - 4 * poops);
   // el sobrepeso da pereza: la energia cae el doble

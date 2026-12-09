@@ -115,6 +115,25 @@ int main(){
     ck(a.hygiene == 90 && a.poops == 0, "a Soap: no grime and no mess while fresh");
     ck(a.buffLum == CARE_BUFF_MIN - 20, "and they run down a minute at a time");
   }
+  // ... but a Lum Berry does not mean more mess: from a full meal down to 40,
+  // the poops come out the same with it as without (it rolls half as often
+  // for twice as long)
+  {
+    uint32_t with = 0, without = 0;
+    for (int run = 0; run < 400; run++) {
+      Pet a; fresh(a); Pet b; fresh(b);
+      a.fullness = 60; a.useCareItem(CARE_LUM);
+      a.fullness = b.fullness = 100; a.poops = b.poops = 0;
+      a.hygiene = b.hygiene = 100; a.energy = b.energy = 100;
+      uint32_t pa = 0, pb = 0;
+      while (a.fullness > 40) { uint8_t was = a.poops; a.dbgTick(); if (a.poops > was) pa++; a.poops = 0; a.energy = 100; }
+      while (b.fullness > 40) { uint8_t was = b.poops; b.dbgTick(); if (b.poops > was) pb++; b.poops = 0; b.energy = 100; }
+      with += pa; without += pb;
+    }
+    printf("  poops from 100 down to 40 fullness, 400 meals: with Lum %u, without %u\n",
+           (unsigned)with, (unsigned)without);
+    ck(with * 10 < without * 12 && without * 10 < with * 12, "a Lum Berry does not make it poop more");
+  }
   // ... and the same while away (the offline catch-up)
   {
     Pet a; fresh(a); Pet b; fresh(b);
