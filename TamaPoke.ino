@@ -828,6 +828,11 @@ uint8_t btlMyAct = 0;        // host: our own action, latched until theirs lands
 #define LANBTN_H UI_TAP_MIN
 #define LANBTN_X (233 - LANBTN_W / 2)
 #define LANBTN_Y 336
+// fork: on the gyms' chooser, LAN BATTLE shares the row with TOWER
+#define RPLAN_W 140
+#define RPLAN_GAP 10
+#define RPLAN_X (233 - RPLAN_GAP / 2 - RPLAN_W)
+#define RPTWR_X (233 + RPLAN_GAP / 2)
 
 // The BOX button is the hub in the middle of the party ring now (PSLOT_HUB_R),
 // so it has no rectangle of its own any more.
@@ -960,10 +965,13 @@ uint8_t gymPage = 0;
 void gymRowRect(int i, int *x, int *y, int *w, int *h);
 // LAN remains attached to the trainer ladder; Explore is a peer destination on
 // the tile axis and no longer hides behind GYMS.
+// fork: LAN BATTLE and TOWER side by side along the gym list's foot
 #define GYMBTN_Y 380
-#define GYMBTN_W 190
+#define GYMBTN_W 126
 #define GYMBTN_H UI_TAP_MIN
-#define GYMBTN_X (CX - GYMBTN_W / 2)
+#define GYMBTN_GAP 10
+#define GYMBTN_X (CX - GYMBTN_GAP / 2 - GYMBTN_W)
+#define GYMTWR_X (CX + GYMBTN_GAP / 2)
 int8_t btlTrainer = -1;      // index into TRAINERS, -1 = a one-off fight
 bool btlHard = false;
 Combatant btlSquad[TRAINER_TEAM_MAX + 1];
@@ -989,6 +997,21 @@ bool advOpen = false;
 // sections. Like advOpen they stay set under the picker and the fight, so a
 // floor ends back on its page.
 bool towerOpen = false;
+// fork: the Battle Tower is opened from the gyms page (TOWER, beside LAN
+// BATTLE) and goes back there: to the region chooser or the gym list, as it
+// came from.
+static bool towerFromPick = false;
+static void towerEnter(bool fromPick) {
+  gymOpen = false; gymPick = false;
+  towerFromPick = fromPick;
+  towerOpen = true;
+}
+static void towerLeave() {
+  towerOpen = false;
+  gymOpen = true;
+  gymPick = towerFromPick;
+  if (gymPick) rpickPage = 0;
+}
 bool chalOpen = false;
 bool roomOpen = false;   // fork: the trainer's room, the TRAINER stop's last section
 uint8_t advPage = 0;          // 0 plan (or the trip), 1 journal
@@ -2700,7 +2723,8 @@ void onSwipeV(int dir) {
 
   if (exploreOpen) { if (back) uiTileGo(TILE_PET); return; }
   if (advOpen) { if (back) uiTileGo(TILE_PET); return; }
-  if (towerOpen || chalOpen) { if (back) uiTileGo(TILE_PET); return; }   // fork
+  if (towerOpen) { if (back) { towerLeave(); sfxPlay(SFX_TAP); } return; }   // fork: back to the gyms
+  if (chalOpen) { if (back) uiTileGo(TILE_PET); return; }   // fork
   if (roomOpen) {   // fork: down closes the picker first, then leaves
     if (back) {
       if (roomPick) roomPick = false;
@@ -3184,6 +3208,7 @@ void onSwipe(int dir) {
   // Off the axis are modals -- pickers, sheets, minigames. None of them page
   // any more, so here horizontal simply backs out.
   if (pickOpen) { pickOpen = false; return; }
+  if (towerOpen) { towerLeave(); return; }   // fork: off the axis now, it backs out to the gyms
   if (trainOpen) { trainTurn(-dir); return; }   // fork: pages, the content follows the finger
   if (evoPickOpen) return;
   if (movePickOpen) { movePickOpen = false; return; }
@@ -3331,10 +3356,16 @@ void onTap(int16_t x, int16_t y) {
       return;
     }
     if (y >= LANBTN_Y && y <= LANBTN_Y + LANBTN_H &&
-        x >= LANBTN_X && x <= LANBTN_X + LANBTN_W) {   // LAN battle
+        x >= RPLAN_X && x <= RPLAN_X + RPLAN_W) {   // LAN battle
       gymOpen = false; gymPick = false;
       lan.state = LINK_OFF;
       lanOpen = true;
+      sfxPlay(SFX_TAP);
+      return;
+    }
+    if (y >= LANBTN_Y && y <= LANBTN_Y + LANBTN_H &&
+        x >= RPTWR_X && x <= RPTWR_X + RPLAN_W) {   // fork: the Battle Tower
+      towerEnter(true);
       sfxPlay(SFX_TAP);
       return;
     }
@@ -3355,6 +3386,12 @@ void onTap(int16_t x, int16_t y) {
       gymOpen = false;
       lan.state = LINK_OFF;
       lanOpen = true;
+      sfxPlay(SFX_TAP);
+      return;
+    }
+    if (x >= GYMTWR_X && x <= GYMTWR_X + GYMBTN_W &&
+        y >= GYMBTN_Y && y <= GYMBTN_Y + GYMBTN_H) {   // fork: the Battle Tower
+      towerEnter(false);
       sfxPlay(SFX_TAP);
       return;
     }
@@ -5390,9 +5427,8 @@ struct TileGroup { uint8_t n; TileSection sec[5]; };
 static const TileGroup TILE_GROUP[] = {
   { 4, { { SCR_PLAYER, 0, PLAYER_PAGES, S_TRAINER }, { SCR_MEDALS, 0, 1, S_GOALS },
          { SCR_MEDALS, 1, 1, S_MEDALS_TAB }, { SCR_MEDALS, 2, 1, S_STONES } } },
-  { 5, { { SCR_EXPLORE, 0, 1, S_EXPLORE }, { SCR_ADVENTURE, 0, 1, S_ADVENTURE },
-         { SCR_ADVENTURE, 1, 1, S_ADV_JOURNAL }, { SCR_TOWER, 0, 1, S_TOWER },
-         { SCR_CHAL, 0, 1, S_WEEKLY } } },
+  { 4, { { SCR_EXPLORE, 0, 1, S_EXPLORE }, { SCR_ADVENTURE, 0, 1, S_ADVENTURE },
+         { SCR_ADVENTURE, 1, 1, S_ADV_JOURNAL }, { SCR_CHAL, 0, 1, S_WEEKLY } } },
 };
 static_assert(MEDALS_PAGES == 3 && ADV_PAGES == 2, "TILE_GROUP names each of these pages");
 #define TILE_GROUPS (int)(sizeof(TILE_GROUP) / sizeof(TILE_GROUP[0]))
@@ -5450,7 +5486,6 @@ static void tileGroupGo(int g, int pos) {
         advOpen = true; advPage = pg;
         if (was != SCR_ADVENTURE) advGotUntil = advMsgUntil = 0;
         break;
-      case SCR_TOWER: towerOpen = true; break;   // fork
       case SCR_CHAL: chalOpen = true; break;     // fork
       default: break;
     }
@@ -6440,7 +6475,7 @@ void renderTower() {
 void pickDefault(uint8_t cap);
 
 void towerTap(int16_t x, int16_t y) {
-  if (y >= TW_BACK_Y - 2) { uiTileGo(TILE_PET); return; }
+  if (y >= TW_BACK_Y - 2) { towerLeave(); sfxPlay(SFX_TAP); return; }   // back to the gyms
   if (!towerUnlocked()) return;
   if (x < TW_BTN_X - 6 || x > TW_BTN_X + TW_BTN_W + 6 || y < TW_BTN_Y - 6 || y > TW_BTN_Y + TW_BTN_H + 6) return;
   if (pet.isEgg() || !towerNextTeam()) { sfxPlay(SFX_DENY); return; }
@@ -14262,8 +14297,12 @@ void renderGyms() {
   }
   gfx->fillRoundRect(GYMBTN_X, GYMBTN_Y, GYMBTN_W, GYMBTN_H, 11, UI_BG_DAY);
   gfx->drawRoundRect(GYMBTN_X, GYMBTN_Y, GYMBTN_W, GYMBTN_H, 11, UI_INK);
-  uiDrawTextCenter(GYMBTN_X + GYMBTN_W / 2, GYMBTN_Y, GYMBTN_H, GYMBTN_W - 12,
-                   UIT_SMALL, UIT_TINY, T(S_LAN), UI_INK);
+  const char *gbl[2] = { T(S_LAN), T(S_TOWER) };   // fork: the pair in one size
+  const uint8_t gbt = uiUniformTier(UIT_SMALL, UIT_MICRO, gbl, 2, GYMBTN_W - 12);
+  uiDrawTextCenter(GYMBTN_X + GYMBTN_W / 2, GYMBTN_Y, GYMBTN_H, GYMBTN_W - 12, gbt, gbt, gbl[0], UI_INK);
+  gfx->fillRoundRect(GYMTWR_X, GYMBTN_Y, GYMBTN_W, GYMBTN_H, 11, UI_BG_DAY);
+  gfx->drawRoundRect(GYMTWR_X, GYMBTN_Y, GYMBTN_W, GYMBTN_H, 11, UI_INK);
+  uiDrawTextCenter(GYMTWR_X + GYMBTN_W / 2, GYMBTN_Y, GYMBTN_H, GYMBTN_W - 12, gbt, gbt, gbl[1], UI_INK);
   uiChrome();
   gfx->flush();
 }
@@ -14471,13 +14510,15 @@ static void renderRegionPick(uint8_t mode) {
     gfx->setCursor(CX - (int)strlen(rl) * 6, LANBTN_Y + 14);
     gfx->print(rl);
   }
-  if (forGyms) {
-    gfx->fillRoundRect(LANBTN_X, LANBTN_Y, LANBTN_W, LANBTN_H, 11, UI_BG_DAY);
-    gfx->drawRoundRect(LANBTN_X, LANBTN_Y, LANBTN_W, LANBTN_H, 11, UI_INK);
-    gfx->setTextColor(UI_INK);
-    gfx->setTextSize(2);
-    gfx->setCursor(CX - strlen(T(S_LAN)) * 6, LANBTN_Y + 14);
-    gfx->print(T(S_LAN));
+  if (forGyms) {   // fork: LAN BATTLE and TOWER
+    const int bx[2] = { RPLAN_X, RPTWR_X };
+    const char *lb[2] = { T(S_LAN), T(S_TOWER) };
+    const uint8_t tier = uiUniformTier(UIT_SMALL, UIT_MICRO, lb, 2, RPLAN_W - 12);
+    for (int b = 0; b < 2; b++) {
+      gfx->fillRoundRect(bx[b], LANBTN_Y, RPLAN_W, LANBTN_H, 11, UI_BG_DAY);
+      gfx->drawRoundRect(bx[b], LANBTN_Y, RPLAN_W, LANBTN_H, 11, UI_INK);
+      uiDrawTextCenter(bx[b] + RPLAN_W / 2, LANBTN_Y, LANBTN_H, RPLAN_W - 12, tier, tier, lb[b], UI_INK);
+    }
   }
   if (pages > 1) {                        // dots: which page of regions this is
     int total = pages * 16 - 8;

@@ -212,8 +212,9 @@ eperdeme; features live on their own branches and are merged in from there.
   - **Foe teams hold one item at most**: from level 30 a trainer's team may
     carry one, on a random member: (best level - 30) x 2 % (+20 on HARD), up
     to 85 %. `held_test` pins the battle effects and the storage.
-- **Battle Tower** (Outing stop, after the journal; port of vunguyen2712's,
-  MIT): opens once any region's champion has fallen. 3 vs 3, both sides at
+- **Battle Tower** (on the GYMS page: the TOWER button beside LAN BATTLE, on
+  the region chooser and the gym list, and back there when you leave; it is
+  no longer on the Outing rim; port of vunguyen2712's, MIT): opens once any region's champion has fallen. 3 vs 3, both sides at
   Lv.50, your creatures' own moves, no battle bag, no energy. Each floor's
   team is fixed by the run's seed, so the page shows exactly who is next (and
   what they hold: from floor 5 a Tower team may hold one item, 30% climbing to
@@ -224,7 +225,7 @@ eperdeme; features live on their own branches and are merged in from there.
     and 200, on a third TRAINER > MEDALS page and in a row on the Tower page.
     This fork's own art (`drawStone`), read off the best streak, so no new
     save. `tower_test` pins the floors, rewards, stones and rematches.
-- **Weekly challenge** (Outing stop, after the Tower; port of vunguyen2712's,
+- **Weekly challenge** (Outing stop, after the journal; port of vunguyen2712's,
   MIT): needs the clock and one badge. Each Monday a reached gym leader and a
   rule are drawn (one type only, a level cap, solo vs its ace, no held items,
   or exactly three vs its last three). The picker crosses out who the rule
@@ -240,7 +241,7 @@ eperdeme; features live on their own branches and are merged in from there.
   OUTING . GYMS . DEX` (the room is right of the pet; the pet screen reads
   `< PARTY  ROOM >`). TRAINER holds the trainer card (one badge page per region), then
   TODAY, MEDALS and the streak STONES; OUTING holds Explore, Adventure, its
-  Journal, the Battle Tower and the weekly challenge. The bag is one stop
+  Journal and the weekly challenge (the Battle Tower is on the gyms page). The bag is one stop
   further out than the party, which is checked more often.
   Drag along the edge of the screen (the rim) to move through a stop's sections,
   or tap the small `< NAME` / `NAME >` tabs either side of "tap: back". The page

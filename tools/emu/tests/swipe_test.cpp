@@ -61,12 +61,14 @@ uint8_t rpickModeNow();
 // never becomes a second copy of RPICK_PER_PAGE.
 static uint8_t RPICK_PER_PAGE_T(){ uint8_t n=rpickRegions(rpickModeNow()), p=rpickPageCount(rpickModeNow()); return (uint8_t)((n + p - 1) / p); }
 
+extern bool towerOpen, chalOpen, lanOpen;
 static int bad=0;
 static void clearAll(){
   gymPick=galleryPick=false;
   cardOpen=galleryOpen=clockOpen=kbOpen=menuOpen=partyOpen=partyPick=false;
   trainOpen=movePickOpen=battleOpen=gymOpen=playerOpen=medalsOpen=boxOpen=pickOpen=false;
   exploreOpen=advOpen=false;
+  towerOpen=chalOpen=false;
   bagOpen=false;
   partyDetail=0; boxSel=boxSwapFrom=0; boxJumpOpen=false;
 }
@@ -88,7 +90,6 @@ static void check(const char *name, bool *open, uint8_t *page){
 }
 uint8_t learnableFor(int16_t dex, uint8_t lvl, uint8_t *out, uint8_t max);
 
-extern bool towerOpen, chalOpen;
 int main(){
   setup();
   for (int i=0;i<4;i++) render();
@@ -134,17 +135,50 @@ int main(){
     onRim(1);
     const bool jour = advOpen && advPage == 1 && uiGroupSection() == 2;
     onRim(1);
-    const bool tower = towerOpen && !advOpen && uiGroupSection() == 3;
-    onRim(1);
-    const bool weekly = chalOpen && !towerOpen && uiGroupSection() == 4;
+    const bool weekly = chalOpen && !advOpen && !towerOpen && uiGroupSection() == 3 && uiGroupSections() == 4;
     for (int i = 0; i < 4; i++) onRim(1);
-    const bool oEnd = chalOpen;
+    const bool oEnd = chalOpen && !towerOpen;
     for (int i = 0; i < 8; i++) onRim(-1);
     const bool oStart = exploreOpen && !advOpen && !towerOpen && !chalOpen;
-    if (!adv || !jour || !tower || !weekly || !oEnd || !oStart) {
-      printf("FAIL  outing     rim does not run explore -> adventure -> journal -> tower -> weekly and clamp (%d%d%d%d%d%d)\n",
-             adv, jour, tower, weekly, oEnd, oStart); bad++;
-    } else printf("PASS  %-10s the rim runs explore, adventure, journal, tower, weekly, and clamps\n", "outing");
+    if (!adv || !jour || !weekly || !oEnd || !oStart) {
+      printf("FAIL  outing     rim does not run explore -> adventure -> journal -> weekly and clamp (%d%d%d%d%d)\n",
+             adv, jour, weekly, oEnd, oStart); bad++;
+    } else printf("PASS  %-10s the rim runs explore, adventure, journal, weekly (no tower), and clamps\n", "outing");
+  }
+  {   // fork: the Battle Tower lives on the gyms page, beside LAN BATTLE
+    int fails = 0;
+    // the gym list: LAN BATTLE left, TOWER right, along the foot (y 380..424)
+    clearAll(); gymOpen=true; gymPick=false; gymRegion=0; gymPage=0;
+    render();
+    onTap(233 + 5 + 63, 402);
+    if (!towerOpen || gymOpen) { printf("FAIL  tower      TOWER on the gym list did not open it\n"); fails++; }
+    if (uiTileIndex() >= 0) { printf("FAIL  tower      the tower is still a stop on the axis\n"); fails++; }
+    render();
+    onTap(233, 406 + 20);   // its back pill
+    if (towerOpen || !gymOpen || gymPick) { printf("FAIL  tower      back did not return to the gym list\n"); fails++; }
+    onTap(233 + 5 + 63, 402);
+    onSwipeV(1);
+    if (towerOpen || !gymOpen || gymPick) { printf("FAIL  tower      swipe down did not return to the gym list\n"); fails++; }
+    onTap(233 + 5 + 63, 402);
+    onSwipe(1);
+    if (towerOpen || !gymOpen) { printf("FAIL  tower      a sideways swipe did not back out to the gyms\n"); fails++; }
+    onTap(233 - 5 - 63, 402);
+    if (towerOpen || gymOpen) { printf("FAIL  tower      LAN BATTLE is not where it was (left)\n"); fails++; }
+    // the gyms' region chooser: the same pair, at y 336..380
+    clearAll(); lanOpen=false; gymOpen=true; gymPick=true;
+    render();
+    onTap(233 + 5 + 70, 358);
+    if (!towerOpen) { printf("FAIL  tower      TOWER on the region chooser did not open it\n"); fails++; }
+    onSwipeV(1);
+    if (towerOpen || !gymOpen || !gymPick) { printf("FAIL  tower      back did not return to the region chooser\n"); fails++; }
+    // and nowhere else: no swipe through OUTING reaches it
+    clearAll(); exploreOpen=true;
+    bool seen = false;
+    for (int i = 0; i < 8; i++) { onRim(1); seen |= towerOpen; }
+    if (seen) { printf("FAIL  tower      the OUTING rim still reaches it\n"); fails++; }
+    if (!fails) printf("PASS  %-10s only from TOWER beside LAN BATTLE; back returns to the gyms\n", "tower");
+    bad += fails;
+    clearAll(); lanOpen=false;
   }
   clearAll(); partyOpen=true; boxOpen=true;       check("box",      &boxOpen,      &boxPage);
   {
