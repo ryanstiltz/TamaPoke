@@ -40,6 +40,12 @@ enum : uint8_t {
   // table (wild and gym wins, step goals), as rare as a Hyper Potion; and on an
   // Adventure trip of 30 minutes or more to any site.
   IT_JUDGELENS,
+  // Fork: held items (see HELD_* below). A creature holds one and it works by
+  // itself in a battle. ORAN and LUM BERRY above can be held too.
+  IT_SITRUSBERRY,
+  IT_LEFTOVERS,
+  IT_FOCUSSASH,
+  IT_QUICKCLAW,
   ITEM_COUNT,
 };
 
@@ -50,6 +56,7 @@ enum ItemCategory : uint8_t {
   IC_TRAIN,      // permanently raises one training stat, out of battle
   IC_CARE,       // fork: feeds, treats or cleans the pet, out of battle
   IC_JUDGE,      // fork: unlocks the JUDGE page for one creature, out of battle
+  IC_HOLD,       // fork: only ever held (HELD_*): it does nothing from the bag
 };
 
 // What an IC_CARE item does; its param. Pet::useCareItem() applies them.
@@ -122,6 +129,10 @@ static const ItemEntry ITEM_TBL[ITEM_COUNT] = {
   { "SOAP",         IC_CARE,  CARE_SOAP,              0, 8 },
   { "SPONGE",       IC_CARE,  CARE_SPONGE,            0, 5 },
   { "JUDGE LENS",   IC_JUDGE, 0,                      0, 4 },
+  { "SITRUS BERRY", IC_HOLD,  0,                      0, 5 },
+  { "LEFTOVERS",    IC_HOLD,  0,                      0, 1 },
+  { "FOCUS SASH",   IC_HOLD,  0,                      0, 2 },
+  { "QUICK CLAW",   IC_HOLD,  0,                      0, 2 },
 };
 
 // What each item is, for the bag's info card. English, like the names. The
@@ -147,6 +158,10 @@ static const char *const ITEM_DESC[ITEM_COUNT] = {
   "A squirt bottle of soap. A full bath that it enjoys.",
   "A soft sponge. A gentle wash that builds your bond.",
   "A judge's lens. Reads one Pokemon's hidden potential.",
+  "A tangy berry. Held, it restores HP when its holder is hurt.",
+  "Leftover food. Held, it restores a little HP every turn.",
+  "A sturdy sash. Held, it survives a knockout from full HP.",
+  "A light claw. Held, it sometimes lets its holder move first.",
 };
 
 inline bool itemValid(ItemKey k) { return k > ITEM_NONE && k < ITEM_COUNT; }
@@ -168,5 +183,35 @@ inline bool itemUsableInField(ItemKey k) {
 // sim, so it stays out of the battle bag, and so does care.
 inline bool itemUsableInBattle(ItemKey k) {
   return itemValid(k) && itemEntry(k).category != IC_TRAIN && itemEntry(k).category != IC_CARE &&
-         itemEntry(k).category != IC_JUDGE;
+         itemEntry(k).category != IC_JUDGE && itemEntry(k).category != IC_HOLD;
+}
+
+// ---------- held items (fork) ----------
+// The design and the numbers follow vunguyen2712's TamaPoke (MIT): one item a
+// creature, working by itself in a fight. A berry or the sash is used up when
+// it fires (gone from the stored creature too); LEFTOVERS and the QUICK CLAW are
+// never spent. A held ORAN or LUM BERRY only ever does its battle part: the care
+// effects (Pet::useCareItem) come from using one from the bag.
+//
+// A creature stores WHICH of these it holds as a 3-bit index (party.h,
+// PM_HELD_*), so this table is APPEND-ONLY too, and at most 7 long.
+static const ItemKey HELD_ITEMS[] = { ITEM_NONE, IT_ORANBERRY, IT_SITRUSBERRY, IT_LUMBERRY,
+                                      IT_LEFTOVERS, IT_FOCUSSASH, IT_QUICKCLAW };
+#define HELD_KINDS (sizeof(HELD_ITEMS) / sizeof(HELD_ITEMS[0]))
+static_assert(HELD_KINDS <= 8, "a held item is stored in 3 bits");
+#define HELD_ORAN_HP 20        // a held ORAN BERRY heals this much, once, at half HP or below
+#define HELD_SITRUS_PCT 25     // a SITRUS BERRY a quarter of the holder's HP
+#define HELD_LEFTOVERS_DIV 16  // LEFTOVERS 1/16 of it a turn
+#define HELD_CLAW_PCT 20       // the QUICK CLAW's chance to go first
+
+inline uint8_t heldIndexOf(ItemKey k) {
+  for (uint8_t i = 1; i < HELD_KINDS; i++)
+    if (HELD_ITEMS[i] == k) return i;
+  return 0;
+}
+inline ItemKey heldItemAt(uint8_t i) { return i < HELD_KINDS ? HELD_ITEMS[i] : ITEM_NONE; }
+inline bool itemHoldable(ItemKey k) { return k != ITEM_NONE && heldIndexOf(k) != 0; }
+// Spent when it fires: the berries and the sash.
+inline bool heldConsumable(ItemKey k) {
+  return k == IT_ORANBERRY || k == IT_SITRUSBERRY || k == IT_LUMBERRY || k == IT_FOCUSSASH;
 }

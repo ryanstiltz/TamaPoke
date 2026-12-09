@@ -156,6 +156,9 @@ eperdeme; features live on their own branches and are merged in from there.
     mess); Sweet Heart, the next training session's gain +25% (rounded up,
     once); Sweet Apple, +15 energy too. Running effects show as small badges
     under the step pill; they run down a minute at a time, live and while away.
+    A timed badge has a ring that empties as its time runs out, and tapping
+    the row opens a card naming each effect in words with its minutes left
+    (`drawCareBuffInfo`); any tap closes it.
   - a packed lunch: any food item eaten in the half hour before an Adventure
     adds 25 / 15 points to its extra-find chances (a half-hour trip's average
     extras 0.72 -> 1.15); a Sponge used in the half hour before shortens that
@@ -170,6 +173,47 @@ eperdeme; features live on their own branches and are merged in from there.
   The effects live in a v9 player checkpoint (116 bytes; a v8 save loads with
   none running). `care_test` pins the items, effects, favourite, guard, lunch
   and Sponge; `release_test` the hold; `powerloss_test` the v8 -> v9 load.
+- **Held items** (branch `battle-tower`, ported from vunguyen2712/TamaPoke,
+  MIT): SITRUS BERRY, LEFTOVERS, FOCUS SASH and QUICK CLAW join the bag (rare
+  drops, and Tower / weekly prizes), and those four plus ORAN and LUM BERRY
+  can be held, one per creature. A held ORAN or SITRUS heals at half HP (20 HP
+  / a quarter), LUM cures a status or confusion, both once a battle; LEFTOVERS
+  heals a sixteenth a turn; FOCUS SASH survives one KO from full HP; QUICK
+  CLAW goes first 20% of the time. A held ORAN or LUM does ONLY its battle
+  effect; its care effect is for the bag's USE. The item is stored in three
+  spare bits of `PartyMon::berryKnown` (`PM_HELD_MASK`), so the 52-byte record
+  and the save do not change. The bag card of a holdable item has USE | GIVE,
+  GIVE opens a grid of your creatures (tap one to give, swap, or take back),
+  and the bag's last page, HELD ITEMS, shows who holds what. A spent berry or
+  sash is taken off the creature after the fight; releasing one returns its
+  item to the bag. Battle plates show the item, and the log says when it fires.
+  - **Foe teams hold one item at most**: from level 30 a trainer's team may
+    carry one, on a random member: (best level - 30) x 2 % (+20 on HARD), up
+    to 85 %. `held_test` pins the battle effects and the storage.
+- **Battle Tower** (Outing stop, after the journal; port of vunguyen2712's,
+  MIT): opens once any region's champion has fallen. 3 vs 3, both sides at
+  Lv.50, your creatures' own moves, no battle bag, no energy. Each floor's
+  team is fixed by the run's seed, so the page shows exactly who is next (and
+  what they hold: from floor 5 a Tower team may hold one item, 30% climbing to
+  90%). Rewards every 7th win, a held item every 14th. RUN or a loss ends the
+  run; the best streak is kept. A power cut mid-floor just replays the floor.
+  - **Streak stones**: nine cut gems (AMBER, JADE, AZURE, ROSE, TOPAZ, ONYX,
+    OPAL, AURORA, PRISM) for a best streak of 5, 10, 20, 35, 50, 75, 100, 150
+    and 200, on a third TRAINER > MEDALS page and in a row on the Tower page.
+    This fork's own art (`drawStone`), read off the best streak, so no new
+    save. `tower_test` pins the floors, rewards, stones and rematches.
+- **Weekly challenge** (Outing stop, after the Tower; port of vunguyen2712's,
+  MIT): needs the clock and one badge. Each Monday a reached gym leader and a
+  rule are drawn (one type only, a level cap, solo vs its ace, no held items,
+  or exactly three vs its last three). The picker crosses out who the rule
+  turns away. One win a week pays 3 ULTRA BALL and a held item that rotates
+  by week; losing can be retried. No battle bag, no energy. `challenge_test`.
+- **Gym rematches** (port of vunguyen2712's, MIT): once a region's champion
+  falls on EASY, the gym list's EASY / HARD pill gains a third setting,
+  REMATCH: each leader again, levels x5/4 + 10, evolved where the level
+  allows and filled to six with their type, in order, never a badge. The
+  battle bag is allowed. Wins pay a berry (and balls or LEFTOVERS the first
+  time) and train the creatures that fought, as gyms do.
 - **Grouped swipe row**: seven stops, `TRAINER . PARTY . BAG . [PET] . OUTING .
   GYMS . DEX`. TRAINER holds the trainer card (one badge page per region), then
   TODAY, then MEDALS; OUTING holds Explore, then Adventure, then its Journal.

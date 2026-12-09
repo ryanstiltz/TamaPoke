@@ -46,6 +46,10 @@ ICONS = [
     ("IT_SOAP", "key-item/squirt-bottle"),
     ("IT_SPONGE", "key-item/fashion-case"),
     ("IT_JUDGELENS", "hold-item/wide-lens"),
+    ("IT_SITRUSBERRY", "berry/sitrus"),
+    ("IT_LEFTOVERS", "hold-item/leftovers"),
+    ("IT_FOCUSSASH", "hold-item/focus-sash"),
+    ("IT_QUICKCLAW", "hold-item/quick-claw"),
 ]
 
 

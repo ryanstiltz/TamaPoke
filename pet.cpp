@@ -539,6 +539,7 @@ void Pet::newEgg() {
   farewellDone = false;
   judged = false;
   careFavKnown = false;
+  held = ITEM_NONE;
   save();
 }
 
@@ -1002,6 +1003,7 @@ void Pet::reviveFrom(const PartyMon &m) {
   farewellDone = m.farewellDone();
   judged = m.judged();
   careFavKnown = m.careFav();
+  held = m.held();
   weight = 0;
   fullness = joy = energy = 80;
   hygiene = 100;
@@ -1044,6 +1046,7 @@ PartyMon Pet::toPartyMon() const {
   m.weight = weight;
   m.bond = bond;
   m.berryKnown = (berryKnown ? PM_BERRY : 0) | (farewellDone ? PM_FAREWELL : 0) | (judged ? PM_JUDGED : 0) | (careFavKnown ? PM_CAREFAV : 0);
+  m.setHeld(held);                   // fork: its held item goes with it
   m.careMistakes = careMistakes;
   m.evoDeclinedLv = evoDeclinedLv;
   m.lastLearnLevel = lastLearnLevel;
@@ -1073,6 +1076,7 @@ void Pet::switchTo(const PartyMon &m) {
   farewellDone = m.farewellDone();   // a spent farewell stays spent
   judged = m.judged();               // and a judged one stays judged
   careFavKnown = m.careFav();        // fork: and what it was found to love
+  held = m.held();                   // fork: and what it holds
   clearCareBuffs();                  // fork: effects were the last one's
   mistakeCooldown = 0;
   sleeping = false;
@@ -1954,6 +1958,7 @@ void Pet::hatch() {
   farewellDone = false;
   judged = false;
   careFavKnown = false;
+  held = ITEM_NONE;  // fork: the last one took its item with it
   clearCareBuffs();  // fork: a new egg starts with nothing running
   bond = 0;          // vinculo, medallas y nombre son del individuo
   medals = 0;
@@ -2565,7 +2570,8 @@ bool Pet::saveCoreSnapshot() {
   snapshot.trAtk = trAtk; snapshot.trDef = trDef; snapshot.trSpe = trSpe;
   memcpy(snapshot.moves, moves, sizeof(moves));
   snapshot.lastLearnLevel = lastLearnLevel;
-  snapshot.berryKnown = (berryKnown ? PM_BERRY : 0) | (farewellDone ? PM_FAREWELL : 0) | (judged ? PM_JUDGED : 0) | (careFavKnown ? PM_CAREFAV : 0);
+  snapshot.berryKnown = (berryKnown ? PM_BERRY : 0) | (farewellDone ? PM_FAREWELL : 0) | (judged ? PM_JUDGED : 0) | (careFavKnown ? PM_CAREFAV : 0) |
+                        (uint8_t)(heldIndexOf(held) << PM_HELD_SHIFT);   // fork
   snapshot.shiny = shiny;
   snapshot.eggShiny = eggShiny; snapshot.starterPick = starterPick;
   snapshot.evoPen = evoPen; snapshot.sleepAuto = sleepAuto;
@@ -2686,6 +2692,7 @@ bool Pet::loadCoreSnapshot() {
   farewellDone = (snapshot.berryKnown & PM_FAREWELL) != 0;
   judged = (snapshot.berryKnown & PM_JUDGED) != 0;
   careFavKnown = (snapshot.berryKnown & PM_CAREFAV) != 0;
+  held = heldItemAt((snapshot.berryKnown & PM_HELD_MASK) >> PM_HELD_SHIFT);   // fork
   shiny = snapshot.shiny != 0;
   eggShiny = snapshot.eggShiny != 0; starterPick = snapshot.starterPick != 0;
   evoPen = snapshot.evoPen; sleepAuto = snapshot.sleepAuto;

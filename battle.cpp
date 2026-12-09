@@ -26,6 +26,7 @@ void combatantFromPet(Combatant &c, const Pet &p, uint8_t levelCap) {
     party.defOf(stats), party.spaOf(stats), party.spdOf(stats), party.speOf(stats));
   for (int i = 0; i < MOVE_SLOTS; i++) c.moves[i] = p.moves[i];
   c.shiny = p.shiny;
+  c.held = itemHoldable(p.held) ? p.held : ITEM_NONE;   // holder: the caller's to say
   const char *nm = p.nick[0] ? p.nick : DEX_TBL[p.speciesId].name;
   snprintf(c.name, sizeof(c.name), "%s", nm);
 }
@@ -35,6 +36,7 @@ void combatantFromParty(Combatant &c, const PartyMon &m) {
        party.spaOf(m), party.spdOf(m), party.speOf(m));
   for (int i = 0; i < MOVE_SLOTS; i++) c.moves[i] = m.moves[i];
   c.shiny = m.shiny != 0;
+  c.held = m.held();   // the caller says whose it is (holder), if anyone's
   const char *nm = m.nick[0] ? m.nick : DEX_TBL[m.dex].name;
   snprintf(c.name, sizeof(c.name), "%s", nm);
 }
@@ -96,12 +98,21 @@ uint16_t battleDamage(const Combatant &atk, const Combatant &def, uint8_t mv,
 // ---------- turn order ----------
 
 bool battleMovesFirst(const Combatant &a, uint8_t ma,
-                      const Combatant &b, uint8_t mb) {
+                      const Combatant &b, uint8_t mb, uint8_t *claw) {
+  if (claw) *claw = 0;
   int pa = (ma && ma < MOVE_COUNT && MOVE_TBL[ma].effect == EF_PRIORITY)
                ? MOVE_TBL[ma].param : 0;
   int pb = (mb && mb < MOVE_COUNT && MOVE_TBL[mb].effect == EF_PRIORITY)
                ? MOVE_TBL[mb].param : 0;
   if (pa != pb) return pa > pb;
+  // QUICK CLAW: inside the same priority bracket a lucky roll goes first,
+  // whatever the speeds. Both firing cancel out. Never spent.
+  const bool qa = a.held == IT_QUICKCLAW && !a.fainted() && (int)random(100) < HELD_CLAW_PCT;
+  const bool qb = b.held == IT_QUICKCLAW && !b.fainted() && (int)random(100) < HELD_CLAW_PCT;
+  if (qa != qb) {
+    if (claw) *claw = qa ? 1 : 2;
+    return qa;
+  }
   uint16_t sa = effStat(a, SI_SPE), sb = effStat(b, SI_SPE);
   if (sa != sb) return sa > sb;
   return random(2) == 0;               // a genuine speed tie is a coin flip
@@ -127,6 +138,43 @@ static void heal(Combatant &c, uint16_t amount) {
   c.hp = v > c.maxHp ? c.maxHp : (uint16_t)v;
 }
 
+// ---------- held items (fork) ----------
+
+static void itemFired(Combatant &c, ItemKey &slot) {
+  c.itemUsed = true;
+  slot = c.held;
+}
+
+// A berry at half HP or below: ORAN heals HELD_ORAN_HP, SITRUS a quarter. LUM
+// cures a status or confusion. Each once a battle. `slot` is where the TurnLog
+// records it (atkItem or defItem).
+static void checkBerry(Combatant &c, ItemKey &slot) {
+  if (c.itemUsed || c.fainted()) return;
+  if (c.held == IT_LUMBERRY) {
+    if (c.ailment == AIL_NONE && !c.confuseTurns) return;
+    c.ailment = AIL_NONE;
+    c.ailTurns = 0;
+    c.confuseTurns = 0;
+    itemFired(c, slot);
+    return;
+  }
+  if (c.held != IT_ORANBERRY && c.held != IT_SITRUSBERRY) return;
+  if ((uint32_t)c.hp * 2 > c.maxHp || c.hp >= c.maxHp) return;
+  const uint16_t amt = c.held == IT_ORANBERRY ? HELD_ORAN_HP
+                                              : (uint16_t)((uint32_t)c.maxHp * HELD_SITRUS_PCT / 100);
+  heal(c, amt ? amt : 1);
+  itemFired(c, slot);
+}
+
+// FOCUS SASH: a hit that would knock out a creature at FULL HP leaves it at 1.
+// Checked per hit, so a multi-hit move's second strike still lands.
+static uint16_t sashCap(Combatant &c, uint16_t dmg, ItemKey &slot) {
+  if (c.held != IT_FOCUSSASH || c.itemUsed) return dmg;
+  if (c.hp != c.maxHp || c.hp < 2 || dmg < c.hp) return dmg;
+  itemFired(c, slot);
+  return c.hp - 1;
+}
+
 void battleAct(Combatant &atk, Combatant &def, uint8_t mv, TurnLog &log) {
   log = TurnLog();
   log.move = mv;
@@ -149,9 +197,11 @@ void battleAct(Combatant &atk, Combatant &def, uint8_t mv, TurnLog &log) {
     if (random(100) < 33) {               // hits itself instead
       uint16_t self = (2UL * atk.level / 5 + 2) * 40 *
                           atk.base[SI_ATK] / (atk.base[SI_DEF] ? atk.base[SI_DEF] : 1) / 50 + 2;
+      self = sashCap(atk, self, log.atkItem);
       hurt(atk, self);
       log.hurtSelf = true;
       log.damage = self;
+      checkBerry(atk, log.atkItem);
       return;
     }
   }
@@ -195,6 +245,7 @@ void battleAct(Combatant &atk, Combatant &def, uint8_t mv, TurnLog &log) {
   for (uint8_t h = 0; h < hits; h++) {
     bool crit = random(16) == 0;                 // ~6%, the series' base rate
     uint16_t d = battleDamage(atk, def, mv, crit, (uint8_t)(217 + random(39)));
+    d = sashCap(def, d, log.defItem);
     total += d;
     if (crit) log.crit = true;
     hurt(def, d);
@@ -229,6 +280,9 @@ void battleAct(Combatant &atk, Combatant &def, uint8_t mv, TurnLog &log) {
       }
     }
   }
+  // Berries after everything this action did: the hit, recoil, the status.
+  checkBerry(def, log.defItem);
+  checkBerry(atk, log.atkItem);
   log.targetFainted = def.fainted();
 }
 
@@ -245,6 +299,15 @@ void battleEndTurn(Combatant &c, TurnLog &log) {
     log.inflicted = c.ailment;
     log.targetFainted = c.fainted();
   }
+  if (c.fainted()) return;
+  // LEFTOVERS: 1/HELD_LEFTOVERS_DIV of its HP a turn, never spent. Reported
+  // only when it restored something, so a holder at full HP does not chatter.
+  if (c.held == IT_LEFTOVERS && c.hp < c.maxHp) {
+    const uint16_t amt = c.maxHp / HELD_LEFTOVERS_DIV;
+    heal(c, amt ? amt : 1);
+    log.atkItem = IT_LEFTOVERS;
+  }
+  checkBerry(c, log.atkItem);   // the chip may have taken it to half
 }
 
 // ---------- move choice ----------

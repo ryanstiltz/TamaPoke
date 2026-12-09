@@ -290,6 +290,7 @@ public:
   bool judged = false;   // fork: its JUDGE page is open (PM_JUDGED in a record)
   // Fork: care items' lasting effects (minutes left; player state, v9) and flags.
   bool careFavKnown = false;        // found its favourite care item (PM_CAREFAV)
+  ItemKey held = ITEM_NONE;         // fork: the item it holds (PM_HELD_*; HELD_ITEMS)
   uint8_t buffLum = 0, buffOran = 0, buffSoap = 0;
   uint8_t lunchMin = 0, spongeMin = 0;
   uint8_t careFlags = 0;            // CF_*

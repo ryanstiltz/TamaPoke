@@ -88,6 +88,7 @@ static void check(const char *name, bool *open, uint8_t *page){
 }
 uint8_t learnableFor(int16_t dex, uint8_t lvl, uint8_t *out, uint8_t max);
 
+extern bool towerOpen, chalOpen;
 int main(){
   setup();
   for (int i=0;i<4;i++) render();
@@ -108,7 +109,7 @@ int main(){
   {
     int uiGroupSections(); int uiGroupSection();
     clearAll(); playerOpen=true;
-    const int PP = uiRimPages() - 2;   // the badge pages; today and medals are one each
+    const int PP = uiRimPages() - 3;   // the badge pages; today, medals and stones are one each
     clearAll(); playerOpen=true; playerPage=0;
     for (int i = 0; i < PP - 1; i++) onRim(1);
     const bool lastBadge = playerOpen && playerPage == PP - 1 && uiGroupSection() == 0;
@@ -116,28 +117,34 @@ int main(){
     const bool today = medalsOpen && !playerOpen && medalsPage == 0 && uiGroupSection() == 1;
     onRim(1);
     const bool medals = medalsOpen && medalsPage == 1 && uiGroupSection() == 2;
+    onRim(1);
+    const bool stones = medalsOpen && medalsPage == 2 && uiGroupSection() == 3;
     for (int i = 0; i < 4; i++) onRim(1);
-    const bool clampEnd = medalsOpen && medalsPage == 1;
-    for (int i = 0; i < 12; i++) onRim(-1);
-    const bool clampStart = playerOpen && playerPage == 0 && uiGroupSections() == 3;
-    if (!lastBadge || !today || !medals || !clampEnd || !clampStart) {
-      printf("FAIL  trainer    rim does not run badges -> today -> medals and clamp (%d%d%d%d%d)\n",
-             lastBadge, today, medals, clampEnd, clampStart); bad++;
-    } else printf("PASS  %-10s the rim runs the badges, then today, then medals, and clamps\n", "trainer");
+    const bool clampEnd = medalsOpen && medalsPage == 2;
+    for (int i = 0; i < 14; i++) onRim(-1);
+    const bool clampStart = playerOpen && playerPage == 0 && uiGroupSections() == 4;
+    if (!lastBadge || !today || !medals || !stones || !clampEnd || !clampStart) {
+      printf("FAIL  trainer    rim does not run badges -> today -> medals -> stones and clamp (%d%d%d%d%d%d)\n",
+             lastBadge, today, medals, stones, clampEnd, clampStart); bad++;
+    } else printf("PASS  %-10s the rim runs the badges, today, medals, stones, and clamps\n", "trainer");
 
     clearAll(); exploreOpen=true;
     onRim(1);
     const bool adv = advOpen && !exploreOpen && advPage == 0 && uiGroupSection() == 1;
     onRim(1);
     const bool jour = advOpen && advPage == 1 && uiGroupSection() == 2;
+    onRim(1);
+    const bool tower = towerOpen && !advOpen && uiGroupSection() == 3;
+    onRim(1);
+    const bool weekly = chalOpen && !towerOpen && uiGroupSection() == 4;
     for (int i = 0; i < 4; i++) onRim(1);
-    const bool oEnd = advOpen && advPage == 1;
-    for (int i = 0; i < 6; i++) onRim(-1);
-    const bool oStart = exploreOpen && !advOpen;
-    if (!adv || !jour || !oEnd || !oStart) {
-      printf("FAIL  outing     rim does not run explore -> adventure -> journal and clamp (%d%d%d%d)\n",
-             adv, jour, oEnd, oStart); bad++;
-    } else printf("PASS  %-10s the rim runs explore, then adventure, then the journal, and clamps\n", "outing");
+    const bool oEnd = chalOpen;
+    for (int i = 0; i < 8; i++) onRim(-1);
+    const bool oStart = exploreOpen && !advOpen && !towerOpen && !chalOpen;
+    if (!adv || !jour || !tower || !weekly || !oEnd || !oStart) {
+      printf("FAIL  outing     rim does not run explore -> adventure -> journal -> tower -> weekly and clamp (%d%d%d%d%d%d)\n",
+             adv, jour, tower, weekly, oEnd, oStart); bad++;
+    } else printf("PASS  %-10s the rim runs explore, adventure, journal, tower, weekly, and clamps\n", "outing");
   }
   clearAll(); partyOpen=true; boxOpen=true;       check("box",      &boxOpen,      &boxPage);
   {

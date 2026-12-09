@@ -38,7 +38,7 @@ async function main() {
   await mkdir(sketch);
   for (const file of await readdir(root))
     if (file.endsWith('.h') || ['pet.cpp', 'party.cpp', 'inventory.cpp', 'i18n.cpp', 'save.cpp', 'nvsinfo.cpp', 'steps.cpp',
-      ...(suites.length ? ['gbsynth.cpp', 'battle.cpp', 'link.cpp', 'wild.cpp'] : [])].includes(file))
+      ...(suites.length ? ['gbsynth.cpp', 'battle.cpp', 'link.cpp', 'wild.cpp', 'tower.cpp', 'challenge.cpp'] : [])].includes(file))
       await cp(join(root, file), join(sketch, file));
   await cp(join(root, 'partitions.csv'), join(sketch, 'partitions.csv'));
   await cp(join(here, suites.length ? 'native/suite.ino' : 'native/native.ino'), join(sketch, 'native.ino'));

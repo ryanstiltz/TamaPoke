@@ -28,8 +28,18 @@ struct Combatant {
   uint8_t charging = 0;      // EF_CHARGE move already wound up
   bool shiny = false;        // which sprite variant to stream
   char name[12] = "";
+  // Fork: its held item (items.h, HELD_ITEMS), ported from vunguyen2712's
+  // TamaPoke (MIT). `itemUsed` makes a once-a-battle item fire only once and
+  // stays with this copy through switches. `holder` is the stored creature it
+  // was built from (0 the live pet, 1..6 a party slot), so a spent berry can be
+  // taken off THAT creature; -1 for foes and link fights, which have no store.
+  ItemKey held = ITEM_NONE;
+  bool itemUsed = false;
+  int8_t holder = -1;
 
   bool fainted() const { return hp == 0; }
+  // what it still has: a spent berry or sash is gone
+  ItemKey heldNow() const { return itemUsed && heldConsumable(held) ? ITEM_NONE : held; }
 };
 
 void combatantFromPet(Combatant &c, const Pet &p, uint8_t levelCap = 0);
@@ -52,6 +62,10 @@ struct TurnLog {
   bool charged = false;    // spent the turn winding up
   bool healed = false;
   bool targetFainted = false;
+  // Fork: a held item that fired during this action, on either side, for the
+  // narration. In battleEndTurn() it is the creature's own (atkItem).
+  ItemKey atkItem = ITEM_NONE;
+  ItemKey defItem = ITEM_NONE;
 };
 
 uint16_t stagedStat(uint16_t base, int8_t stage);
@@ -59,14 +73,17 @@ uint16_t battleDamage(const Combatant &atk, const Combatant &def, uint8_t mv,
                       bool crit, uint8_t roll);
 
 // True if `a` using `ma` acts before `b` using `mb`. Priority first, then the
-// staged speed, and paralysis halves it.
+// staged speed, and paralysis halves it. Fork: inside one priority bracket a
+// held QUICK CLAW has HELD_CLAW_PCT to go first whatever the speeds; `claw`,
+// if given, says whose fired (1 = a, 2 = b, 0 = neither).
 bool battleMovesFirst(const Combatant &a, uint8_t ma,
-                      const Combatant &b, uint8_t mb);
+                      const Combatant &b, uint8_t mb, uint8_t *claw = nullptr);
 
 // One creature's action. Applies damage, ailments, stat stages and recoil.
 void battleAct(Combatant &atk, Combatant &def, uint8_t mv, TurnLog &log);
 
-// Burn and poison chip damage, applied to one creature after both have acted.
+// Burn and poison chip damage, applied to one creature after both have acted,
+// then (fork) LEFTOVERS, and a berry if the chip took it to half.
 void battleEndTurn(Combatant &c, TurnLog &log);
 
 // Picks the attacker's move. `smart` is what separates hard mode from easy:

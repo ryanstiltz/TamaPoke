@@ -10,6 +10,10 @@
 #include "battle.h"
 #include "audio.h"
 #include "inventory.h"
+#include "tower.h"
+#include "challenge.h"
+#include "trainers.h"
+#include "deadline.h"
 void openJukebox();
 extern uint8_t jukePage;
 #include <chrono>
@@ -267,6 +271,40 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   else if (!strcmp(screen, "today"))  { medalsOpen = true; medalsPage = 0; }
   else if (!strcmp(screen, "medals") || !strcmp(screen, "medals2")) {
     pet.medals = 0x5B; pet.totalMedals = 12; medalsOpen = true; medalsPage = 1;
+  }
+  else if (!strcmp(screen, "stones")) {   // fork: the streak stones, five earned
+    extern uint8_t medalsPage; medalsOpen = true; medalsPage = 2;
+    towerClearAll();
+    for (int i = 0; i < 52; i++) towerWin(nullptr);
+    towerLoss();
+    for (int i = 0; i < 9; i++) towerWin(nullptr);
+  }
+  else if (!strcmp(screen, "tower") || !strcmp(screen, "towerlocked")) {   // fork
+    extern bool towerOpen;
+    towerOpen = true;
+    towerClearAll();
+    if (!strcmp(screen, "tower")) {
+      pet.winBadge(0, TRAINER_COUNT - 1, false);
+      towerStartRun(77);
+      for (int i = 0; i < 11; i++) towerWin(nullptr);
+    }
+  }
+  else if (!strcmp(screen, "weekly")) {   // fork
+    extern bool chalOpen;
+    chalOpen = true;
+    for (int i = 0; i < 4; i++) pet.winBadge(0, i, false);
+  }
+  else if (!strcmp(screen, "buffs") || !strcmp(screen, "buffinfo")) {   // fork: the care badges
+    pet.buffLum = 90; pet.buffOran = 30; pet.careFlags |= CF_GUARD | CF_SWEET;
+    if (!strcmp(screen, "buffinfo")) { extern uint64_t buffInfoUntil; buffInfoUntil = deadlineIn(60000); }
+  }
+  else if (!strcmp(screen, "bagheld")) {   // fork: the bag's HELD ITEMS page
+    extern uint8_t bagPage; uint8_t bagPages();
+    bag.add(IT_LEFTOVERS, 1); bag.add(IT_SITRUSBERRY, 2);
+    pet.held = IT_QUICKCLAW;
+    PartyMon m; m.dex = 6; m.level = 40; m.setHeld(IT_FOCUSSASH); party.replaceAt(0, m);
+    PartyMon m2; m2.dex = 25; m2.level = 22; party.replaceAt(1, m2);
+    bagOpen = true; bagPage = bagPages() - 1;
   }
   else if (!strcmp(screen, "progress")){cardOpen = true; cardPage = 4; }
   else if (!strcmp(screen, "gallery")) {
