@@ -46,10 +46,11 @@ eperdeme; features live on their own branches and are merged in from there.
     rounds: against an equal, doing nothing never wins, steady tapping wins
     about 70%, and bracing its surges as well about 98%; against one 1.5x as
     strong a well-played round is about a coin flip, and twice as strong about
-    1 in 5. The hardest Attack game pays the most: a lost round is 5 points, a
-    won one 14 times the opponent's worth (its Attack and HP against yours,
-    0.5x..2x), and winning the bout adds 10 times it (lose 0-2: +4, lose 1-2:
-    +8, win 2-0: +13, win 2-1: +15 against an equal).
+    1 in 5. The hardest Attack game, and some opponents cannot be beaten, so
+    it pays double the others: a lost round is 5 points, a won one 14 times
+    the opponent's worth (its Attack and HP against yours, 0.5x..2x), and
+    winning the bout adds 10 times it (lose 0-2: +7, lose 1-2: +17, a win: the
+    18 cap, against an equal).
   - **Precision strike** (Attack): tap while the sweeping hand is in the green
     zone (gold for double); the zone narrows and the hand speeds up.
   - **Catch** (Speed): hold where to run to catch berries and candy and dodge
@@ -70,7 +71,10 @@ eperdeme; features live on their own branches and are merged in from there.
     game gives about +7, with the same 18-point session cap and IV ceiling
     (`joy_test` pins this). Any score at all is worth at least +3. When the stat
     is already at its IV ceiling the result card says "at its IV limit", so a +0
-    there is not mistaken for a bad session. Tilt counts a target as a point. The new records are in a v7 player checkpoint
+    there is not mistaken for a bad session. Tilt counts a target as a point.
+    Rebalanced from play (2026-12-09): Brace was easier than guessed, so ~40
+    of a flawless 68 is now the usual +7 (68 is +12); Balance was harder, so
+    12 seconds steady is +7 (20 is +12, 30 the cap); Sumo pays double. The new records are in a v7 player checkpoint
     (92 bytes). `StrId` is now 16-bit, because the string table passed 255 entries.
 - **Fishing** (training menu, happiness page; rules in `fishing.h`): the
   first game built on the motion sensor's gyroscope, which is switched on only

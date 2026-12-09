@@ -88,11 +88,11 @@ int main(){
       { "lanes (SPE)",    2, 42, 400 },   // endless, one hit ends it
       { "rhythm (SPE)",   2, 28, 200 },
       { "memory (DEF)",   1,  7, 200 },
-      { "brace (DEF)",    1, 21, 200 },
-      { "sumo (ATK)",     0, 20, 200 },   // two wins over an equal opponent
+      { "brace (DEF)",    1, 40, 200 },   // 34 rocks: 68 is flawless
+      { "sumo (ATK)",     0, 10, 200 },   // fork: a lost bout pays a usual session
       { "strike (ATK)",   0, 14, 200 },
       { "catch (SPE)",    2, 18, 200 },   // endless, one hazard ends it
-      { "balance (DEF)",  1, 21, 200 },
+      { "balance (DEF)",  1, 12, 200 },   // seconds steady, of 30
     };
     auto run = [](Pet &p, int i, uint16_t s) -> uint8_t {
       switch (i) {
@@ -142,15 +142,16 @@ int main(){
     printf("  any score in a fork trainer is worth at least +%u\n", TRAIN_MIN_GAIN);
   }
 
-  // fork: sumo pays for playing, and pays the most of the ATTACK games: it is
-  // the hardest. A lost bout (two rounds at 5) is the minimum, a 1-2 loss to an
-  // equal is above a usual session, and a win is about double one.
+  // fork: sumo pays for playing, and double the other ATTACK games: it is the
+  // hardest, and some opponents cannot be beaten. A lost bout (two rounds at 5)
+  // is a usual session, a 1-2 loss to an equal is well above one, and a win
+  // reaches the per-session cap.
   {
     Pet p; p.begin(); p.dbgHatchAs(25, false);
     p.ivAtk = 31; p.trAtk = 0;
     const uint8_t lost = p.trainSumo(10), close = p.trainSumo(24), won = p.trainSumo(38), won21 = p.trainSumo(43);
     printf("  sumo: lost 0-2 +%u, lost 1-2 +%u, won 2-0 +%u, won 2-1 +%u\n", lost, close, won, won21);
-    if (lost != 4 || close != 8 || won != 13 || won21 != 15) { printf("FAIL: sumo rewards are not 4 / 8 / 13 / 15\n"); bad = 1; }
+    if (lost != 7 || close != 17 || won != 18 || won21 != 18) { printf("FAIL: sumo rewards are not 7 / 17 / 18 / 18\n"); bad = 1; }
   }
 
   printf("%s\n", bad ? "FAILURES" : "all good");

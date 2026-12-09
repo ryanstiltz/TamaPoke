@@ -2399,22 +2399,27 @@ uint8_t Pet::trainMemory(uint16_t best) {
 }
 
 // Brace, 30 s with rocks coming faster and faster: a rock braced is 1, a
-// perfectly timed brace 2. ~21 is usual.
+// perfectly timed brace 2. 34 rocks fall, so 68 is flawless. Rebalanced
+// 2026-12-09 from play: the timing is easier than guessed (54+ came without
+// much trouble, and paid the full 18), so ~40 is usual: 40 -> 7, 54 -> 9,
+// flawless 68 -> 12.
 uint8_t Pet::trainBrace(uint16_t score) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (score > braceHi) braceHi = score;
-  return applyTraining(1, (uint8_t)min<uint16_t>(score / 3, 255), 10, 4, score / 4, 5, score > 0);
+  return applyTraining(1, (uint8_t)min<uint32_t>(((uint32_t)score * 7 + 20) / 40, 255), 10, 4, score / 4, 5, score > 0);
 }
 
 // Sumo, best of three (sumo.h). A round lost is still 5 points (it wore your
 // creature out); a round won is 14 times the opponent's worth (its ATTACK and
 // HP against yours, 0.5x..2x), and winning the bout adds 10 times that. It is
-// the hardest of the ATTACK games, so it pays the most: losing 0-2 is 10 ->
-// +4, 1-2 against an equal is 24 -> +8, 2-1 is 43 -> +15 and 2-0 is 38 -> +13.
+// the hardest of the ATTACK games, and against a much stronger opponent it
+// cannot be won at all, so it pays double the others (2026-12-09): even a
+// 0-2 loss (10) is a usual session's +7, a 1-2 loss to an equal (24) is +17,
+// and a win (38 or more) reaches the per-session cap of 18.
 uint8_t Pet::trainSumo(uint16_t points) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (points > sumoHi) sumoHi = points;
-  return applyTraining(0, (uint8_t)min<uint16_t>((points * 7 + 10) / 20, 255), 12, 5, 6, 8, points > 0);
+  return applyTraining(0, (uint8_t)min<uint32_t>(((uint32_t)points * 7 + 5) / 10, 255), 12, 5, 6, 8, points > 0);
 }
 
 // Precision strike, 20 s: a hit is 1, a hit on the gold centre 2. The hand has
@@ -2433,11 +2438,14 @@ uint8_t Pet::trainCatch(uint16_t score) {
   return applyTraining(2, (uint8_t)min<uint32_t>(((uint32_t)score * 7 + 9) / 18, 255), 10, 2, score / 4, 5, score > 0);
 }
 
-// Balance, 30 s and 3 falls: a point per second spent steady. ~21 is usual.
+// Balance, 30 s and 3 falls: a point per second spent steady, so 30 is
+// flawless. Rebalanced 2026-12-09 from play: it is much harder than guessed
+// (12 took real effort, and paid +4), so ~12 is usual: 12 -> 7, 20 -> 12,
+// 30 -> the cap.
 uint8_t Pet::trainBalance(uint16_t score) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (score > balHi) balHi = score;
-  return applyTraining(1, (uint8_t)min<uint16_t>(score / 3, 255), 8, 3, score / 5, 5, score > 0);
+  return applyTraining(1, (uint8_t)min<uint32_t>(((uint32_t)score * 7 + 6) / 12, 255), 8, 3, score / 5, 5, score > 0);
 }
 
 void Pet::play() {
