@@ -1,5 +1,5 @@
 // The trainer's room on screen (fork): real taps through the real sketch. It is
-// the TRAINER stop's fifth section and fills the round screen. A tap on the
+// its own stop, right of the pet, and fills the round screen. A tap on the
 // creature is a pose, a tap on the room starts decorating; then a tap on a bare
 // tile opens the picker, a pick places the piece (selected), a tap elsewhere
 // moves it, a tap on a piece selects what is drawn there, PUT AWAY boxes it,
@@ -22,7 +22,7 @@ String FakeSerial::readStringUntil(char) { return String(""); }
 void setup(); void render();
 void onTap(int16_t x, int16_t y);
 void onSwipeV(int dir);
-int uiGroupSections(); int uiGroupSection();
+int uiGroupSections(); int uiGroupSection(); int uiTileIndex(); void uiTileGo(int i); void onSwipe(int dir);
 int roomPieceAt(int16_t x, int16_t y);
 extern Pet pet;
 extern bool roomOpen, roomEdit, roomPick;
@@ -51,10 +51,11 @@ int main() {
   roomClearAll();
   roomCheckRewards();   // the starter room, furnished
 
-  roomOpen = true;
+  uiTileGo(3);
+  onSwipe(-1);   // from the pet, the next stop right
   render();
   ck(!strcmp(SCREEN_NAME[uiCurrentScreen()], "room"), "the room is a screen of its own");
-  ck(uiGroupSections() == 5 && uiGroupSection() == 4, "the TRAINER stop's fifth section");
+  ck(uiTileIndex() == 4 && uiGroupSections() == 0, "a stop of its own, right of the pet");
   {
     uint16_t *fb = gfx->getFramebuffer();
     // the far left of row 2, inside the glass but past the usable tiles, is still floor
@@ -90,8 +91,9 @@ int main() {
   onTap(233 - 115, ROW_Y + 22);
   ck(roomPickCat == FC_FLOOR, "< steps the category back (round to the last)");
   onTap(233 + 115, ROW_Y + 22);
-  onTap(233 + 115, ROW_Y + 22);
-  ck(roomPickCat == FC_CHAIR, "> steps it on");
+  ck(roomPickCat == FC_DESK, "> steps it on");
+  onSwipe(-1);
+  ck(roomPick && roomOpen && roomPickCat == FC_CHAIR, "a sideways swipe in the picker steps the category, it does not leave");
   render();
   onTap(cellX(0), cellY(0));   // the oak chair: all out already
   ck(roomPick, "a piece with none left says so and keeps the picker open");
@@ -162,7 +164,9 @@ int main() {
   onSwipeV(1);
   ck(!roomEdit && roomOpen, "then stops decorating");
   onSwipeV(1);
-  ck(!roomOpen, "then leaves the room");
+  ck(!roomOpen && uiTileIndex() == 3, "then goes home");
+  onSwipe(-1);
+  ck(roomOpen, "and the room is one swipe away again");
 
   // the room still draws with no floor left for the creature, and at night
   roomOpen = true;

@@ -109,7 +109,7 @@ int main(){
   {
     int uiGroupSections(); int uiGroupSection();
     clearAll(); playerOpen=true;
-    const int PP = uiRimPages() - 4;   // the badge pages; today, medals, stones and the room are one each
+    const int PP = uiRimPages() - 3;   // the badge pages; today, medals and stones are one each
     clearAll(); playerOpen=true; playerPage=0;
     for (int i = 0; i < PP - 1; i++) onRim(1);
     const bool lastBadge = playerOpen && playerPage == PP - 1 && uiGroupSection() == 0;
@@ -119,17 +119,14 @@ int main(){
     const bool medals = medalsOpen && medalsPage == 1 && uiGroupSection() == 2;
     onRim(1);
     const bool stones = medalsOpen && medalsPage == 2 && uiGroupSection() == 3;
-    onRim(1);
-    extern bool roomOpen;
-    const bool roomSec = roomOpen && !medalsOpen && uiGroupSection() == 4;
     for (int i = 0; i < 4; i++) onRim(1);
-    const bool clampEnd = roomOpen;
+    const bool clampEnd = medalsOpen && medalsPage == 2;   // the room has its own stop now
     for (int i = 0; i < 14; i++) onRim(-1);
-    const bool clampStart = playerOpen && playerPage == 0 && uiGroupSections() == 5;
-    if (!lastBadge || !today || !medals || !stones || !roomSec || !clampEnd || !clampStart) {
-      printf("FAIL  trainer    rim does not run badges -> today -> medals -> stones -> room and clamp (%d%d%d%d%d%d%d)\n",
-             lastBadge, today, medals, stones, roomSec, clampEnd, clampStart); bad++;
-    } else printf("PASS  %-10s the rim runs the badges, today, medals, stones, the room, and clamps\n", "trainer");
+    const bool clampStart = playerOpen && playerPage == 0 && uiGroupSections() == 4;
+    if (!lastBadge || !today || !medals || !stones || !clampEnd || !clampStart) {
+      printf("FAIL  trainer    rim does not run badges -> today -> medals -> stones and clamp (%d%d%d%d%d%d)\n",
+             lastBadge, today, medals, stones, clampEnd, clampStart); bad++;
+    } else printf("PASS  %-10s the rim runs the badges, today, medals, stones, and clamps\n", "trainer");
 
     clearAll(); exploreOpen=true;
     onRim(1);
@@ -337,9 +334,13 @@ int main(){
 
   {
     clearAll();
-    onSwipe(-1);                       // the first world-facing stop is Explore
-    if (!exploreOpen) { printf("FAIL  explore    is not beside the main screen\n"); bad++; }
-    else printf("PASS  %-10s is beside the main screen\n", "explore");
+    extern bool roomOpen;
+    onSwipe(-1);                       // fork: the room is right beside the pet
+    if (!roomOpen) { printf("FAIL  room       is not beside the main screen\n"); bad++; }
+    else printf("PASS  %-10s is beside the main screen\n", "room");
+    onSwipe(-1);                       // then the first world-facing stop, Explore
+    if (!exploreOpen || roomOpen) { printf("FAIL  explore    does not follow the room\n"); bad++; }
+    else printf("PASS  %-10s follows the room\n", "explore");
     {
       // fork: EASY | HARD is a switch -- the half you tap, and tapping the
       // chosen half again leaves it chosen
@@ -357,7 +358,8 @@ int main(){
     } else printf("PASS  %-10s starts a wild battle from its primary action\n", "explore");
     clearAll();
     onSwipe(-1);
-    onSwipe(-1);                       // fork: Gyms follows the OUTING stop
+    onSwipe(-1);
+    onSwipe(-1);                       // fork: Gyms follows the room and the OUTING stop
     if (!gymOpen || !gymPick) { printf("FAIL  gyms       does not open on the region chooser\n"); bad++; }
     else printf("PASS  %-10s opens on the region chooser\n", "gyms");
     // and a swipe DOWN out of a ladder returns to it -- one step of depth, not

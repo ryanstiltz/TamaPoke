@@ -131,6 +131,13 @@ eperdeme; features live on their own branches and are merged in from there.
   one more, the walk bonus, listed last on the chest. The extras are kept in
   two of the v8 checkpoint's reserved bytes (104, 105), which older saves have
   as zero, i.e. none.
+  Fork: a trip is not neglect. While it is away its needs drop at about a
+  quarter of the rate at home and never below 40 food, 40 hygiene and 50 joy;
+  energy only pays the trip's cost up front. No mess, no care mistakes, no
+  neglect count (so a trip can never make it run away), the care items'
+  effects wait for it to come home, and it does not fall asleep out there.
+  The same with the device switched off for the trip. `adventure_test`
+  pins it.
   The second rim page is a journal: today's steps, the daily step goals and
   trips taken. The idea and the numbers follow johanvanhelden/TamaPoke (MIT);
   the code, destinations and finds are this fork's. The trip lives in a v8
@@ -229,8 +236,9 @@ eperdeme; features live on their own branches and are merged in from there.
   allows and filled to six with their type, in order, never a badge. The
   battle bag is allowed. Wins pay a berry (and balls or LEFTOVERS the first
   time) and train the creatures that fought, as gyms do.
-- **Grouped swipe row**: seven stops, `TRAINER . BAG . PARTY . [PET] . OUTING .
-  GYMS . DEX`. TRAINER holds the trainer card (one badge page per region), then
+- **Grouped swipe row**: eight stops, `TRAINER . BAG . PARTY . [PET] . ROOM .
+  OUTING . GYMS . DEX` (the room is right of the pet; the pet screen reads
+  `< PARTY  ROOM >`). TRAINER holds the trainer card (one badge page per region), then
   TODAY, MEDALS and the streak STONES; OUTING holds Explore, Adventure, its
   Journal, the Battle Tower and the weekly challenge. The bag is one stop
   further out than the party, which is checked more often.
@@ -278,7 +286,7 @@ eperdeme; features live on their own branches and are merged in from there.
   click wakes it. Anywhere off the row (a game, a fight, a menu, or a card or
   popup open on a page) a click does nothing. Holding it still powers off.
   `swipe_test` pins this.
-- **The room** (TRAINER stop, the last section after STONES): a ¾-view
+- **The room** (its own stop, right of the pet): a ¾-view
   bedroom that fills the round screen like the home screen's scene, drawn at
   2x (the creature's own pixel size), with your creature standing in it. Tap
   the creature for a little pose; tap anywhere else to decorate. Then a tap
@@ -287,7 +295,7 @@ eperdeme; features live on their own branches and are merged in from there.
   floors); a pick places the piece as near the tap as it fits and selects it
   (gold corners). With a piece selected, a tap elsewhere moves it there, a
   tap on another piece selects that one, PUT AWAY boxes it; DONE or a swipe
-  down stops. Taps hit what is drawn: a tall plant's leaves over the tile
+  down stops. In the picker a sideways swipe steps the category. Taps hit what is drawn: a tall plant's leaves over the tile
   behind it are the plant.
   - **The layout**: 9 columns, a wall row and five floor rows; only the tiles
     wholly inside the glass take furniture (39 floor, 5 wall), the rest of

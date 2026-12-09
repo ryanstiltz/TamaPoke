@@ -486,7 +486,7 @@ void Pet::begin() {
   braceHi = sumoHi = strikeHi = catchHi = balHi = 0;
   fishHi = 0;
   clearCareBuffs(); careFlags = 0;
-  advEnd = 0; advSite = ADV_SITE_NONE; advMinutes = 0;
+  advEnd = 0; advSite = ADV_SITE_NONE; advMinutes = 0; advAway = false;
   advFind = advBonus = advExtra[0] = advExtra[1] = ITEM_NONE; advSteps = 0; advTrips = 0;
   stepsUnsaved = 0;
   stepToastUntil = 0;
@@ -697,6 +697,8 @@ void Pet::syncClock(uint32_t nowEpoch) {
   }
 
   const uint32_t soapCover = buffSoap < mins ? buffSoap : mins;   // fork: fresh: no mess meanwhile
+  const uint32_t from = nowEpoch - mins * 60UL;   // when the device was last seen
+  uint32_t tripMins = 0;
   for (uint32_t i = 0; i < mins; i++) {
     liveMinutes++;
     if (isEgg()) {
@@ -707,6 +709,11 @@ void Pet::syncClock(uint32_t nowEpoch) {
     if (!frozen) {
       growMinute();
       realAgeMin++;
+    }
+    if (advActive(from + i * 60UL)) {   // fork: that minute it was out on a trip
+      tripMinute();
+      tripMins++;
+      continue;
     }
     careBuffTick();  // fork: as in tick(), the same effects while away
     if (sleeping) {  // descanso: baja lento y con suelo, igual que en vivo
@@ -725,7 +732,8 @@ void Pet::syncClock(uint32_t nowEpoch) {
   }
   if (!isEgg()) {
     if (!sleeping) {  // durmiendo no ensucia
-      uint8_t p = poops + (mins - soapCover) / 240;
+      const uint32_t home = mins - tripMins;   // fork: no mess made out on a trip
+      uint8_t p = poops + (home > soapCover ? home - soapCover : 0) / 240;
       poops = p > 3 ? 3 : p;
     }
     // la evolucion NO se aplica offline: queda lista y la dispara el usuario
@@ -892,6 +900,13 @@ void Pet::tick() {
   }
   if (!frozen) realAgeMin++;
 
+  if (advAway) {   // fork: out on an Adventure (see tripMinute)
+    if (level() != lvlBefore) sfxPlay(SFX_LEVEL);
+    tripMinute();
+    checkMedals();
+    if (++ticksSinceSave >= 5) pendingSave = true;
+    return;
+  }
   careBuffTick();     // fork: care items' lasting effects run down, asleep or not
   applyAutoSleep();   // put down at 21:00 still goes to bed at 22:00
 
@@ -2919,11 +2934,25 @@ bool Pet::advStart(uint8_t site, uint8_t minutes, uint32_t now, uint16_t roll, u
   if (spongeMin) careFlags |= CF_TRIP_SPONGE; else careFlags &= (uint8_t)~CF_TRIP_SPONGE;
   spongeMin = 0;
   advSteps = 0;
+  advAway = true;
   save();
   return true;
 }
 
+// Out on a trip, a minute of it: fed and busy out there, so the needs drop
+// slowly (about a quarter of the rate at home) and never past a floor; the
+// trip's energy was paid when it set off. No mess, no care mistakes, no
+// neglect, and the care items' effects wait for it to come home: a trip can
+// never cost the player their creature or their care.
+void Pet::tripMinute() {
+  if (liveMinutes % 2 == 0) fullness = dropTo(fullness, 1, 40);
+  if (liveMinutes % 3 == 0) hygiene = dropTo(hygiene, 1, 40);
+  if (liveMinutes % 4 == 0) joy = dropTo(joy, 1, 50);
+  if (weight > 0 && liveMinutes % 3 == 0) weight--;   // all that walking
+}
+
 void Pet::advTick(uint32_t now) {
+  if (now) advAway = advActive(now);
   if (!advEnd || !now || !advActive(now)) return;
   uint32_t span = (uint32_t)advMinutes * 60UL;
   if (advEnd - now > span) { advEnd = now + span; pendingSave = true; }

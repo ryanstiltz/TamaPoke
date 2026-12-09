@@ -139,6 +139,63 @@ int main(){
     ItemKey out[ADV_GOT_MAX];
     ck(p.advClaim(NOW + 3700, out) >= 2, "and comes back with two or more");
   }
+  // --- an hour away is not an hour of neglect: needs drop slowly, with floors,
+  // and nothing counts against your care, on the device or with it switched off
+  {
+    const uint32_t LATER = CLOCK_EPOCH_FLOOR + 86400u * 30;   // a clock the device would believe
+    auto fresh = [LATER](Pet &p) {
+      p.begin(); p.dbgHatchAs(25, false); p.sleeping = false;
+      p.fullness = p.joy = p.hygiene = 100; p.energy = 90; p.poops = 0;
+      p.careMistakes = 0; p.bond = 50;
+      p.buffLum = p.buffOran = p.buffSoap = 0;
+      p.advEnd = 0; p.advAway = false;   // the fake NVS is shared: not the last test's trip
+      p.lastSeenEpoch = LATER;
+    };
+    Pet home; fresh(home);
+    uint32_t ms = 0;
+    for (int m = 0; m < 60; m++) { ms += PET_TICK_MS; home.update(ms); }
+    printf("  an hour at home: food %u joy %u hyg %u nrg %u\n", home.fullness, home.joy, home.hygiene, home.energy);
+
+    Pet p; fresh(p);
+    ck(p.advStart(ADV_SITE_MOUNTAIN, 60, LATER, 7, 8, 12345), "an hour's trip sets off");
+    const uint8_t e0 = p.energy;
+    p.buffSoap = 30;
+    ms = 0;
+    for (int m = 0; m < 60; m++) { ms += PET_TICK_MS; p.advTick(LATER + m * 60); p.update(ms); }
+    printf("  an hour away:    food %u joy %u hyg %u nrg %u\n", p.fullness, p.joy, p.hygiene, p.energy);
+    ck(p.fullness >= 70 && p.joy >= 80 && p.hygiene >= 75, "away an hour, the needs drop slowly");
+    ck(p.fullness > home.fullness && p.joy > home.joy && p.hygiene > home.hygiene, "far slower than an hour at home");
+    ck(p.energy == e0, "and the trip's energy was paid when it set off");
+    ck(p.poops == 0 && p.careMistakes == 0 && p.bond == 50, "no mess, no care mistake, no cooler bond");
+    ck(p.buffSoap == 30, "and the care items' effects wait for it to come home");
+    p.advTick(LATER + 3700);
+    ck(!p.advAway, "back home, it is not away any more");
+    ms += PET_TICK_MS; p.update(ms);
+    ck(p.buffSoap == 29, "and the effects run again");
+
+    // starting low: a trip never takes a need past its floor
+    Pet q; fresh(q);
+    q.fullness = 45; q.joy = 52; q.hygiene = 41;
+    q.advStart(ADV_SITE_FOREST, 60, LATER, 1, 2, 0);
+    ms = 0;
+    for (int m = 0; m < 60; m++) { ms += PET_TICK_MS; q.advTick(LATER + m * 60); q.update(ms); }
+    ck(q.fullness == 40 && q.joy == 50 && q.hygiene == 40 && !q.inTotalNeglect(), "low to start with: it stops at the floors");
+
+    // the same trip with the device off the whole time
+    Pet r; fresh(r);
+    r.advStart(ADV_SITE_COAST, 60, LATER, 3, 4, 0);
+    const uint8_t er = r.energy;
+    r.syncClock(LATER + 3600);
+    printf("  an hour away, switched off: food %u joy %u hyg %u nrg %u\n", r.fullness, r.joy, r.hygiene, r.energy);
+    ck(r.fullness >= 70 && r.joy >= 80 && r.hygiene >= 75 && r.energy == er && r.poops == 0,
+       "switched off for the trip: the same gentle hour");
+    // switched off for two hours: one away, one at home
+    Pet t; fresh(t);
+    t.advStart(ADV_SITE_COAST, 60, LATER, 3, 4, 0);
+    t.syncClock(LATER + 7200);
+    ck(t.fullness < r.fullness && t.energy < er, "and the hour after it is back counts as home");
+  }
+
   printf(bad ? "FAILURES: %d\n" : "all good\n", bad);
   return bad ? 1 : 0;
 }

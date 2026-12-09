@@ -585,6 +585,7 @@ int roomPieceAt(int16_t x, int16_t y);
 int sceneHour();
 void drawGamePet(int x, int ground, uint8_t act, uint8_t maxS);
 extern bool roomEdit, roomPick;
+extern uint8_t roomPickCat, roomPickPage;
 extern int8_t roomSel;
 void drawStone(uint8_t i, int cx, int cy, int r, bool earned);
 ItemKey holderHeld(uint8_t n);      // fork: held items (defined with the bag)
@@ -1338,7 +1339,7 @@ void uiArc(int cx, int cy, int r, int a0, int a1, int w, uint16_t col) {
 // but handleTouch() and onSwipe() sit ~1000 lines above them.
 // Fork: TRAINER holds the trainer card and the medals screen, OUTING holds
 // Explore and Adventure; the rim pages across each pair (TILE_GROUP below).
-#define TILE_COUNT 7   // TRAINER . BAG . PARTY . [PET] . OUTING . GYM . DEX
+#define TILE_COUNT 8   // TRAINER . BAG . PARTY . [PET] . ROOM . OUTING . GYM . DEX
 #define TILE_PET 3
 #define RIM_R0 186     // a drag starting outside this radius pages, not swipes
 #define RIM_STEP 20    // degrees of arc per page
@@ -3157,6 +3158,12 @@ void onSwipe(int dir) {
     // A sheet drawn on top of a tile closes first; the axis is underneath it.
     if (galleryDetail) { galleryDetail = 0; galleryPmd.unload(); galleryDirty = true; return; }
     if (partyDetail) { partyDetail = 0; return; }
+    if (roomOpen && roomPick) {   // fork: the picker's sideways is its categories
+      roomPickCat = (uint8_t)((roomPickCat + (dir < 0 ? 1 : FC_COUNT - 1)) % FC_COUNT);
+      roomPickPage = 0;
+      sfxPlay(SFX_TAP);
+      return;
+    }
     if (bagOpen && bagGive != ITEM_NONE) { bagGive = ITEM_NONE; return; }   // fork: GIVE's chooser
     if (bagOpen && bagInfo != ITEM_NONE) { bagInfo = ITEM_NONE; return; }
     if (partyPick) {
@@ -5355,7 +5362,7 @@ uint8_t uiCurrentScreen() {
 // and Pokedex tiles until a region is picked. One table, so uiTileIndex() and
 // uiTileGo() cannot end up with different ideas of what is on the axis.
 //
-// PLAYER . MEDALS . PARTY . [PET] . EXPLORE . GYM . DEX -- yours on the left, the world
+// PLAYER . BAG . PARTY . [PET] . ROOM . EXPLORE . GYM . DEX -- yours on the left, the world
 // on the right. Exploration is a primary loop, not a gym action, so it gets the
 // first world-facing stop and the main screen can name it directly.
 struct TileDef { uint8_t scr, alt; };
@@ -5365,6 +5372,8 @@ static const TileDef TILE[TILE_COUNT] = {
   { SCR_PLAYER, SCR_MEDALS }, { SCR_BAGSCR, SCR_BAGSCR },
   { SCR_PARTY, SCR_PARTY },
   { SCR_MAIN, SCR_MAIN },
+  // fork (2026-12-09): the room right beside the pet, its home
+  { SCR_ROOM, SCR_ROOM },
   { SCR_EXPLORE, SCR_ADVENTURE }, { SCR_GYM, SCR_GYMPICK },
   { SCR_GALLERY, SCR_DEXPICK },
 };
@@ -5377,9 +5386,8 @@ static const TileDef TILE[TILE_COUNT] = {
 struct TileSection { uint8_t scr, page0, pages; StrId label; };
 struct TileGroup { uint8_t n; TileSection sec[5]; };
 static const TileGroup TILE_GROUP[] = {
-  { 5, { { SCR_PLAYER, 0, PLAYER_PAGES, S_TRAINER }, { SCR_MEDALS, 0, 1, S_GOALS },
-         { SCR_MEDALS, 1, 1, S_MEDALS_TAB }, { SCR_MEDALS, 2, 1, S_STONES },
-         { SCR_ROOM, 0, 1, S_ROOM } } },
+  { 4, { { SCR_PLAYER, 0, PLAYER_PAGES, S_TRAINER }, { SCR_MEDALS, 0, 1, S_GOALS },
+         { SCR_MEDALS, 1, 1, S_MEDALS_TAB }, { SCR_MEDALS, 2, 1, S_STONES } } },
   { 5, { { SCR_EXPLORE, 0, 1, S_EXPLORE }, { SCR_ADVENTURE, 0, 1, S_ADVENTURE },
          { SCR_ADVENTURE, 1, 1, S_ADV_JOURNAL }, { SCR_TOWER, 0, 1, S_TOWER },
          { SCR_CHAL, 0, 1, S_WEEKLY } } },
@@ -5442,7 +5450,6 @@ static void tileGroupGo(int g, int pos) {
         break;
       case SCR_TOWER: towerOpen = true; break;   // fork
       case SCR_CHAL: chalOpen = true; break;     // fork
-      case SCR_ROOM: roomOpen = true; break;     // fork
       default: break;
     }
     return;
@@ -5491,6 +5498,7 @@ void uiTileGo(int i) {
       break;
     case SCR_PLAYER: playerOpen = true; playerPage = 0; break;
     case SCR_MEDALS: medalsOpen = true; medalsPage = 0; break;   // opens on TODAY
+    case SCR_ROOM: roomOpen = true; break;   // fork
     default: break;   // the pet tile is everything else being shut
   }
   sfxPlay(SFX_TAP);
@@ -5625,7 +5633,7 @@ void uiDrawTileDots() {
   if (t == TILE_PET) {
     char left[28], right[24];
     snprintf(left, sizeof(left), "< %s", T(S_PARTY));   // TILE[TILE_PET - 1]
-    snprintf(right, sizeof(right), "%s >", T(S_EXPLORE));
+    snprintf(right, sizeof(right), "%s >", T(S_ROOM));   // TILE[TILE_PET + 1]
     const int lW = uiTextWidth(UIT_SMALL, left);
     const int rW = uiTextWidth(UIT_SMALL, right);
     const int gap = 16;
@@ -5659,7 +5667,7 @@ static int secTabY() {          // the centre of the back row, per screen
   switch (uiCurrentScreen()) {
     case SCR_EXPLORE: return EXPLORE_BACK_Y + BACK_PILL_H / 2;
     case SCR_ADVENTURE: return ADV_BACK_Y + BACK_PILL_H / 2;
-    case SCR_TOWER: case SCR_CHAL: case SCR_ROOM: return 406 + BACK_PILL_H / 2;   // TW_BACK_Y, CH_BACK_Y, RM_BACK_Y
+    case SCR_TOWER: case SCR_CHAL: return 406 + BACK_PILL_H / 2;   // TW_BACK_Y, CH_BACK_Y
     default: return 400;        // the trainer card's and medals' own "tap: back"
   }
 }

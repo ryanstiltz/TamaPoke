@@ -480,6 +480,11 @@ public:
   ItemKey advExtra[ADV_EXTRA_MAX] = {};   // fork: the trip's extra finds, ITEM_NONE if none
   uint16_t advSteps = 0;
   uint16_t advTrips = 0;          // trips claimed, ever
+  // Fork: out on a trip right now (advTick keeps it; not saved). Meanwhile the
+  // needs drop slowly and with floors, and nothing counts against your care:
+  // see tripMinute.
+  bool advAway = false;
+  void tripMinute();
   bool advOnTrip() const { return advEnd != 0; }
   bool advActive(uint32_t now) const { return advEnd && now && now < advEnd; }
   bool advReady(uint32_t now) const { return advEnd && now && now >= advEnd; }
