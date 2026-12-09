@@ -248,6 +248,76 @@ int main() {
     ck(roomCheckRewards() == 1 && furnOwned(FURN_RED_BALL_CUSHION) == 1, "the Tower's first floor: a ball cushion");
   }
 
+  // ---- how to win what you do not have yet (the picker's collection)
+  {
+    RoomHow h;
+    ck(!roomHow(FURN_OAK_DESK, &h), "a starter piece has nothing left to win");
+    ck(roomHow(FURN_GREEN_SOFA, &h) && h.src == RW_BADGES && h.region == 2 && h.have == 4 && h.need == 8,
+       "the green sofa: region 2's badges, 4 of 8");
+    ck(roomHow(FURN_YELLOW_FLOOR_LAMP, &h) && h.src == RW_STREAK && h.have == 15 && h.need == 21,
+       "the floor lamp: the best care streak, 15 of 21 days");
+    ck(roomHow(FURN_GOLD_TROPHY, &h) && h.src == RW_CHAMP && h.hard && h.region == 0,
+       "a gold trophy: the next champion on HARD not yet beaten (regions 2 and 4 are)");
+    ck(roomHow(FURN_BLUE_PENNANT, &h) && h.src == RW_REMATCH && h.region == 3 && h.have == 0 && h.need == 1,
+       "a pennant: a rematch won in its region");
+    bool all = true;
+    for (uint16_t k = 0; k < FURN_COUNT; k++) if (!furnOwned(k) && !roomHow(k, nullptr)) all = false;
+    ck(all, "everything you do not own says how to win it");
+  }
+
+  // ---- the party in the room: pins, and the daily draw
+  {
+    PartyMon ms[PARTY_SLOTS];
+    for (int i = 0; i < 4; i++) {
+      ms[i].dex = (int16_t)(10 + i * 3); ms[i].ivAtk = (uint8_t)i; ms[i].ivHp = (uint8_t)(7 * i);
+      snprintf(ms[i].nick, sizeof ms[i].nick, "MON%d", i);
+    }
+    ck(partyPrint(ms[0]) && partyPrint(ms[0]) != partyPrint(ms[1]), "every creature has a print of its own");
+    PartyMon evolved = ms[0];
+    evolved.dex = 11; evolved.level = 30;
+    ck(partyPrint(evolved) == partyPrint(ms[0]), "and keeps it when it evolves and grows");
+    ck(partyPrint(ms[5]) == 0, "an empty slot has none");
+    uint8_t g[ROOM_GUESTS], g2[ROOM_GUESTS];
+    ck(roomGuests(ms, PARTY_SLOTS, 100, g) == 2 && g[0] != g[1] && g[0] < 4 && g[1] < 4, "two guests a day, from the party");
+    roomGuests(ms, PARTY_SLOTS, 100, g2);
+    ck(g[0] == g2[0] && g[1] == g2[1], "the same two all day");
+    int seen[4] = {}, changed = 0;
+    for (uint32_t d = 0; d < 40; d++) {
+      roomGuests(ms, PARTY_SLOTS, 200 + d, g);
+      seen[g[0]]++; seen[g[1]]++;
+      roomGuests(ms, PARTY_SLOTS, 201 + d, g2);
+      changed += g[0] != g2[0] || g[1] != g2[1];
+    }
+    ck(seen[0] && seen[1] && seen[2] && seen[3], "over the days, everyone takes a turn");
+    ck(changed > 20, "and the pair changes from day to day");
+    ck(roomTogglePin(partyPrint(ms[3])) && roomPinned(partyPrint(ms[3])), "pin one");
+    bool always = true;
+    for (uint32_t d = 0; d < 20; d++) { roomGuests(ms, PARTY_SLOTS, 300 + d, g); always = always && g[0] == 3 && g[1] != 3; }
+    ck(always, "a pinned one is there every day; the other place still rotates");
+    ck(roomTogglePin(partyPrint(ms[1])), "pin a second");
+    always = true;
+    for (uint32_t d = 0; d < 20; d++) always = always && roomGuests(ms, PARTY_SLOTS, 400 + d, g) == 2 && g[0] == 3 && g[1] == 1;
+    ck(always, "two pinned: the same two every day");
+    ck(!roomTogglePin(partyPrint(ms[0])) && !roomPinned(partyPrint(ms[0])), "a third cannot be pinned");
+    roomBegin();
+    ck(roomPinned(partyPrint(ms[3])) && roomPinned(partyPrint(ms[1])), "pins survive a reload");
+    PartyMon moved[PARTY_SLOTS];
+    moved[0] = ms[1]; moved[4] = ms[3]; moved[2] = ms[2];
+    ck(roomGuests(moved, PARTY_SLOTS, 7, g) == 2 && g[0] == 4 && g[1] == 0, "and follow the creature to another slot");
+    PartyMon gone[PARTY_SLOTS];
+    gone[0] = ms[3]; gone[1] = ms[0]; gone[2] = ms[2];
+    ck(roomGuests(gone, PARTY_SLOTS, 7, g) == 2 && g[0] == 0 && (g[1] == 1 || g[1] == 2),
+       "a pinned one out of the party leaves its place to the draw");
+    PartyMon one[PARTY_SLOTS];
+    one[2] = ms[2];
+    ck(roomGuests(one, PARTY_SLOTS, 7, g) == 1 && g[0] == 2, "a party of one: one guest");
+    PartyMon none[PARTY_SLOTS];
+    ck(roomGuests(none, PARTY_SLOTS, 7, g) == 0, "no party: nobody visits");
+    ck(roomTogglePin(partyPrint(ms[3])) && !roomPinned(partyPrint(ms[3])), "unpin");
+    roomClearAll();
+    ck(!roomPinned(partyPrint(ms[1])), "a game reset clears the pins");
+  }
+
   printf(bad ? "room_test: %d FAILED\n" : "room_test: all passed\n", bad);
   return bad ? 1 : 0;
 }

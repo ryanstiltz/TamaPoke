@@ -288,14 +288,18 @@ eperdeme; features live on their own branches and are merged in from there.
   `swipe_test` pins this.
 - **The room** (its own stop, right of the pet): a ¾-view
   bedroom that fills the round screen like the home screen's scene, drawn at
-  2x (the creature's own pixel size), with your creature standing in it. Tap
-  the creature for a little pose; tap anywhere else to decorate. Then a tap
+  2x (the creature's own pixel size), where your creature lives with two of
+  your party. Tap one of them for a little pose (a party member also says
+  its name and level); tap anywhere else to decorate. Then a tap
   on a bare tile opens the picker (twelve categories: desks, chairs, plants,
   ornaments, rugs, cushions, dolls, wall art, windows, wallpaper, wall trim,
   floors); a pick places the piece as near the tap as it fits and selects it
   (gold corners). With a piece selected, a tap elsewhere moves it there, a
   tap on another piece selects that one, PUT AWAY boxes it; DONE or a swipe
-  down stops. In the picker a sideways swipe steps the category. Taps hit what is drawn: a tall plant's leaves over the tile
+  down stops. In the picker a sideways swipe steps the category. The picker
+  is also the collection: after what you own come the category's pieces you
+  have not won yet, greyed with a `?`; a tap on one says how to win it and
+  how far along you are (`JOHTO BADGES 3/4`, `BEST CARE STREAK 15/21`). Taps hit what is drawn: a tall plant's leaves over the tile
   behind it are the plant.
   - **The layout**: 9 columns, a wall row and five floor rows; only the tiles
     wholly inside the glass take furniture (39 floor, 5 wall), the rest of
@@ -325,13 +329,29 @@ eperdeme; features live on their own branches and are merged in from there.
     20 weeks); medals (3 to 20); the dex (10 to 386 species); Adventure
     trips (1 to 40); species raised from an egg (1 to 50). Duplicates stack.
     A NEW FURNITURE! banner on the home screen says what came.
-  - Saved in three keys (`room`, `furn`, `furnRw`). A stored room is
+  - Saved in four keys (`room`, `furn`, `furnRw`, `roomPin`). A stored room is
     re-placed through the rules on load, so a piece that no longer fits or
     is no longer owned is dropped rather than kept half-legal. `room_test`
-    (the round layout, rules, save, rewards) and `room_ui_test` (real taps)
-    pin it.
-  - Later: the creature walking, sitting and sleeping on the furniture, a
-    second party member, music, and visiting a friend's room over the link.
+    (the round layout, rules, save, rewards, how to win, pins and the daily
+    draw) and `room_ui_test` (real taps; the creatures, FRIENDS, the
+    collection) pin it.
+  - **Who lives here**: your creature, and up to two of the party a day.
+    They walk about the free floor (never two on one tile), sit on chairs,
+    armchairs, sofas (two to a sofa), stools, beanbags and cushions, and do a
+    little pose now and then; at night (or when your creature is asleep or
+    worn out) they go to bed, a bed or a tent, or sleep where they stand if
+    none is free. Out on an Adventure your creature is away (a chip says
+    when it is back); the guests stay. Decorating sends everyone out of the
+    way. Where a creature can sit or sleep is part of each shape
+    (`gen_room_art.py`).
+  - **FRIENDS** (next to DONE while decorating, with nothing selected): the
+    party, a row each. Tap to pin; the pinned (two at most) are always in
+    the room, any place left goes to a different draw from the rest of the
+    party each day (TODAY marks it). A pin follows its creature through
+    party moves and the box, and waits while it is out of the party. Saved
+    in `roomPin`.
+  - Later: music (a record player), and visiting a friend's room over the
+    link.
 - **Console commands**
   - `FLIP`, `FLIP 0`, `FLIP 1`: toggle or set the display flip (saved).
   - `FISHLOG`, `FISHLOG 0`, `FISHLOG 1`: print what fishing's motion sensor

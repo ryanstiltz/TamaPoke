@@ -584,7 +584,7 @@ void roomBannerText(char *out, size_t n);
 int roomPieceAt(int16_t x, int16_t y);
 int sceneHour();
 void drawGamePet(int x, int ground, uint8_t act, uint8_t maxS);
-extern bool roomEdit, roomPick;
+extern bool roomEdit, roomPick, roomFriends;
 extern uint8_t roomPickCat, roomPickPage;
 extern int8_t roomSel;
 void drawStone(uint8_t i, int cx, int cy, int r, bool earned);
@@ -2704,6 +2704,7 @@ void onSwipeV(int dir) {
   if (roomOpen) {   // fork: down closes the picker first, then leaves
     if (back) {
       if (roomPick) roomPick = false;
+      else if (roomFriends) roomFriends = false;
       else if (roomEdit) { roomEdit = false; roomSel = -1; }
       else uiTileGo(TILE_PET);
     }
@@ -3158,6 +3159,7 @@ void onSwipe(int dir) {
     // A sheet drawn on top of a tile closes first; the axis is underneath it.
     if (galleryDetail) { galleryDetail = 0; galleryPmd.unload(); galleryDirty = true; return; }
     if (partyDetail) { partyDetail = 0; return; }
+    if (roomOpen && roomFriends) return;   // fork: the friends sheet has no sideways
     if (roomOpen && roomPick) {   // fork: the picker's sideways is its categories
       roomPickCat = (uint8_t)((roomPickCat + (dir < 0 ? 1 : FC_COUNT - 1)) % FC_COUNT);
       roomPickPage = 0;
@@ -5439,7 +5441,7 @@ static void tileGroupGo(int g, int pos) {
     const uint8_t pg = (uint8_t)(s.page0 + pos);
     const uint8_t was = uiCurrentScreen();
     playerOpen = medalsOpen = exploreOpen = advOpen = towerOpen = chalOpen = roomOpen = false;
-    roomEdit = roomPick = false; roomSel = -1;
+    roomEdit = roomPick = roomFriends = false; roomSel = -1;
     switch (s.scr) {
       case SCR_PLAYER: playerOpen = true; playerPage = pg; break;
       case SCR_MEDALS: medalsOpen = true; medalsPage = pg; break;
@@ -5477,7 +5479,7 @@ void uiTileGo(int i) {
   exploreOpen = gymOpen = partyOpen = galleryOpen = playerOpen = medalsOpen = false;
   advOpen = false;
   towerOpen = chalOpen = roomOpen = false;
-  roomEdit = roomPick = false; roomSel = -1;
+  roomEdit = roomPick = roomFriends = false; roomSel = -1;
   bagOpen = false; bagInfo = ITEM_NONE; bagGive = ITEM_NONE;
   boxOpen = false;
   boxJumpOpen = false;
@@ -6531,12 +6533,16 @@ void chalTap(int16_t x, int16_t y) {
 }
 
 // ===========================================================================
-// Fork: the trainer's room (room.h). The TRAINER stop's last section: the room
+// Fork: the trainer's room (room.h). Its own stop, right of the pet: the room
 // fills the round screen like the home screen's scene, drawn at 2x on a
-// ROOM_ART canvas, with the creature standing in it. A tap on the room starts
-// decorating: a tap on a bare tile opens the picker, a tap on a piece selects
-// it, and with one selected a tap elsewhere moves it there. DONE / PUT AWAY
-// float along the bottom while decorating.
+// ROOM_ART canvas, and the creature you look after lives in it with up to two
+// of the party: they walk about, sit on the chairs and cushions, and sleep in
+// the bed (or the tent) at night. A tap on one of them is a little pose, and
+// a party member says who it is; a tap on the room starts decorating: a tap on
+// a bare tile opens the picker, a tap on a piece selects it, and with one
+// selected a tap elsewhere moves it there. FRIENDS (who stays: pinned, or a
+// daily draw) or PUT AWAY, and DONE, float along the bottom while decorating.
+// The picker also lists what you have not won yet, greyed: a tap says how.
 #define RM_BTN_Y 386
 #define RM_BTN_H 44
 #define RM_BACK_Y 406
@@ -6551,16 +6557,25 @@ void chalTap(int16_t x, int16_t y) {
 #define RP_GAP 4
 #define RP_BOT_Y 372                    // < page  CLOSE  page >
 #define RP_PER 9
+// the friends sheet: a row a party member
+#define RF_HINT_Y 80
+#define RF_ROW_Y 100
+#define RF_ROW_H 41
+#define RF_ROW_STEP 45
+#define RF_X 80
+#define RF_W 306
+#define RM_TOAST_Y 62
+#define RM_TOAST_H 30
 
 bool roomEdit = false;
 bool roomPick = false;
+bool roomFriends = false;               // the friends sheet, over the room while decorating
 int8_t roomSel = -1;                    // the selected piece, while decorating
 uint8_t roomPickCat = FC_DESK, roomPickPage = 0;
 int8_t roomPickTx = 4, roomPickTy = 3;  // the tile the picker was opened from
-static char roomMsg[40];
+static char roomMsg[56];
 static uint64_t roomMsgUntil = 0;
-static uint64_t roomPetActUntil = 0;    // a tap on the creature: a little pose
-static uint8_t roomPetAct = PMD_IDLE;
+static bool roomGrey = false;           // draw greyed: a piece not won yet
 // the newest win, for the banner on the main screen
 static uint64_t roomNewUntil = 0;
 static uint16_t roomNewKind = FURN_NONE;
@@ -6572,9 +6587,9 @@ void roomBannerText(char *out, size_t n) {
   else furnName(roomNewKind, out, n);
 }
 
-static void roomSay(const char *s) {
+static void roomSay(const char *s, uint32_t ms = 1800) {
   snprintf(roomMsg, sizeof(roomMsg), "%s", s);
-  roomMsgUntil = deadlineIn(1800);
+  roomMsgUntil = deadlineIn(ms);
 }
 
 static void roomSelect(int i) {
@@ -6632,6 +6647,7 @@ static void furnPalette(const FurnShape &sh, uint8_t colour, uint16_t pal[16]) {
   for (int i = 0; i < 5; i++) pal[1 + i] = FURN_COLOUR[colour < FURN_COLOURS ? colour : 0].ramp[i];
   for (int i = 0; i < 10; i++) pal[6 + i] = sh.fixed[i];
   if ((sh.flags & FURN_SKY) && gNight) { pal[6] = FURN_SKY_NIGHT0; pal[7] = FURN_SKY_NIGHT1; }
+  if (roomGrey) for (int i = 1; i < 16; i++) pal[i] = i == 1 ? C565(120, 118, 124) : C565(186, 184, 190);
 }
 static inline uint8_t furnPixel(const FurnShape &sh, int x, int y) {
   const uint8_t *a = FURN_ART + sh.art + (size_t)y * ((sh.aw + 1) / 2) + x / 2;
@@ -6753,18 +6769,54 @@ static void drawPiece(const RoomDst &d, int i) {
   }
 }
 
-// The standing pieces, back to front: by the row their foot is on, a thing on
-// a surface right after it, and left to right within a row.
-static int roomDrawOrder(int *who, int *key) {
+// Back to front: a standing piece by where its foot is (its base's, for a thing
+// on a surface, which comes right after it), left to right; key = (bottom * 4
+// + sub) * 16 + x. Sub 0 a piece, 1 a thing on a surface, 2 a creature on the
+// floor (its feet a little past its tile's front, so after that row's
+// pieces), 3 a creature sitting or sleeping on a piece (right after it).
+static int roomPieceKey(int i) {
+  const int u = roomUnder(i);
+  const RoomItem &base = room().item[u >= 0 ? u : i];
+  return (roomTileY(base.y + furnH(base.kind)) * 4 + (u >= 0 ? 1 : 0)) * 16 + room().item[i].x;
+}
+
+// ---------- who lives here ----------
+enum : uint8_t { RA_IDLE, RA_WALK, RA_GLIDE, RA_SIT, RA_SLEEP, RA_FLAIR, RA_OFF };
+#define ROOM_ACTORS (1 + ROOM_GUESTS)
+PmdMon roomPmd[ROOM_GUESTS];            // the party members' sprites
+static uint8_t roomPmdShiny[ROOM_GUESTS];
+static RoomActor roomActors[ROOM_ACTORS];
+static uint8_t roomActorN = 0;
+static bool roomActorsBuilt = false;
+static uint32_t roomActorRev = 0;
+static uint32_t roomClock = 0, roomClockMs = 0;   // the room's own clock: it stops while you are away
+
+// Today, for the party's daily draw.
+static uint32_t roomDay() { return pet.lastSeenEpoch / 86400; }
+static inline bool roomDue(uint32_t t) { return (int32_t)(roomClock - t) >= 0; }
+static float roomFootX(int tx) { return (float)(roomTileX(tx) + FURN_TILE / 2); }
+static float roomFootY(int ty) { return (float)(roomTileY(ty) + FURN_TILE - 3); }
+static bool roomActorOnFloor(const RoomActor &a) {
+  return a.mode == RA_IDLE || a.mode == RA_WALK || a.mode == RA_FLAIR || (a.mode == RA_SLEEP && a.seat < 0);
+}
+static int roomActorKey(const RoomActor &a) {
+  if (a.seat >= 0 && (a.mode == RA_GLIDE || a.mode == RA_SIT || a.mode == RA_SLEEP))
+    return ((roomPieceKey(a.seat) / 64) * 4 + 3) * 16 + 15;
+  return (((int)a.y + 4) * 4 + 2) * 16 + 15;
+}
+
+// The standing pieces (and, unless `actors` is false, the creatures), back to
+// front. who[]: a piece's index, or -1 - n for creature n.
+static int roomSceneOrder(int *who, int *key, bool actors) {
   int n = 0;
   for (int i = 0; i < room().n; i++) {
     const uint8_t l = furnLayer(room().item[i].kind);
     if (l != FL_FURN && l != FL_SMALL) continue;
-    const int u = roomUnder(i);
-    const RoomItem &base = room().item[u >= 0 ? u : i];
-    key[n] = ((base.y + furnH(base.kind)) * 16 + (u >= 0 ? 8 : 0)) * 16 + room().item[i].x;
+    key[n] = roomPieceKey(i);
     who[n++] = i;
   }
+  if (actors)
+    for (int a = 0; a < roomActorN; a++) { key[n] = roomActorKey(roomActors[a]); who[n++] = -1 - a; }
   for (int a = 1; a < n; a++)
     for (int b = a; b > 0 && key[b - 1] > key[b]; b--) {
       int t = key[b]; key[b] = key[b - 1]; key[b - 1] = t;
@@ -6772,37 +6824,402 @@ static int roomDrawOrder(int *who, int *key) {
     }
   return n;
 }
+static int roomDrawOrder(int *who, int *key) { return roomSceneOrder(who, key, false); }
 
-// Where the creature stands: the free floor tile nearest the room's middle (a
-// mat is fine; anything standing is not). -1 if there is none.
-static int roomPetTile() {
-  int best = -1, bd = 1 << 30;
-  for (int y = 2; y < ROOM_H; y++)
-    for (int x = 0; x < ROOM_W; x++) {
-      if (!roomUsable(x, y)) continue;
-      bool clear = true;
-      for (int i = 0; i < room().n && clear; i++) {
-        const RoomItem &it = room().item[i];
-        const uint8_t l = furnLayer(it.kind);
-        if ((l == FL_FURN || l == FL_SMALL) && x >= it.x && x < it.x + furnW(it.kind) && y >= it.y && y < it.y + furnH(it.kind))
-          clear = false;
-      }
-      if (!clear) continue;
-      const int d = (x - 4) * (x - 4) * 4 + (y - 3) * (y - 3) * 5;
-      if (d < bd) { bd = d; best = y * ROOM_W + x; }
-    }
-  return best;
+// A tile something stands on (a rug is walked over).
+static bool roomTileStanding(int x, int y) {
+  for (int i = 0; i < room().n; i++) {
+    const RoomItem &it = room().item[i];
+    const uint8_t l = furnLayer(it.kind);
+    if ((l == FL_FURN || l == FL_SMALL) && x >= it.x && x < it.x + furnW(it.kind) && y >= it.y && y < it.y + furnH(it.kind))
+      return true;
+  }
+  return false;
 }
-static int roomPetKey(int pt) { return pt < 0 ? 1 << 30 : ((pt / ROOM_W + 1) * 16 + 12) * 16 + pt % ROOM_W; }
+// Free for creature `self` to stand on: floor, nothing standing on it, and no
+// one else on it or on their way to it.
+static bool roomTileOpen(int x, int y, int self) {
+  if (y < 1 || !roomUsable(x, y) || roomTileStanding(x, y)) return false;
+  for (int i = 0; i < roomActorN; i++) {
+    if (i == self) continue;
+    const RoomActor &o = roomActors[i];
+    if ((roomActorOnFloor(o) || o.mode == RA_OFF) && o.tx == x && o.ty == y) return false;
+    if (o.mode == RA_WALK && o.plen && o.path[o.plen - 1][0] == x && o.path[o.plen - 1][1] == y) return false;
+  }
+  return true;
+}
 
-// The room without the creature, cached on the art canvas: only redrawn when
-// the room, the time of day or the decorating mode changes. What stands in
-// front of the creature is left out, and drawn over it every frame.
+// ---- seats: where the shapes say a creature sits or sleeps
+static uint8_t roomSeatKind(int i) {
+  if (i < 0 || i >= room().n || furnIsDoll(room().item[i].kind)) return 0;
+  return FURN_SHAPE[FURN_ENTRY[room().item[i].kind].shape].seat;
+}
+static uint8_t roomSeatPlaces(int i) {
+  return roomSeatKind(i) ? (FURN_SHAPE[FURN_ENTRY[room().item[i].kind].shape].sx2 ? 2 : 1) : 0;
+}
+static void roomSeatPoint(int i, int n, float *x, float *y) {
+  int bx, by, bw, bh;
+  roomBox(i, &bx, &by, &bw, &bh);
+  const FurnShape &sh = FURN_SHAPE[FURN_ENTRY[room().item[i].kind].shape];
+  *x = (float)(bx + (n ? sh.sx2 : sh.sx));
+  *y = (float)(by + sh.sy);
+}
+static bool roomSeatTaken(int i, int n, int self) {
+  for (int k = 0; k < roomActorN; k++)
+    if (k != self && roomActors[k].seat == i && roomActors[k].seatN == n) return true;
+  return false;
+}
+// A floor tile right beside piece i (beside the desk, for a cushion on one).
+static bool roomBesidePiece(int x, int y, int i) {
+  const int u = roomUnder(i);
+  const RoomItem &b = room().item[u >= 0 ? u : i];
+  const int w = furnW(b.kind), h = furnH(b.kind);
+  const bool inX = x >= b.x && x < b.x + w, inY = y >= b.y && y < b.y + h;
+  return (inX && (y == b.y - 1 || y == b.y + h)) || (inY && (x == b.x - 1 || x == b.x + w));
+}
+static bool roomGoalTile(int x, int y, int arg) { return y * ROOM_W + x == arg; }
+static bool roomGoalBeside(int x, int y, int arg) { return roomBesidePiece(x, y, arg); }
+
+// The shortest walk for creature `self` to a tile `goal` accepts, through open
+// floor; false if there is none.
+static bool roomPathTo(RoomActor &a, int self, RoomGoal goal, int arg) {
+  int8_t from[ROOM_H][ROOM_W];
+  memset(from, -1, sizeof(from));
+  uint8_t q[ROOM_W * ROOM_H];
+  int qh = 0, qt = 0, found = -1;
+  const int s = a.ty * ROOM_W + a.tx;
+  from[a.ty][a.tx] = (int8_t)s;
+  q[qt++] = (uint8_t)s;
+  static const int8_t D[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+  while (qh < qt) {
+    const int c = q[qh++], cx = c % ROOM_W, cy = c / ROOM_W;
+    if (goal(cx, cy, arg)) { found = c; break; }
+    for (const auto &d : D) {
+      const int nx = cx + d[0], ny = cy + d[1];
+      if (nx < 0 || ny < 0 || nx >= ROOM_W || ny >= ROOM_H || from[ny][nx] >= 0) continue;
+      if (!roomTileOpen(nx, ny, self)) continue;
+      from[ny][nx] = (int8_t)c;
+      q[qt++] = (uint8_t)(ny * ROOM_W + nx);
+    }
+  }
+  if (found < 0) return false;
+  int8_t back[ROOM_W * ROOM_H][2];
+  int n = 0;
+  for (int c = found; c != s; c = from[c / ROOM_W][c % ROOM_W]) { back[n][0] = (int8_t)(c % ROOM_W); back[n][1] = (int8_t)(c / ROOM_W); n++; }
+  if (n > 16) return false;
+  for (int k = 0; k < n; k++) { a.path[k][0] = back[n - 1 - k][0]; a.path[k][1] = back[n - 1 - k][1]; }
+  a.plen = (uint8_t)n;
+  a.pi = 0;
+  a.mode = RA_WALK;
+  a.t0 = roomClock;
+  return true;
+}
+
+// Puts creature `self` on its tile if that is still open, else the open tile
+// nearest the room's middle.
+static void roomActorPlace(RoomActor &a, int self) {
+  if (!roomTileOpen(a.tx, a.ty, self)) {
+    int best = -1, bd = 1 << 30;
+    for (int y = 1; y < ROOM_H; y++)
+      for (int x = 0; x < ROOM_W; x++) {
+        if (!roomTileOpen(x, y, self)) continue;
+        const int d = (x - 4) * (x - 4) * 4 + (y - 3) * (y - 3) * 5;
+        if (d < bd) { bd = d; best = y * ROOM_W + x; }
+      }
+    if (best < 0) best = 3 * ROOM_W + 4;   // nowhere free: it stands in the middle anyway
+    a.tx = (int8_t)(best % ROOM_W);
+    a.ty = (int8_t)(best / ROOM_W);
+  }
+  a.x = roomFootX(a.tx);
+  a.y = roomFootY(a.ty);
+}
+
+static PmdMon *roomActorPmd(const RoomActor &a) { return a.pm < 0 ? &pmd : &roomPmd[a.pm]; }
+static uint8_t roomFlairAct(const RoomActor &a) {
+  static const uint8_t ACTS[] = { PMD_POSE, PMD_HOP, PMD_NOD };
+  const PmdMon *m = roomActorPmd(a);
+  uint8_t pick[3], n = 0;
+  for (uint8_t f : ACTS) if (m->has(f)) pick[n++] = f;
+  return n ? pick[random(n)] : PMD_IDLE;
+}
+static void roomActorFlair(RoomActor &a) {
+  a.act = roomFlairAct(a);
+  a.mode = RA_FLAIR;
+  a.t0 = roomClock;
+  const PmdMon *m = roomActorPmd(a);
+  a.until = roomClock + (m->has(a.act) ? pmdActTotalMs(m->acts[a.act]) : 800);
+}
+
+static bool roomActorWander(RoomActor &a, int self) {
+  for (int tries = 0; tries < 5; tries++) {
+    const int x = random(ROOM_W), y = 1 + random(ROOM_H - 1);
+    if ((x == a.tx && y == a.ty) || !roomTileOpen(x, y, self)) continue;
+    a.seat = -1;
+    if (roomPathTo(a, self, roomGoalTile, y * ROOM_W + x)) return true;
+  }
+  return false;
+}
+// Off to a free seat of this kind (FURN_SEAT_SIT / _SLEEP), if one is in reach.
+static bool roomActorGoSeat(RoomActor &a, int self, uint8_t kind) {
+  int8_t cand[ROOM_MAX * 2][2];
+  int n = 0;
+  for (int i = 0; i < room().n; i++) {
+    if (roomSeatKind(i) != kind) continue;
+    for (int p = 0; p < roomSeatPlaces(i); p++)
+      if (!roomSeatTaken(i, p, self)) { cand[n][0] = (int8_t)i; cand[n][1] = (int8_t)p; n++; }
+  }
+  while (n) {
+    const int k = random(n);
+    a.seat = cand[k][0];
+    a.seatN = cand[k][1];
+    if (roomPathTo(a, self, roomGoalBeside, a.seat)) return true;
+    cand[k][0] = cand[n - 1][0]; cand[k][1] = cand[n - 1][1];
+    n--;
+  }
+  a.seat = -1;
+  return false;
+}
+// Down off its seat onto a free tile beside it; false (and it stays a while
+// longer) if it is boxed in.
+static bool roomActorGetUp(RoomActor &a, int self) {
+  if (a.seat < 0) { a.mode = RA_IDLE; a.t0 = roomClock; a.until = roomClock + 1500; return true; }
+  int bx = -1, by = -1;
+  if (roomTileOpen(a.tx, a.ty, self) && roomBesidePiece(a.tx, a.ty, a.seat)) { bx = a.tx; by = a.ty; }
+  for (int y = 1; y < ROOM_H && bx < 0; y++)
+    for (int x = 0; x < ROOM_W && bx < 0; x++)
+      if (roomTileOpen(x, y, self) && roomBesidePiece(x, y, a.seat)) { bx = x; by = y; }
+  if (bx < 0) { a.until = roomClock + 3000; return false; }
+  a.tx = (int8_t)bx; a.ty = (int8_t)by;
+  a.gx = roomFootX(bx); a.gy = roomFootY(by);
+  a.seat = -1;
+  a.mode = RA_OFF;
+  a.t0 = roomClock;
+  return true;
+}
+
+// Sleepy at night (and the creature you look after when it is asleep or worn
+// out): off to bed, or a nap where it stands if no bed is free.
+static bool roomActorSleepy(const RoomActor &a) {
+  return gNight || (a.who < 0 && (pet.sleeping || pet.energy < 15));
+}
+static void roomActorThink(RoomActor &a, int self) {
+  if (a.who < 0 && pet.isEgg()) { a.mode = RA_IDLE; return; }   // an egg stays put
+  const bool sleepy = roomActorSleepy(a);
+  if (a.mode == RA_SLEEP) {
+    if (!sleepy) roomActorGetUp(a, self);
+    return;
+  }
+  if (sleepy && (a.mode == RA_IDLE || a.mode == RA_FLAIR || a.mode == RA_SIT)) {
+    if (a.mode == RA_SIT) { roomActorGetUp(a, self); return; }
+    if (!roomActorGoSeat(a, self, FURN_SEAT_SLEEP)) { a.mode = RA_SLEEP; a.seat = -1; a.t0 = roomClock; }
+    return;
+  }
+  if (!roomDue(a.until)) return;
+  if (a.mode == RA_SIT) { roomActorGetUp(a, self); return; }
+  if (a.mode != RA_IDLE && a.mode != RA_FLAIR) return;
+  const int r = random(100);
+  if (r < 35 && roomActorWander(a, self)) return;
+  if (r < 65 && roomActorGoSeat(a, self, FURN_SEAT_SIT)) return;
+  if (r < 80) { roomActorFlair(a); return; }
+  a.mode = RA_IDLE;
+  a.t0 = roomClock;
+  a.until = roomClock + 2000 + random(3000);
+}
+
+static bool roomMoveToward(RoomActor &a, float tx, float ty, float sp) {
+  const float dx = tx - a.x, dy = ty - a.y, d = sqrtf(dx * dx + dy * dy);
+  if (fabsf(dx) > 0.3f) a.left = dx < 0;
+  if (d <= sp) { a.x = tx; a.y = ty; return true; }
+  a.x += dx / d * sp;
+  a.y += dy / d * sp;
+  return false;
+}
+static void roomActorStep(RoomActor &a, int self, uint32_t dt) {
+  const float sp = 30.0f * dt / 1000.0f;   // art px a second
+  if (a.mode == RA_WALK) {
+    if (a.pi < a.plen) {
+      if (roomMoveToward(a, roomFootX(a.path[a.pi][0]), roomFootY(a.path[a.pi][1]), sp)) {
+        a.tx = a.path[a.pi][0]; a.ty = a.path[a.pi][1]; a.pi++;
+      }
+      return;
+    }
+    a.plen = a.pi = 0;
+    if (a.seat >= 0) {   // beside it: up onto it
+      if (!roomSeatKind(a.seat) || roomSeatTaken(a.seat, a.seatN, self)) {
+        a.seat = -1; a.mode = RA_IDLE; a.until = roomClock + 1500; return;
+      }
+      roomSeatPoint(a.seat, a.seatN, &a.gx, &a.gy);
+      a.mode = RA_GLIDE;
+      a.t0 = roomClock;
+      return;
+    }
+    a.mode = RA_IDLE;
+    a.t0 = roomClock;
+    a.until = roomClock + 1500 + random(3000);
+  } else if (a.mode == RA_GLIDE) {
+    if (roomMoveToward(a, a.gx, a.gy, sp * 0.8f)) {
+      a.mode = roomSeatKind(a.seat) == FURN_SEAT_SLEEP ? RA_SLEEP : RA_SIT;
+      a.t0 = roomClock;
+      a.until = roomClock + 8000 + random(12000);
+    }
+  } else if (a.mode == RA_OFF) {
+    if (roomMoveToward(a, a.gx, a.gy, sp * 0.8f)) {
+      a.mode = RA_IDLE;
+      a.t0 = roomClock;
+      a.until = roomClock + 1000 + random(2000);
+    }
+  }
+}
+
+// Who is home: the creature you look after (unless it is out on an
+// Adventure) and today's party guests; their sprites are loaded when they
+// change. When the furniture changes, everyone stands up where they are.
+static void roomActorsSync() {
+  int8_t want[ROOM_ACTORS];
+  uint32_t wprint[ROOM_ACTORS];
+  uint8_t n = 0;
+  if (!pet.advActive(advNow())) { want[n] = -1; wprint[n++] = 0; }
+  uint8_t g[ROOM_GUESTS];
+  const uint8_t k = roomGuests(party.slots, PARTY_SLOTS, roomDay(), g);
+  for (uint8_t i = 0; i < k; i++) { want[n] = (int8_t)g[i]; wprint[n++] = partyPrint(party.slots[g[i]]); }
+  bool same = roomActorsBuilt && n == roomActorN;
+  for (uint8_t i = 0; same && i < n; i++)
+    same = roomActors[i].who == want[i] && roomActors[i].print == wprint[i] &&
+           (want[i] >= 0 || roomActors[i].dex == pet.speciesId);
+  if (!same) {
+    roomActorN = 0;
+    int pm = 0;
+    for (uint8_t i = 0; i < n; i++) {
+      RoomActor &a = roomActors[roomActorN];
+      memset(&a, 0, sizeof(a));
+      a.who = want[i];
+      a.print = wprint[i];
+      a.seat = -1;
+      a.tx = -1;
+      if (want[i] < 0) { a.pm = -1; a.dex = pet.speciesId; a.shiny = pet.shiny; }
+      else {
+        const PartyMon &m = party.slots[want[i]];
+        a.pm = (int8_t)pm;
+        a.dex = m.dex;
+        a.shiny = m.shiny;
+        if (!roomPmd[pm].loaded || roomPmd[pm].dex != m.dex || roomPmdShiny[pm] != m.shiny) {
+          roomPmd[pm].load(m.dex, m.shiny);
+          roomPmdShiny[pm] = m.shiny;
+        }
+        pm++;
+      }
+      a.mode = RA_IDLE;
+      a.until = roomClock + 400 + i * 900;
+      roomActorN++;
+      roomActorPlace(a, roomActorN - 1);
+    }
+    for (; pm < ROOM_GUESTS; pm++) roomPmd[pm].unload();
+    roomActorsBuilt = true;
+    roomActorRev = roomRevision();
+  }
+  if (roomActorRev != roomRevision()) {
+    roomActorRev = roomRevision();
+    for (int i = 0; i < roomActorN; i++) {
+      RoomActor &a = roomActors[i];
+      a.seat = -1;
+      a.plen = a.pi = 0;
+      a.mode = RA_IDLE;
+      a.until = roomClock + 600;
+      roomActorPlace(a, i);
+    }
+  }
+}
+
+static void roomActorsAdvance(uint32_t dt) {
+  roomActorsSync();
+  do {
+    const uint32_t s = dt > 50 ? 50 : dt;
+    dt -= s;
+    roomClock += s;
+    for (int i = 0; i < roomActorN; i++) {
+      roomActorThink(roomActors[i], i);
+      roomActorStep(roomActors[i], i, s);
+    }
+  } while (dt);
+}
+static void roomActorsUpdate() {
+  const uint32_t ms = millis();
+  uint32_t dt = roomClockMs ? ms - roomClockMs : 0;
+  roomClockMs = ms;
+  if (dt > 250) dt = 250;   // back from elsewhere: carry on, do not jump
+  roomActorsAdvance(dt);
+}
+// For the tests and the screenshots: the room's life, fast-forwarded.
+void roomActorsSimulate(uint32_t ms) { gNight = pet.sleeping || sceneHour() < 6 || sceneHour() >= 20; roomActorsAdvance(ms); }
+int roomActorCount() { return roomActorN; }
+// Creature i's feet on the screen, who it is (-1 yours) and what it is doing.
+bool roomActorInfo(int i, int *sx, int *sy, int *who, int *mode) {
+  if (i < 0 || i >= roomActorN) return false;
+  const RoomActor &a = roomActors[i];
+  if (sx) *sx = (int)lroundf(a.x * 2);
+  if (sy) *sy = (int)lroundf(a.y * 2);
+  if (who) *who = a.who;
+  if (mode) *mode = a.mode;
+  return true;
+}
+
+static void roomActorDraw(const RoomActor &a, const RoomDst &d) {
+  uint8_t act = PMD_IDLE;
+  switch (a.mode) {
+    case RA_WALK: case RA_GLIDE: case RA_OFF: act = a.left ? PMD_WALKL : PMD_WALKR; break;
+    case RA_SIT: break;   // the idle pose, on the seat: the sprites' own sit faces away from you
+    case RA_SLEEP: act = PMD_SLEEP; break;
+    case RA_FLAIR: act = a.act; break;
+    default: break;
+  }
+  if (roomActorOnFloor(a) || a.mode == RA_OFF) dstDarken(d, (int)a.x - 8, (int)a.y - 1, 16, 3, 205);
+  const int sx = (int)lroundf(a.x * 2), sy = (int)lroundf(a.y * 2) + 2;
+  if (a.who < 0) {
+    if (!pmd.has(act) && (act == PMD_WALKL || act == PMD_WALKR)) act = act == PMD_WALKL ? PMD_WALKR : PMD_WALKL;
+    drawGamePet(sx, sy, act, 2);
+    return;
+  }
+  PmdMon &m = roomPmd[a.pm];
+  if (m.loaded) {
+    if (!m.has(act)) {
+      if (act == PMD_WALKL && m.has(PMD_WALKR)) act = PMD_WALKR;
+      else if (act == PMD_WALKR && m.has(PMD_WALKL)) act = PMD_WALKL;
+      else act = PMD_IDLE;
+    }
+    drawPmdActM(m, act, sx, sy, roomClock - a.t0, true, false, 2);
+    return;
+  }
+  DollArt da;   // no sprite on the card: its thumbnail
+  if (!dollArt(a.dex, &da)) return;
+  const int ox = (int)a.x - (da.x0 + da.x1) / 2, oy = (int)a.y - da.y1;
+  for (int r = da.y0; r <= da.y1; r++)
+    for (int c = da.x0; c <= da.x1; c++) {
+      const int k = indexedKey(da.idx[r * da.w + c], false);
+      if (k >= 0) dstPut(d, ox + c, oy + r, (uint16_t)(da.pal[k * 2] | (da.pal[k * 2 + 1] << 8)));
+    }
+}
+
+// The creature drawn at a screen point, front first; -1 if none.
+int roomActorAt(int16_t sx, int16_t sy) {
+  const float ax = sx / 2.0f, ay = sy / 2.0f;
+  int who[ROOM_MAX + ROOM_ACTORS], key[ROOM_MAX + ROOM_ACTORS];
+  const int n = roomSceneOrder(who, key, true);
+  for (int k = n - 1; k >= 0; k--) {
+    if (who[k] >= 0) continue;
+    const RoomActor &a = roomActors[-1 - who[k]];
+    if (ax >= a.x - 14 && ax <= a.x + 14 && ay >= a.y - 36 && ay <= a.y + 5) return -1 - who[k];
+  }
+  return -1;
+}
+
+// The room's backdrop, cached on the art canvas: the walls, the floor, what
+// hangs on the wall and the rugs, redrawn only when the room or the time of
+// day changes. Everything standing is drawn every frame, in turn with the
+// creatures walking between it.
 static uint16_t *roomCanvas = nullptr;
 static uint32_t roomCanvasRev = 0;
 static int8_t roomCanvasKey = -1;
-static const uint8_t *roomCanvasThumbs = nullptr;   // the dolls' art, reloaded when the SD is updated
-static void roomCompose(int petKey) {
+static void roomCompose() {
   if (!roomCanvas) roomCanvas = (uint16_t *)ps_malloc((size_t)ROOM_ART * ROOM_ART * 2);
   if (!roomCanvas) return;
   const RoomDst d = roomDst(roomCanvas, ROOM_ART, ROOM_ART, 1);
@@ -6815,9 +7232,6 @@ static void roomCompose(int petKey) {
   dstDarken(d, 0, ROOM_FLOOR_Y + 3, ROOM_ART, 1, 238);
   for (int i = 0; i < r.n; i++) if (furnLayer(r.item[i].kind) == FL_WALL) drawPiece(d, i);
   for (int i = 0; i < r.n; i++) if (furnLayer(r.item[i].kind) == FL_MAT) drawPiece(d, i);
-  int who[ROOM_MAX], key[ROOM_MAX];
-  const int n = roomDrawOrder(who, key);
-  for (int k = 0; k < n; k++) if (key[k] <= petKey) drawPiece(d, who[k]);
 }
 
 static void roomBlit() {
@@ -6843,7 +7257,8 @@ static StrId roomCatName(uint8_t c) {
 }
 
 // What the picker lists under a category: what you own of it, in catalogue
-// order; dolls in dex order. `skip` entries are passed over, up to `max` out.
+// order, then what you can still win of it; dolls (in dex order) only as you
+// register them. `skip` entries are passed over, up to `max` out.
 static int roomPickList(uint8_t cat, int skip, uint16_t *out, int max) {
   int n = 0, seen = 0;
   if (cat == FC_DOLL) {
@@ -6854,10 +7269,13 @@ static int roomPickList(uint8_t cat, int skip, uint16_t *out, int max) {
     }
     return seen;
   }
-  for (uint16_t k = 0; k < FURN_COUNT; k++) {
-    if (furnCat(k) != cat || !furnOwned(k)) continue;
-    if (seen++ >= skip && n < max) out[n++] = k;
-  }
+  for (int pass = 0; pass < 2; pass++)
+    for (uint16_t k = 0; k < FURN_COUNT; k++) {
+      if (furnCat(k) != cat) continue;
+      const bool own = furnOwned(k) > 0;
+      if (pass == 0 ? !own : (own || !roomHow(k, nullptr))) continue;
+      if (seen++ >= skip && n < max) out[n++] = k;
+    }
   return seen;
 }
 
@@ -6880,15 +7298,19 @@ static void renderRoomPicker() {
   for (int i = 0; i < n; i++) {
     const int x = RP_GRID_X + (i % 3) * (RP_CELL + RP_GAP), y = RP_GRID_Y + (i / 3) * (RP_CELL + RP_GAP);
     const bool applied = furnApplied(k[i]);
+    const bool locked = !furnIsDoll(k[i]) && !furnOwned(k[i]);
     const bool current = applied && (k[i] == room().wall || k[i] == room().trim || k[i] == room().floor);
     const uint8_t left = furnFree(k[i]);
-    advCard(x, y, RP_CELL, RP_CELL, applied || left ? UI_WHITE : UI_TRACK, current ? UI_ACCENT : UI_INK);
+    advCard(x, y, RP_CELL, RP_CELL, !locked && (applied || left) ? UI_WHITE : UI_TRACK, current ? UI_ACCENT : UI_INK);
     if (current) gfx->drawRoundRect(x + 2, y + 2, RP_CELL - 4, RP_CELL - 4, 8, UI_ACCENT);
     if (!fb) continue;
+    roomGrey = locked;
     if (applied) {   // a patch of the pattern
       RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, 2, x + 7, y + 7);
       d.cx0 = x + 7; d.cy0 = y + 7; d.cx1 = x + RP_CELL - 7; d.cy1 = y + RP_CELL - 7;
       tileShape(d, k[i], 0, 0, 30, 30);
+      roomGrey = false;
+      if (locked) uiDrawTextLeft(x + RP_CELL - 20, y + RP_CELL - 19, 14, 14, UIT_SMALL, UIT_MICRO, "?", UI_INK);
       continue;
     }
     if (furnIsDoll(k[i])) {   // 2x when it fits the card, else 1x: never a blurry shrink
@@ -6909,8 +7331,9 @@ static void renderRoomPicker() {
                                 y + RP_CELL - 14 - sh.ah * s - top / 2);
       blitShape(d, sh, pal, 0, 0);
     }
+    roomGrey = false;
     char q[8];
-    snprintf(q, sizeof(q), "x%u", (unsigned)left);
+    snprintf(q, sizeof(q), locked ? "?" : "x%u", (unsigned)left);
     uiDrawTextLeft(x + RP_CELL - 26, y + RP_CELL - 17, 14, 24, UIT_MICRO, UIT_MICRO, q, UI_INK);
   }
   const int pages = (total + RP_PER - 1) / RP_PER;
@@ -6924,36 +7347,111 @@ static void renderRoomPicker() {
   uiDrawTextCenter(CX, RP_BOT_Y, 44, 140, UIT_MID, UIT_MICRO, T(S_CLOSE), UI_WHITE);
 }
 
+// A message along the top: what was picked, why it does not fit, how to win it.
+static void roomToast() {
+  if (!deadlinePending(roomMsgUntil)) return;
+  const int w = 300;
+  advCard(CX - w / 2, RM_TOAST_Y, w, RM_TOAST_H, UI_INK, UI_INK);
+  uiDrawTextCenter(CX, RM_TOAST_Y, RM_TOAST_H, w - 20, UIT_SMALL, UIT_MICRO, roomMsg, UI_WHITE);
+}
+
+// How to win a piece, and how far along you are: "JOHTO BADGES 3/4".
+static void roomHowText(uint16_t entry, char *out, size_t n) {
+  RoomHow h;
+  if (!roomHow(entry, &h)) { furnName(entry, out, n); return; }
+  const char *rg = REGIONS[h.region % REGION_COUNT].name;
+  const unsigned have = h.have, need = h.need;
+  switch (h.src) {
+    case RW_BADGES: snprintf(out, n, T(S_HOW_BADGES_FMT), rg, have, need); break;
+    case RW_CHAMP: snprintf(out, n, T(h.hard ? S_HOW_CHAMP_HARD_FMT : S_HOW_CHAMP_FMT), rg); break;
+    case RW_REMATCH: snprintf(out, n, T(S_HOW_REMATCH_FMT), rg); break;
+    case RW_STREAK: snprintf(out, n, T(S_HOW_STREAK_FMT), have, need); break;
+    case RW_TOWER: snprintf(out, n, T(S_HOW_TOWER_FMT), have, need); break;
+    case RW_WEEKLY: snprintf(out, n, T(S_HOW_WEEKLY_FMT), have, need); break;
+    case RW_MEDALS: snprintf(out, n, T(S_HOW_MEDALS_FMT), have, need); break;
+    case RW_DEX: snprintf(out, n, T(S_HOW_DEX_FMT), have, need); break;
+    case RW_TRIPS: snprintf(out, n, T(S_HOW_TRIPS_FMT), have, need); break;
+    case RW_HATCHED: snprintf(out, n, T(S_HOW_HATCH_FMT), have, need); break;
+    default: furnName(entry, out, n); break;
+  }
+}
+
+// The friends sheet: the party, a row each. A tap pins or unpins; the pinned
+// always stay, today's draw is marked.
+static int roomFriendRows(int8_t slot[PARTY_SLOTS]) {
+  int n = 0;
+  for (int i = 0; i < PARTY_SLOTS; i++) if (!party.slots[i].empty()) slot[n++] = (int8_t)i;
+  return n;
+}
+static void renderRoomFriends() {
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  drawTitlePill(T(S_ROOM_FRIENDS));
+  uiDrawTextCenter(CX, RF_HINT_Y, 18, 300, UIT_MICRO, UIT_MICRO, T(S_ROOM_PIN_HINT), UI_INK_SOFT);
+  int8_t slot[PARTY_SLOTS];
+  const int n = roomFriendRows(slot);
+  uint8_t g[ROOM_GUESTS];
+  const uint8_t k = roomGuests(party.slots, PARTY_SLOTS, roomDay(), g);
+  if (!n) uiDrawTextCenter(CX, 200, 40, 280, UIT_SMALL, UIT_MICRO, T(S_ROOM_NO_PARTY), UI_INK_SOFT);
+  uint16_t *fb = gfx->getFramebuffer();
+  for (int r = 0; r < n; r++) {
+    const PartyMon &m = party.slots[slot[r]];
+    const int y = RF_ROW_Y + r * RF_ROW_STEP;
+    const bool pinned = roomPinned(partyPrint(m));
+    bool today = false;
+    for (uint8_t j = 0; j < k; j++) today |= g[j] == slot[r];
+    advCard(RF_X, y, RF_W, RF_ROW_H, UI_WHITE, pinned ? UI_ACCENT : UI_INK);
+    DollArt da;
+    if (fb && dollArt(m.dex, &da)) {   // its thumbnail, its feet on the row's floor
+      RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, 1, RF_X + 26 - (da.x0 + da.x1) / 2, y + RF_ROW_H - 4 - da.y1);
+      d.cx0 = RF_X + 4; d.cy0 = y + 2; d.cx1 = RF_X + 48; d.cy1 = y + RF_ROW_H - 2;
+      for (int rr = da.y0; rr <= da.y1; rr++)
+        for (int c = da.x0; c <= da.x1; c++) {
+          const int ki = indexedKey(da.idx[rr * da.w + c], false);
+          if (ki >= 0) dstPut(d, c, rr, (uint16_t)(da.pal[ki * 2] | (da.pal[ki * 2 + 1] << 8)));
+        }
+    }
+    char name[24], lv[12];
+    snprintf(name, sizeof(name), "%s", m.nick[0] ? m.nick : DEX_TBL[m.dex].name);
+    snprintf(lv, sizeof(lv), "Lv.%u", (unsigned)m.level);
+    uiDrawTextLeft(RF_X + 54, y + 3, 18, 140, UIT_SMALL, UIT_MICRO, name, UI_INK);
+    uiDrawTextLeft(RF_X + 54, y + 22, 14, 80, UIT_MICRO, UIT_MICRO, lv, UI_INK_SOFT);
+    if (pinned) {
+      advCard(RF_X + RF_W - 104, y + 8, 96, 26, UI_ACCENT, UI_ACCENT);
+      uiDrawTextCenter(RF_X + RF_W - 56, y + 8, 26, 88, UIT_MICRO, UIT_MICRO, T(S_ROOM_PINNED), UI_WHITE);
+    } else if (today) {
+      uiDrawTextCenter(RF_X + RF_W - 56, y + 8, 26, 88, UIT_MICRO, UIT_MICRO, T(S_ROOM_TODAY), UI_ACCENT);
+    }
+  }
+  advCard(CX - 79, RP_BOT_Y, 158, 44, UI_ACCENT, UI_INK);
+  uiDrawTextCenter(CX, RP_BOT_Y, 44, 140, UIT_MID, UIT_MICRO, T(S_CLOSE), UI_WHITE);
+}
+
 void renderRoom() {
-  if (roomPick) {
-    renderRoomPicker();
+  if (roomPick || roomFriends) {
+    if (roomPick) renderRoomPicker(); else renderRoomFriends();
+    roomToast();
     gfx->flush();
     return;
   }
   gNight = pet.sleeping || sceneHour() < 6 || sceneHour() >= 20;
-  const int pt = roomEdit ? -1 : roomPetTile();
-  const int petKey = roomPetKey(pt);
-  const int8_t ckey = (int8_t)((roomEdit ? 1 : 0) | (gNight ? 2 : 0));
-  if (!roomCanvas || roomCanvasRev != roomRevision() || roomCanvasKey != ckey || roomCanvasThumbs != thumbs.data) {
-    roomCompose(petKey);
-    roomCanvasThumbs = thumbs.data;
+  const int8_t ckey = (int8_t)(gNight ? 1 : 0);
+  if (!roomCanvas || roomCanvasRev != roomRevision() || roomCanvasKey != ckey) {
+    roomCompose();
     roomCanvasRev = roomRevision();
     roomCanvasKey = ckey;
   }
+  if (!roomEdit) roomActorsUpdate();   // decorating: everyone waits outside
   gfx->fillScreen(RGB565_BLACK);
   roomBlit();
   uint16_t *fb = gfx->getFramebuffer();
-  if (pt >= 0) {
-    const uint8_t act = deadlinePending(roomPetActUntil) ? roomPetAct : PMD_IDLE;
-    const int ground = roomTileY(pt / ROOM_W) + FURN_TILE - 3;
-    if (fb) dstDarken(roomDst(fb, LCD_WIDTH, LCD_HEIGHT, 2), roomTileX(pt % ROOM_W) + 3, ground - 1, FURN_TILE - 6, 3, 205);
-    drawGamePet((roomTileX(pt % ROOM_W) + FURN_TILE / 2) * 2, ground * 2 + 2, act, 2);
-    // what stands in front of it
-    if (fb) {
-      const RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, 2);
-      int who[ROOM_MAX], key[ROOM_MAX];
-      const int n = roomDrawOrder(who, key);
-      for (int k = 0; k < n; k++) if (key[k] > petKey) drawPiece(d, who[k]);
+  if (fb) {
+    const RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, 2);
+    int who[ROOM_MAX + ROOM_ACTORS], key[ROOM_MAX + ROOM_ACTORS];
+    const int n = roomSceneOrder(who, key, !roomEdit);
+    for (int k = 0; k < n; k++) {
+      if (who[k] >= 0) drawPiece(d, who[k]);
+      else roomActorDraw(roomActors[-1 - who[k]], d);
     }
   }
   if (roomEdit) {
@@ -6985,8 +7483,19 @@ void renderRoom() {
     if (roomSel >= 0) {
       roomPill(CX - RM_B2_W - RM_B2_GAP / 2, RM_BTN_Y, RM_B2_W, T(S_ROOM_STORE), false);
       roomPill(CX + RM_B2_GAP / 2, RM_BTN_Y, RM_B2_W, T(S_ROOM_DONE), true);
-    } else roomPill(CX - RM_B1_W / 2, RM_BTN_Y, RM_B1_W, T(S_ROOM_DONE), true);
+    } else {
+      roomPill(CX - RM_B2_W - RM_B2_GAP / 2, RM_BTN_Y, RM_B2_W, T(S_ROOM_FRIENDS), false);
+      roomPill(CX + RM_B2_GAP / 2, RM_BTN_Y, RM_B2_W, T(S_ROOM_DONE), true);
+    }
   } else {
+    if (pet.advActive(advNow())) {   // out on a trip: say so, and when it is back
+      char b[32];
+      const uint32_t l = pet.advLeft(advNow());
+      snprintf(b, sizeof(b), T(S_ADV_AWAY_FMT), (unsigned)(l / 60), (unsigned)(l % 60));
+      const int w = uiTextWidth(UIT_MICRO, b) + 24;
+      advCard(CX - w / 2, RM_BACK_Y - 58, w, 24, UI_INK, UI_INK);
+      uiDrawTextCenter(CX, RM_BACK_Y - 58, 24, w - 12, UIT_MICRO, UIT_MICRO, b, UI_WHITE);
+    }
     const char *hint = T(S_ROOM_TAP_EDIT);
     const int w = uiTextWidth(UIT_MICRO, hint) + 24;
     advCard(CX - w / 2, RM_BACK_Y - 30, w, 24, UI_WHITE, UI_INK);
@@ -6994,12 +7503,7 @@ void renderRoom() {
     uiDrawBackPill(RM_BACK_Y);
     uiChrome();
   }
-  // a message, or the name of what was just picked, along the top
-  if (deadlinePending(roomMsgUntil)) {
-    const int w = 236;
-    advCard(CX - w / 2, 30, w, 30, UI_INK, UI_INK);
-    uiDrawTextCenter(CX, 30, 30, w - 20, UIT_SMALL, UIT_MICRO, roomMsg, UI_WHITE);
-  }
+  roomToast();
   gfx->flush();
 }
 
@@ -7078,7 +7582,13 @@ static void roomPickTap(int16_t x, int16_t y) {
   const int i = cy * 3 + cx;
   if (i >= total - roomPickPage * RP_PER) return;
   const uint16_t kind = k[i];
-  char name[32];
+  char name[56];
+  if (!furnIsDoll(kind) && !furnOwned(kind)) {   // not won yet: how to
+    roomHowText(kind, name, sizeof(name));
+    roomSay(name, 2800);
+    sfxPlay(SFX_TAP);
+    return;
+  }
   if (furnApplied(kind)) {
     roomApply(kind);
     roomSay(furnName(kind, name, sizeof(name)));
@@ -7093,23 +7603,31 @@ static void roomPickTap(int16_t x, int16_t y) {
   sfxPlay(SFX_TAP);
 }
 
-// The creature's tap area: its tile and the sprite above it.
-static bool roomPetHit(int16_t sx, int16_t sy) {
-  const int pt = roomPetTile();
-  if (pt < 0) return false;
-  const int ax = sx / 2, ay = sy / 2, x = roomTileX(pt % ROOM_W), bottom = roomTileY(pt / ROOM_W) + FURN_TILE;
-  return ax >= x - 6 && ax < x + FURN_TILE + 6 && ay >= bottom - 44 && ay < bottom + 2;
+static void roomFriendsTap(int16_t x, int16_t y) {
+  if (y >= RP_BOT_Y - 4) { roomFriends = false; sfxPlay(SFX_TAP); return; }
+  if (x < RF_X || x >= RF_X + RF_W || y < RF_ROW_Y) return;
+  int8_t slot[PARTY_SLOTS];
+  const int n = roomFriendRows(slot), r = (y - RF_ROW_Y) / RF_ROW_STEP;
+  if (r >= n) return;
+  if (roomTogglePin(partyPrint(party.slots[slot[r]]))) sfxPlay(SFX_TAP);
+  else { roomSay(T(S_ROOM_PIN_FULL)); sfxPlay(SFX_DENY); }
 }
 
 void roomTap(int16_t x, int16_t y) {
+  if (roomFriends) { roomFriendsTap(x, y); return; }
   if (roomPick) { roomPickTap(x, y); return; }
   if (!roomEdit) {
     if (y >= RM_BACK_Y - 2) { uiTileGo(TILE_PET); return; }
-    if (roomPetHit(x, y)) {   // a little pose, not the editor
-      static const uint8_t ACTS[] = { PMD_POSE, PMD_HOP, PMD_NOD };
-      roomPetAct = PMD_IDLE;
-      for (uint8_t a : ACTS) if (pmd.has(a)) { roomPetAct = a; break; }
-      roomPetActUntil = deadlineIn(pmd.loaded && roomPetAct != PMD_IDLE ? pmdActTotalMs(pmd.acts[roomPetAct]) : 600);
+    const int who = roomActorAt(x, y);
+    if (who >= 0) {   // a little pose, not the editor; a guest says who it is
+      RoomActor &a = roomActors[who];
+      if (a.who >= 0) {
+        const PartyMon &m = party.slots[a.who];
+        char b[40];
+        snprintf(b, sizeof(b), "%s  Lv.%u", m.nick[0] ? m.nick : DEX_TBL[m.dex].name, (unsigned)m.level);
+        roomSay(b);
+      }
+      if (a.mode == RA_IDLE || a.mode == RA_FLAIR) roomActorFlair(a);
       sfxPlay(SFX_TAP);
       return;
     }
@@ -7120,9 +7638,9 @@ void roomTap(int16_t x, int16_t y) {
     return;
   }
   if (y >= RM_BTN_Y - 4) {
-    if (roomSel >= 0 && x < CX) {   // PUT AWAY
-      roomStore(roomSel);
-      roomSel = -1;
+    if (x < CX) {   // PUT AWAY, or with nothing selected, FRIENDS
+      if (roomSel >= 0) { roomStore(roomSel); roomSel = -1; }
+      else roomFriends = true;
       sfxPlay(SFX_TAP);
       return;
     }

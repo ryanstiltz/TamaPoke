@@ -1,6 +1,8 @@
 // The trainer's room on screen (fork): real taps through the real sketch. It is
-// its own stop, right of the pet, and fills the round screen. A tap on the
-// creature is a pose, a tap on the room starts decorating; then a tap on a bare
+// its own stop, right of the pet, and fills the round screen. The creature and
+// two of the party live in it (walking, sitting, sleeping; out on a trip, the
+// creature is away); FRIENDS pins who stays. A tap on a creature is a pose, a
+// tap on the room starts decorating; then a tap on a bare
 // tile opens the picker, a pick places the piece (selected), a tap elsewhere
 // moves it, a tap on a piece selects what is drawn there, PUT AWAY boxes it,
 // wallpaper / trim / floor change from the picker, DONE (or a swipe down)
@@ -24,6 +26,12 @@ void onTap(int16_t x, int16_t y);
 void onSwipeV(int dir);
 int uiGroupSections(); int uiGroupSection(); int uiTileIndex(); void uiTileGo(int i); void onSwipe(int dir);
 int roomPieceAt(int16_t x, int16_t y);
+int roomActorAt(int16_t x, int16_t y);
+int roomActorCount();
+bool roomActorInfo(int i, int *sx, int *sy, int *who, int *mode);
+void roomActorsSimulate(uint32_t ms);
+uint32_t advNow();
+extern bool roomFriends;
 extern Pet pet;
 extern bool roomOpen, roomEdit, roomPick;
 extern int8_t roomSel;
@@ -64,11 +72,14 @@ int main() {
   }
 
   // the creature: a pose, not the editor
-  int petX = -1, petY = -1;
-  for (int y = 2; y < ROOM_H && petX < 0; y++)
-    for (int x = 0; x < ROOM_W; x++) if (roomUsable(x, y) && roomItemAt(x, y) < 0) { petX = x; petY = y; break; }
-  onTap(tileX(4), tileY(3) - 10);   // the middle: where it stands (the rug is under it)
-  ck(!roomEdit, "a tap on the creature is not a tap on the room");
+  ck(roomActorCount() == 1, "no party: the creature has the room to itself");
+  {
+    int sx, sy, who;
+    roomActorInfo(0, &sx, &sy, &who, nullptr);
+    ck(who == -1 && roomActorAt(sx, sy - 20) == 0, "it is where it is drawn");
+    onTap(sx, sy - 20);
+    ck(!roomEdit, "a tap on the creature is not a tap on the room");
+  }
   onTap(tileX(7), tileY(5));
   ck(roomEdit && !roomPick, "a tap on the room starts decorating");
   render();
@@ -167,6 +178,116 @@ int main() {
   ck(!roomOpen && uiTileIndex() == 3, "then goes home");
   onSwipe(-1);
   ck(roomOpen, "and the room is one swipe away again");
+
+  // ---- the party moves in: two of it a day
+  {
+    pet.lastSeenEpoch = 1767225600u + 30u * 86400u + 12u * 3600u;   // midday: up and about
+    for (int i = 0; i < 4; i++) {
+      PartyMon m; m.dex = (int16_t)(25 + i * 30); m.level = (uint16_t)(10 + i); m.ivAtk = (uint8_t)i;
+      party.replaceAt(i, m);
+    }
+    render();
+    ck(roomActorCount() == 3, "the creature and two of the party");
+    int who[3], x0[3], y0[3];
+    for (int i = 0; i < 3; i++) roomActorInfo(i, &x0[i], &y0[i], &who[i], nullptr);
+    ck(who[0] == -1 && who[1] >= 0 && who[2] >= 0 && who[1] != who[2], "two different party members");
+    int moved = 0, sat = 0;
+    for (int step = 0; step < 60; step++) {
+      roomActorsSimulate(1000);
+      for (int i = 0; i < 3; i++) {
+        int x, y, m;
+        roomActorInfo(i, &x, &y, nullptr, &m);
+        moved += x != x0[i] || y != y0[i];
+        sat += m == 3;   // RA_SIT
+      }
+      if (step % 7 == 0) render();
+    }
+    ck(moved > 0, "they walk about");
+    ck(sat > 0, "and sit down (the starter's chair and cushion)");
+    bool apart = true, onFloor = true;
+    for (int i = 0; i < 3; i++) {
+      int xi, yi, mi;
+      roomActorInfo(i, &xi, &yi, nullptr, &mi);
+      for (int j = i + 1; j < 3; j++) { int xj, yj; roomActorInfo(j, &xj, &yj, nullptr, nullptr); apart &= xi != xj || yi != yj; }
+      if (mi == 0) { const int tx = (xi / 2 - ROOM_X0) / FURN_TILE, ty = (yi / 2 - ROOM_FLOOR_Y) / FURN_TILE + 1; onFloor &= roomUsable(tx, ty); }
+    }
+    ck(apart, "never two in one place");
+    ck(onFloor, "standing ones stand on the floor");
+    // a guest says who it is, and does not start decorating
+    int gx, gy, gm;
+    roomActorInfo(1, &gx, &gy, nullptr, &gm);
+    if (roomActorAt(gx, gy - 16) == 1) { onTap(gx, gy - 16); ck(!roomEdit, "a tap on a guest is not a tap on the room"); }
+    // at night, to bed (the starter room has none: they sleep where they are)
+    pet.sleeping = true;
+    roomActorsSimulate(30000);
+    int asleep = 0;
+    for (int i = 0; i < 3; i++) { int m; roomActorInfo(i, nullptr, nullptr, nullptr, &m); asleep += m == 4; }
+    ck(asleep == 3, "at night everyone sleeps");
+    render();
+    pet.sleeping = false;
+    roomActorsSimulate(3000);
+    asleep = 0;
+    for (int i = 0; i < 3; i++) { int m; roomActorInfo(i, nullptr, nullptr, nullptr, &m); asleep += m == 4; }
+    ck(asleep == 0, "and gets up in the morning");
+
+    // the friends sheet: from decorating, with nothing selected
+    onTap(tileX(7), tileY(5));
+    roomSel = -1;
+    ck(roomEdit, "decorating");
+    onTap(233 - 70, BTN_Y + 22);
+    ck(roomFriends, "FRIENDS opens the sheet");
+    render();
+    const int RF_ROW_Y = 100, RF_STEP = 45;
+    onTap(233, RF_ROW_Y + 3 * RF_STEP + 20);
+    ck(roomPinned(partyPrint(party.slots[3])), "a tap on a row pins it");
+    onTap(233, RF_ROW_Y + 0 * RF_STEP + 20);
+    onTap(233, RF_ROW_Y + 1 * RF_STEP + 20);
+    ck(roomPinned(partyPrint(party.slots[0])) && !roomPinned(partyPrint(party.slots[1])), "but only two");
+    onSwipe(1);
+    ck(roomFriends, "sideways does nothing here");
+    render();
+    onTap(233, BOT_Y + 22);
+    ck(!roomFriends && roomEdit, "CLOSE: back to decorating");
+    onTap(233 - 70, BTN_Y + 22);
+    onSwipeV(1);
+    ck(!roomFriends && roomEdit, "down closes it too");
+    onTap(233 + 70, BTN_Y + 22);
+    ck(!roomEdit, "DONE");
+    render();
+    bool pinnedIn[2] = { false, false };
+    for (int i = 0; i < roomActorCount(); i++) { int w; roomActorInfo(i, nullptr, nullptr, &w, nullptr); if (w == 0) pinnedIn[0] = true; if (w == 3) pinnedIn[1] = true; }
+    ck(pinnedIn[0] && pinnedIn[1], "the pinned two are the ones in the room");
+
+    // out on a trip: the creature is away, the guests stay
+    pet.advEnd = advNow() + 600;
+    render();
+    int mine = 0;
+    for (int i = 0; i < roomActorCount(); i++) { int w; roomActorInfo(i, nullptr, nullptr, &w, nullptr); mine += w == -1; }
+    ck(roomActorCount() == 2 && !mine, "on an Adventure, the creature is not home");
+    pet.advEnd = 0;
+    render();
+    ck(roomActorCount() == 3, "and back when it is");
+  }
+
+  // the collection: what you have not won yet, greyed, says how
+  {
+    onTap(tileX(7), tileY(5));
+    roomSel = -1;
+    onTap(tileX(4), tileY(5));
+    ck(roomPick, "picker open");
+    for (int g = 0; g < 12 && roomPickCat != FC_CHAIR; g++) onSwipe(-1);
+    int owned = 0;
+    for (uint16_t k = 0; k < FURN_COUNT; k++) owned += furnCat(k) == FC_CHAIR && furnOwned(k) > 0;
+    ck(roomPickCat == FC_CHAIR && owned < 9, "the chairs: a locked one on the first page");
+    const int n = room().n;
+    render();
+    onTap(cellX(owned), cellY(owned));
+    ck(roomPick && room().n == n, "a tap on a locked one says how; nothing is placed, the picker stays");
+    render();
+    onTap(233, BOT_Y + 22);
+    onSwipeV(1);
+    ck(!roomEdit, "out");
+  }
 
   // the room still draws with no floor left for the creature, and at night
   roomOpen = true;

@@ -5,6 +5,7 @@
 #include "trainers.h"
 #include "tower.h"
 #include "challenge.h"
+#include "party.h"
 
 // The trainer's room (fork). See room.h.
 
@@ -24,6 +25,7 @@ static const Pet *s_pet = nullptr;
 static Room s_room;
 static uint8_t s_count[FURN_COUNT];
 static uint32_t s_rev = 1;
+static uint32_t s_pin[ROOM_GUESTS];   // pinned party members' prints, 0 = none
 
 // Which tiles are wholly inside the round glass and clear of the bottom
 // controls: worked out from the geometry in room.h (radius 112.5 about the
@@ -239,8 +241,6 @@ bool roomSnap(uint16_t kind, int tx, int ty, int *x, int *y) {
 }
 
 // ---------- rewards ----------
-enum : uint8_t { RW_START, RW_BADGES, RW_CHAMP, RW_STREAK, RW_TOWER, RW_WEEKLY,
-                 RW_REMATCH, RW_MEDALS, RW_DEX, RW_TRIPS, RW_HATCHED };
 struct RoomReward { uint8_t src; uint8_t a; uint16_t b; uint16_t entry; };
 // APPEND-ONLY: a save keeps one bit a row (furnRw).
 #define RG(r) { RW_BADGES, r, 1, FURN_RED_STAR_CUSHION + 4 * (r) }, \
@@ -308,26 +308,52 @@ uint8_t roomRewardCount() { return (uint8_t)ROOM_REWARDS; }
 bool roomRewardPaid(uint8_t i) { return i < ROOM_REWARDS && (s_paid[i / 8] >> (i % 8)) & 1; }
 uint16_t roomRewardEntry(uint8_t i) { return i < ROOM_REWARDS ? ROOM_REWARD[i].entry : FURN_NONE; }
 
-static bool earned(const RoomReward &r) {
-  if (r.src == RW_START) return true;
-  if (!s_pet) return false;
+// Where the player stands against a row: the count it is measured in, and the
+// count it needs. A yes/no row (a champion, a rematch) is 0 or 1 of 1.
+static void progress(const RoomReward &r, uint16_t *have, uint16_t *need) {
+  *have = 0; *need = r.b;
+  if (r.src == RW_START) { *have = *need = 1; return; }
+  if (!s_pet) return;
   const Pet &p = *s_pet;
   switch (r.src) {
     case RW_BADGES: {   // the gyms' badges only, not the Elite Four's
-      uint8_t n = 0;
-      for (uint8_t i = 0; i < TRAINER_GYMS; i++) n += p.hasBadge(r.a, i, false) || p.hasBadge(r.a, i, true);
-      return n >= r.b;
+      for (uint8_t i = 0; i < TRAINER_GYMS; i++) *have += p.hasBadge(r.a, i, false) || p.hasBadge(r.a, i, true);
+      break;
     }
     case RW_CHAMP:   // b = 0: on either difficulty; 1: on HARD
-      return p.hasBadge(r.a, TRAINER_COUNT - 1, true) || (!r.b && p.hasBadge(r.a, TRAINER_COUNT - 1, false));
-    case RW_STREAK: return p.bestStreak >= r.b;
-    case RW_TOWER: return towerBest() >= r.b;
-    case RW_WEEKLY: return challengeWins() >= r.b;
-    case RW_REMATCH: return rematchMask(r.a) != 0;
-    case RW_MEDALS: return p.totalMedals >= r.b;
-    case RW_DEX: return p.dexCountIn(DEXV_COMPLETE, false, 1, DEX_COUNT) >= r.b;
-    case RW_TRIPS: return p.advTrips >= r.b;
-    case RW_HATCHED: return p.dexCountIn(DEXV_HATCHED, false, 1, DEX_COUNT) >= r.b;
+      *have = p.hasBadge(r.a, TRAINER_COUNT - 1, true) || (!r.b && p.hasBadge(r.a, TRAINER_COUNT - 1, false));
+      *need = 1;
+      break;
+    case RW_STREAK: *have = p.bestStreak; break;
+    case RW_TOWER: *have = towerBest(); break;
+    case RW_WEEKLY: *have = challengeWins(); break;
+    case RW_REMATCH: *have = rematchMask(r.a) != 0; *need = 1; break;
+    case RW_MEDALS: *have = p.totalMedals; break;
+    case RW_DEX: *have = p.dexCountIn(DEXV_COMPLETE, false, 1, DEX_COUNT); break;
+    case RW_TRIPS: *have = p.advTrips; break;
+    case RW_HATCHED: *have = p.dexCountIn(DEXV_HATCHED, false, 1, DEX_COUNT); break;
+  }
+}
+static bool earned(const RoomReward &r) {
+  if (r.src == RW_START) return true;
+  if (!s_pet) return false;
+  uint16_t have, need;
+  progress(r, &have, &need);
+  return have >= need;
+}
+
+bool roomHow(uint16_t entry, RoomHow *how) {
+  for (uint8_t i = 0; i < ROOM_REWARDS; i++) {
+    const RoomReward &r = ROOM_REWARD[i];
+    if (r.entry != entry || roomRewardPaid(i)) continue;
+    if (how) {
+      how->src = r.src;
+      how->region = r.a;
+      how->hard = r.src == RW_CHAMP && r.b;
+      progress(r, &how->have, &how->need);
+      if (how->have > how->need) how->have = how->need;
+    }
+    return true;
   }
   return false;
 }
@@ -409,6 +435,9 @@ void roomBegin() {
   for (uint16_t i = 0; i < FURN_COUNT; i++) if (s_count[i] > 99) s_count[i] = 99;
   len = s_prefs.getBytesLength("furnRw");
   if (len) s_prefs.getBytes("furnRw", s_paid, len < sizeof(s_paid) ? len : sizeof(s_paid));
+  memset(s_pin, 0, sizeof(s_pin));
+  len = s_prefs.getBytesLength("roomPin");
+  if (len) s_prefs.getBytes("roomPin", s_pin, len < sizeof(s_pin) ? len : sizeof(s_pin));
   // loading re-places through the rules, which save: keep that from writing
   // a half-built room back
   s_opened = false;
@@ -421,12 +450,62 @@ void roomClearAll() {
   bareRoom();
   memset(s_count, 0, sizeof(s_count));
   memset(s_paid, 0, sizeof(s_paid));
+  memset(s_pin, 0, sizeof(s_pin));
   s_rev++;
   if (s_opened) {
+    s_prefs.remove("roomPin");
     s_prefs.remove("room");
     s_prefs.remove("furn");
     s_prefs.remove("furnRw");
   }
+}
+
+// ---------- the party in the room ----------
+
+uint32_t partyPrint(const PartyMon &m) {
+  if (m.empty()) return 0;
+  // what a creature keeps all its life: its IVs, shininess, where it came
+  // from and its nickname (an evolution changes its species, not these)
+  uint32_t h = 2166136261u;
+  auto mix = [&](uint8_t b) { h = (h ^ b) * 16777619u; };
+  mix(m.ivAtk); mix(m.ivDef); mix(m.ivSpe); mix(m.ivHp); mix(m.shiny); mix(m.originKind());
+  for (size_t i = 0; i < sizeof(m.nick) && m.nick[i]; i++) mix((uint8_t)m.nick[i]);
+  return h ? h : 1;
+}
+
+static void savePins() {
+  if (s_opened) s_prefs.putBytes("roomPin", s_pin, sizeof(s_pin));
+}
+bool roomPinned(uint32_t print) {
+  if (!print) return false;
+  for (uint32_t p : s_pin) if (p == print) return true;
+  return false;
+}
+bool roomTogglePin(uint32_t print) {
+  if (!print) return false;
+  for (uint32_t &p : s_pin) if (p == print) { p = 0; savePins(); s_rev++; return true; }
+  for (uint32_t &p : s_pin) if (!p) { p = print; savePins(); s_rev++; return true; }
+  return false;
+}
+
+uint8_t roomGuests(const PartyMon *slots, uint8_t n, uint32_t day, uint8_t out[ROOM_GUESTS]) {
+  uint8_t k = 0;
+  bool taken[PARTY_SLOTS] = {};
+  if (n > PARTY_SLOTS) n = PARTY_SLOTS;
+  for (uint32_t p : s_pin)   // the pinned, in pin order
+    for (uint8_t i = 0; i < n && p && k < ROOM_GUESTS; i++)
+      if (!taken[i] && partyPrint(slots[i]) == p) { out[k++] = i; taken[i] = true; break; }
+  // the rest of the party, drawn for the day
+  uint8_t pool[PARTY_SLOTS], m = 0;
+  for (uint8_t i = 0; i < n; i++) if (!taken[i] && !slots[i].empty()) pool[m++] = i;
+  uint32_t x = day * 2654435761u + 0x9E3779B9u;
+  while (k < ROOM_GUESTS && m) {
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    const uint8_t j = (uint8_t)(x % m);
+    out[k++] = pool[j];
+    pool[j] = pool[--m];
+  }
+  return k;
 }
 
 const Room &room() { return s_room; }

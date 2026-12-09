@@ -56,7 +56,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "EFECTOS ACTIVOS", "Le da hambre mas despacio", "Su alegria baja mas despacio", "Se mantiene limpio", "Proximo entreno +25%", "Racha a salvo 1 dia sin cuidar", "%u min", "hasta usarlo",
     "DAR", "DAR %s", "OBJETOS LLEVADOS", "toca uno para quitarle su objeto", "Recuperaste %s", "%s ya lo lleva", "Daselo a un Pokemon para que lo lleve", "Funciona solo en combate",
     "CUARTO", "EDITAR", "LISTO", "GUARDAR", "TOCA UN SITIO PARA PONER", "NO CABE AHI", "EL CUARTO ESTA LLENO", "YA ESTA TODO PUESTO", "NADA AUN: GANA MUEBLES JUGANDO", "MUEBLE NUEVO!", "%u PIEZAS NUEVAS", "MESA", "SILLA", "PLANTA", "ADORNO", "ALFOMBRA", "CUADROS", "MUNECO", "COJIN", "PARED", "SUELO",
-    "VENTANA", "ZOCALO", "TOCA PARA DECORAR",},
+    "VENTANA", "ZOCALO", "TOCA PARA DECORAR",
+    "AMIGOS", "FIJA 2 - LOS DEMAS ROTAN CADA DIA", "FIJADO", "HOY", "QUITA UNO PRIMERO", "AUN NO HAY EQUIPO", "MEDALLAS DE %s %u/%u", "VENCE AL CAMPEON DE %s", "CAMPEON DE %s EN DIFICIL", "GANA UNA REVANCHA EN %s", "MEJOR RACHA %u/%u DIAS", "RACHA EN LA TORRE %u/%u", "RETOS SEMANALES %u/%u", "MEDALLAS %u/%u", "ESPECIES EN LA DEX %u/%u", "AVENTURAS %u/%u", "CRIADOS DE HUEVO %u/%u",},
   // ---------------- EN ----------------
   {
     "Evolving!", "Yum yum!", "It likes it!", "It's hungry!", "Needs a bath!",
@@ -105,7 +106,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "ACTIVE EFFECTS", "Gets hungry more slowly", "Joy fades more slowly", "Stays clean, no mess", "Next training +25%", "Streak safe if you miss a day", "%u min", "until used",
     "GIVE", "GIVE %s", "HELD ITEMS", "tap one to take its item back", "Took back the %s", "%s holds it now", "Give it to a Pokemon to hold", "It works by itself in a battle",
     "ROOM", "EDIT", "DONE", "PUT AWAY", "TAP A SPOT TO ADD", "IT DOESN'T FIT", "THE ROOM IS FULL", "ALL OF THEM ARE OUT", "NONE YET: WIN THEM BY PLAYING", "NEW FURNITURE!", "%u NEW PIECES", "DESK", "CHAIR", "PLANT", "ORNAMENT", "MAT", "WALL ART", "DOLL", "CUSHION", "WALLPAPER", "FLOOR",
-    "WINDOW", "WALL TRIM", "TAP TO DECORATE",},
+    "WINDOW", "WALL TRIM", "TAP TO DECORATE",
+    "FRIENDS", "PIN 2 TO STAY - OTHERS ROTATE DAILY", "PINNED", "TODAY", "UNPIN ONE FIRST", "NO PARTY MEMBERS YET", "%s BADGES %u/%u", "BEAT THE %s CHAMPION", "%s CHAMPION ON HARD", "WIN A %s REMATCH", "BEST CARE STREAK %u/%u DAYS", "TOWER STREAK %u/%u", "WEEKLY WINS %u/%u", "MEDALS %u/%u", "SPECIES IN DEX %u/%u", "ADVENTURE TRIPS %u/%u", "RAISED FROM EGGS %u/%u",},
   // ---------------- FR ----------------
   {
     "Il evolue!", "Miam miam!", "Il aime ca!", "Il a faim!", "Besoin d'un bain!",
@@ -153,7 +155,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "EFFETS ACTIFS", "A faim moins vite", "La joie baisse moins vite", "Reste propre", "Prochain entrainement +25%", "Serie protegee 1 jour manque", "%u min", "jusqu a usage",
     "DONNER", "DONNER %s", "OBJETS TENUS", "touche-en un pour reprendre l objet", "%s repris", "%s le tient", "Donne-le a un Pokemon a tenir", "Il agit seul en combat",
     "CHAMBRE", "MODIFIER", "FINI", "RANGER", "TOUCHE UNE CASE POUR POSER", "CA NE RENTRE PAS", "LA CHAMBRE EST PLEINE", "TOUT EST DEJA POSE", "RIEN ENCORE: GAGNE-LES EN JOUANT", "NOUVEAU MEUBLE!", "%u NOUVEAUX OBJETS", "BUREAU", "CHAISE", "PLANTE", "DECOR", "TAPIS", "DECO MURALE", "PELUCHE", "COUSSIN", "PAPIER PEINT", "SOL",
-    "FENETRE", "LAMBRIS", "TOUCHE POUR DECORER",},
+    "FENETRE", "LAMBRIS", "TOUCHE POUR DECORER",
+    "AMIS", "EPINGLE 2 - LES AUTRES TOURNENT", "EPINGLE", "AUJOURD HUI", "RETIRE-EN UN D ABORD", "PAS ENCORE D EQUIPE", "BADGES %s %u/%u", "BATS LE MAITRE DE %s", "MAITRE DE %s EN DIFFICILE", "GAGNE UNE REVANCHE A %s", "MEILLEURE SERIE %u/%u JOURS", "SERIE A LA TOUR %u/%u", "DEFIS HEBDO %u/%u", "MEDAILLES %u/%u", "ESPECES DU DEX %u/%u", "AVENTURES %u/%u", "NES D UN OEUF %u/%u",},
   // ---------------- DE ----------------
   {
     "Entwickelt sich!", "Mampf mampf!", "Gefaellt ihm!", "Hat Hunger!", "Braucht ein Bad!",
@@ -201,7 +204,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "AKTIVE EFFEKTE", "Wird langsamer hungrig", "Freude sinkt langsamer", "Bleibt sauber", "Naechstes Training +25%", "Serie sicher bei 1 verpasstem Tag", "%u Min", "bis genutzt",
     "GEBEN", "GEBEN: %s", "GETRAGENES", "tippe einen an, um es zurueckzunehmen", "%s zurueckgenommen", "%s traegt es jetzt", "Gib es einem Pokemon zum Tragen", "Es wirkt im Kampf von selbst",
     "ZIMMER", "BEARBEITEN", "FERTIG", "WEGRAEUMEN", "TIPPE ZUM AUFSTELLEN", "PASST NICHT", "DAS ZIMMER IST VOLL", "ALLE SCHON AUFGESTELLT", "NOCH NICHTS: GEWINNE SIE IM SPIEL", "NEUES MOEBEL!", "%u NEUE STUECKE", "TISCH", "STUHL", "PFLANZE", "DEKO", "TEPPICH", "WANDDEKO", "PUPPE", "KISSEN", "TAPETE", "BODEN",
-    "FENSTER", "SOCKEL", "TIPPEN ZUM DEKORIEREN",},
+    "FENSTER", "SOCKEL", "TIPPEN ZUM DEKORIEREN",
+    "FREUNDE", "2 ANHEFTEN - DER REST WECHSELT", "ANGEHEFTET", "HEUTE", "ERST EINEN LOSEN", "NOCH KEIN TEAM", "%s-ORDEN %u/%u", "BESIEGE DEN %s-CHAMP", "%s-CHAMP AUF SCHWER", "GEWINN EINE REVANCHE IN %s", "BESTE SERIE %u/%u TAGE", "TURM-SERIE %u/%u", "WOCHENSIEGE %u/%u", "MEDAILLEN %u/%u", "ARTEN IM DEX %u/%u", "ABENTEUER %u/%u", "AUS EIERN %u/%u",},
   // ---------------- IT ----------------
   {
     "Si evolve!", "Gnam gnam!", "Gli piace!", "Ha fame!", "Vuole un bagno!",
@@ -249,7 +253,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "EFFETTI ATTIVI", "Ha fame piu lentamente", "La gioia cala piu lentamente", "Resta pulito", "Prossimo allenamento +25%", "Serie salva se salti un giorno", "%u min", "fino all uso",
     "DAI", "DAI %s", "STRUMENTI", "toccane uno per riprendere l oggetto", "Hai ripreso %s", "%s ora lo tiene", "Dallo da tenere a un Pokemon", "Funziona da solo in lotta",
     "STANZA", "MODIFICA", "FATTO", "METTI VIA", "TOCCA UN POSTO PER METTERE", "NON CI STA", "LA STANZA E PIENA", "GIA TUTTI FUORI", "ANCORA NIENTE: VINCILI GIOCANDO", "NUOVO MOBILE!", "%u NUOVI PEZZI", "TAVOLO", "SEDIA", "PIANTA", "DECORO", "TAPPETO", "QUADRI", "PELUCHE", "CUSCINO", "CARTA DA PARATI", "PAVIMENTO",
-    "FINESTRA", "ZOCCOLO", "TOCCA PER ARREDARE",},
+    "FINESTRA", "ZOCCOLO", "TOCCA PER ARREDARE",
+    "AMICI", "FISSANE 2 - GLI ALTRI A TURNO", "FISSATO", "OGGI", "TOGLINE UNO PRIMA", "ANCORA NESSUNA SQUADRA", "MEDAGLIE %s %u/%u", "BATTI IL CAMPIONE DI %s", "CAMPIONE DI %s IN DIFFICILE", "VINCI UNA RIVINCITA A %s", "SERIE MIGLIORE %u/%u GIORNI", "SERIE NELLA TORRE %u/%u", "SFIDE SETTIMANALI %u/%u", "MEDAGLIE %u/%u", "SPECIE NEL DEX %u/%u", "AVVENTURE %u/%u", "NATI DA UOVA %u/%u",},
   // ---------------- PT ----------------
   {
     "Evoluindo!", "Nham nham!", "Ele gosta!", "Esta com fome!", "Precisa de banho!",
@@ -297,7 +302,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "EFEITOS ATIVOS", "Fica com fome mais devagar", "A alegria cai mais devagar", "Fica limpo", "Proximo treino +25%", "Sequencia salva se faltar 1 dia", "%u min", "ate usar",
     "DAR", "DAR %s", "ITENS SEGURADOS", "toque num para tirar o item", "Pegou de volta %s", "%s segura agora", "De a um Pokemon para segurar", "Funciona sozinho na batalha",
     "QUARTO", "EDITAR", "PRONTO", "GUARDAR", "TOQUE UM LUGAR PARA POR", "NAO CABE AI", "O QUARTO ESTA CHEIO", "TODOS JA ESTAO POSTOS", "NADA AINDA: GANHE JOGANDO", "MOVEL NOVO!", "%u PECAS NOVAS", "MESA", "CADEIRA", "PLANTA", "ENFEITE", "TAPETE", "QUADROS", "BONECO", "ALMOFADA", "PAPEL DE PAREDE", "CHAO",
-    "JANELA", "RODAPE", "TOQUE PARA DECORAR",},
+    "JANELA", "RODAPE", "TOQUE PARA DECORAR",
+    "AMIGOS", "FIXE 2 - OS OUTROS REVEZAM", "FIXADO", "HOJE", "SOLTE UM PRIMEIRO", "AINDA SEM EQUIPE", "INSIGNIAS %s %u/%u", "VENCA O CAMPEAO DE %s", "CAMPEAO DE %s NO DIFICIL", "VENCA UMA REVANCHE EM %s", "MELHOR SEQUENCIA %u/%u DIAS", "SEQUENCIA NA TORRE %u/%u", "DESAFIOS SEMANAIS %u/%u", "MEDALHAS %u/%u", "ESPECIES NA DEX %u/%u", "AVENTURAS %u/%u", "NASCIDOS DE OVOS %u/%u",},
   // ---------------- NL ----------------
   {
     "Evolueert!", "Mmm lekker!", "Hij vindt het lekker!", "Hij heeft honger!", "Wil in bad!",
@@ -346,7 +352,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "ACTIEVE EFFECTEN", "Krijgt minder snel honger", "Plezier daalt minder snel", "Blijft schoon", "Volgende training +25%", "Reeks veilig als je 1 dag mist", "%u min", "tot gebruikt",
     "GEVEN", "GEEF %s", "GEDRAGEN ITEMS", "tik er een om het item terug te nemen", "%s teruggenomen", "%s draagt het nu", "Geef het een Pokemon om te dragen", "Het werkt vanzelf in een gevecht",
     "KAMER", "BEWERKEN", "KLAAR", "OPRUIMEN", "TIK EEN PLEK OM TE ZETTEN", "PAST NIET", "DE KAMER IS VOL", "ALLEMAAL AL NEERGEZET", "NOG NIETS: WIN ZE DOOR TE SPELEN", "NIEUW MEUBEL!", "%u NIEUWE STUKKEN", "BUREAU", "STOEL", "PLANT", "DECORATIE", "KLEED", "WANDDECORATIE", "KNUFFEL", "KUSSEN", "BEHANG", "VLOER",
-    "RAAM", "LAMBRISERING", "TIK OM TE VERSIEREN",},
+    "RAAM", "LAMBRISERING", "TIK OM TE VERSIEREN",
+    "VRIENDEN", "PIN 2 - DE REST WISSELT DAGELIJKS", "VAST", "VANDAAG", "MAAK ER EERST EEN LOS", "NOG GEEN TEAM", "%s-BADGES %u/%u", "VERSLA DE %s-KAMPIOEN", "%s-KAMPIOEN OP MOEILIJK", "WIN EEN REVANCHE IN %s", "BESTE REEKS %u/%u DAGEN", "TORENREEKS %u/%u", "WEEKWINSTEN %u/%u", "MEDAILLES %u/%u", "SOORTEN IN DEX %u/%u", "AVONTUREN %u/%u", "UIT EIEREN %u/%u",},
 };
 
 // Nombres de medalla en sus tres longitudes [idioma][medalla].

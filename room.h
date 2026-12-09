@@ -31,6 +31,7 @@
 // what you own.
 
 class Pet;
+struct PartyMon;
 
 #define ROOM_W 9
 #define ROOM_H 6
@@ -117,6 +118,30 @@ bool roomSnap(uint16_t kind, int tx, int ty, int *x, int *y);
 // first payment also furnishes an empty room with the starter pieces. Returns
 // how many pieces were newly given; `last` (if given) is the last of them.
 uint8_t roomCheckRewards(uint16_t *last = nullptr);
+// What earns a piece: the first unpaid reward row that pays it, where the
+// player stands on it now (have) and what it takes (need). For the picker's
+// collection: a piece you do not have yet says how to get it. False if no row
+// is left to pay it (you have it, or a doll).
+enum RoomRewardSrc : uint8_t { RW_START, RW_BADGES, RW_CHAMP, RW_STREAK, RW_TOWER, RW_WEEKLY,
+                               RW_REMATCH, RW_MEDALS, RW_DEX, RW_TRIPS, RW_HATCHED };
+struct RoomHow { uint8_t src, region; bool hard; uint16_t need, have; };
+bool roomHow(uint16_t entry, RoomHow *how);
 uint8_t roomRewardCount();          // the table's size, for the tests
 bool roomRewardPaid(uint8_t i);
 uint16_t roomRewardEntry(uint8_t i);
+
+// ---- the party in the room
+// Besides the creature you look after, up to ROOM_GUESTS of the party spend the
+// day in the room. A pinned one is always there; any place left is filled each
+// day by a different draw from the rest of the party (the same all day, with no
+// save: it is worked out from the day and the party). Pins name a creature by
+// its print (partyPrint), so moving it in the party, or out to the box and
+// back, keeps it pinned; a pin whose creature has left the party just waits.
+#define ROOM_GUESTS 2
+uint32_t partyPrint(const PartyMon &m);   // never 0 for a real creature
+bool roomPinned(uint32_t print);
+// Pins or unpins. False (nothing changed) when pinning a third.
+bool roomTogglePin(uint32_t print);
+// Today's guests: party slot indices into out[], pinned ones first; returns
+// how many (0..ROOM_GUESTS).
+uint8_t roomGuests(const PartyMon *slots, uint8_t n, uint32_t day, uint8_t out[ROOM_GUESTS]);

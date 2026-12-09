@@ -37,7 +37,7 @@ const SaveField SAVE_FIELDS[] = {
   {"qhi", SK_U16}, {"mhi", SK_U16}, {"party", SK_BYTES}, {"box", SK_BYTES},
   // fork: the Battle Tower (tower.cpp) and the weekly challenge (challenge.cpp)
   {"twStrk", SK_U16}, {"twBest", SK_U16}, {"twSeed", SK_U32}, {"rmWin", SK_BYTES},
-  {"chal", SK_BYTES}, {"room", SK_BYTES}, {"furn", SK_BYTES}, {"furnRw", SK_BYTES},
+  {"chal", SK_BYTES}, {"room", SK_BYTES}, {"furn", SK_BYTES}, {"furnRw", SK_BYTES}, {"roomPin", SK_BYTES},
   {"cbA", SK_BYTES, 1}, {"cbB", SK_BYTES, 1}, {"active", SK_BOOL, 1},
 };
 const uint16_t SAVE_FIELD_COUNT = sizeof(SAVE_FIELDS) / sizeof(SAVE_FIELDS[0]);

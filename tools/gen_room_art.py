@@ -112,17 +112,20 @@ FLAG_SHADOW, FLAG_SKY, FLAG_BADGES, FLAG_HIDDEN = 1, 2, 4, 8
 
 SHAPES = []
 SK = {}    # a shape's index, by key
-def shape(key, name, cat, w, h, layer, up=0, lift=0, flags=0, size=None):
+SEAT_SIT, SEAT_SLEEP = 1, 2
+def shape(key, name, cat, w, h, layer, up=0, lift=0, flags=0, size=None, seat=None):
     """Registers the drawing function that follows. Its box is w tiles wide and
     h tiles + `up` px tall; the footprint's bottom is the box's bottom. `lift`:
-    for a surface, how far above the footprint's bottom things stand on it."""
+    for a surface, how far above the footprint's bottom things stand on it.
+    `seat`: (kind, y, x[, x2]) where a creature sits or sleeps on it -- its feet,
+    in the box's own pixels; a second x is a second place (a sofa)."""
     def reg(fn):
         aw, ah = size if size else (w * T, h * T + up)
         a = Art(aw, ah)
         fn(a)
         SK[key] = len(SHAPES)
         SHAPES.append(dict(key=key, name=name, cat=cat, w=w, h=h, layer=layer, lift=lift,
-                           flags=flags, art=a))
+                           flags=flags, art=a, seat=seat))
         return fn
     return reg
 
@@ -174,7 +177,7 @@ def _(a):
     a.box(3, t + 7, 42, 3, B)
 
 # ---- chairs
-@shape('ARMCHAIR', 'ARMCHAIR', 'CHAIR', 1, 1, 'FURN', up=4, flags=FLAG_SHADOW)
+@shape('ARMCHAIR', 'ARMCHAIR', 'CHAIR', 1, 1, 'FURN', up=4, flags=FLAG_SHADOW, seat=(SEAT_SIT, 18, 12))
 def _(a):
     yb = a.h - 1; x = 1
     a.box(x + 3, yb - 26, 16, 14); a.rect(x + 4, yb - 25, 14, 2, L)
@@ -183,7 +186,7 @@ def _(a):
     a.box(x, yb - 18, 5, 14, L); a.box(x + 17, yb - 18, 5, 14, B)
     a.rect(x + 1, yb - 3, 3, 4, O); a.rect(x + 18, yb - 3, 3, 4, O)
 
-@shape('CHAIR', 'CHAIR', 'CHAIR', 1, 1, 'FURN', up=6, flags=FLAG_SHADOW)
+@shape('CHAIR', 'CHAIR', 'CHAIR', 1, 1, 'FURN', up=6, flags=FLAG_SHADOW, seat=(SEAT_SIT, 20, 12))
 def _(a):
     yb = a.h - 1
     a.box(6, yb - 29, 12, 4, L)
@@ -193,7 +196,7 @@ def _(a):
     a.box(4, yb - 10, 16, 3, B)
     for lx in (4, 17): a.box(lx, yb - 8, 3, 9, S)
 
-@shape('STOOL', 'STOOL', 'CHAIR', 1, 1, 'FURN', flags=FLAG_SHADOW)
+@shape('STOOL', 'STOOL', 'CHAIR', 1, 1, 'FURN', flags=FLAG_SHADOW, seat=(SEAT_SIT, 10, 12))
 def _(a):
     yb = a.h - 1
     a.ellipse((5, yb - 14, 18, yb - 9), O); a.rect(6, yb - 12, 12, 2, B)
@@ -201,7 +204,7 @@ def _(a):
     for lx in (6, 15): a.box(lx, yb - 9, 3, 10, S)
     a.rect(8, yb - 5, 8, 1, O)
 
-@shape('SOFA', 'SOFA', 'CHAIR', 2, 1, 'FURN', up=6, flags=FLAG_SHADOW)
+@shape('SOFA', 'SOFA', 'CHAIR', 2, 1, 'FURN', up=6, flags=FLAG_SHADOW, seat=(SEAT_SIT, 20, 14, 34))
 def _(a):
     yb = a.h - 1
     a.box(4, yb - 28, 40, 15); a.rect(5, yb - 27, 38, 2, L); a.rect(24, yb - 26, 1, 12, S)
@@ -210,7 +213,7 @@ def _(a):
     a.box(0, yb - 19, 6, 16, L); a.box(42, yb - 19, 6, 16, B)
     a.rect(2, yb - 3, 3, 4, O); a.rect(43, yb - 3, 3, 4, O)
 
-@shape('BEANBAG', 'BEANBAG', 'CHAIR', 1, 1, 'FURN', flags=FLAG_SHADOW)
+@shape('BEANBAG', 'BEANBAG', 'CHAIR', 1, 1, 'FURN', flags=FLAG_SHADOW, seat=(SEAT_SIT, 16, 12))
 def _(a):
     yb = a.h - 1
     a.ellipse((1, yb - 18, 22, yb), O); a.ellipse((2, yb - 17, 21, yb - 1), B)
@@ -373,7 +376,7 @@ def _(a):
     a.line([(18, yb - 6), (18, yb - 12)], (90, 170, 100)); a.line([(4, yb - 6), (4, yb - 10)], (90, 170, 100))
     a.box(1, yb - 3, 22, 4, S)
 
-@shape('BED', 'BED', 'ORNAMENT', 1, 2, 'FURN', up=10, flags=FLAG_SHADOW)
+@shape('BED', 'BED', 'ORNAMENT', 1, 2, 'FURN', up=10, flags=FLAG_SHADOW, seat=(SEAT_SLEEP, 34, 12))
 def _(a):
     yb = a.h - 2; top = 2
     wd, wo, wl = (150, 100, 66), (80, 50, 34), (186, 134, 92)
@@ -384,7 +387,7 @@ def _(a):
     for y in range(top + 28, yb - 4, 5): a.rect(3, y, 18, 1, S)
     a.box(1, yb - 3, 22, 5, wd, wo)
 
-@shape('TENT', 'TENT', 'ORNAMENT', 2, 2, 'FURN', up=6, flags=FLAG_SHADOW)
+@shape('TENT', 'TENT', 'ORNAMENT', 2, 2, 'FURN', up=6, flags=FLAG_SHADOW, seat=(SEAT_SLEEP, 51, 24))
 def _(a):
     yb = a.h - 2
     a.poly([(24, 2), (46, yb), (2, yb)], B, O)
@@ -439,13 +442,13 @@ def _(a):
         a.poly([(cx, cy - 8), (cx + 8, cy), (cx, cy + 8), (cx - 8, cy)], L, g)
 
 # ---- cushions (small)
-@shape('CUSHION', 'CUSHION', 'CUSHION', 1, 1, 'SMALL')
+@shape('CUSHION', 'CUSHION', 'CUSHION', 1, 1, 'SMALL', seat=(SEAT_SIT, 18, 12))
 def _(a):
     yb = a.h - 4; x = 3
     a.rrect((x, yb - 11, x + 17, yb), 4, B, O)
     a.rrect((x + 2, yb - 10, x + 15, yb - 6), 2, L)
     a.rect(x + 3, yb - 3, 12, 1, S); a.px(x + 8, yb - 6, O); a.px(x + 9, yb - 6, O)
-@shape('HEART CUSHION', 'HEART CUSHION', 'CUSHION', 1, 1, 'SMALL')
+@shape('HEART CUSHION', 'HEART CUSHION', 'CUSHION', 1, 1, 'SMALL', seat=(SEAT_SIT, 18, 12))
 def _(a):
     yb = a.h - 3
     a.ellipse((3, yb - 17, 12, yb - 8), O); a.ellipse((11, yb - 17, 20, yb - 8), O)
@@ -453,19 +456,19 @@ def _(a):
     a.ellipse((4, yb - 16, 11, yb - 9), B); a.ellipse((12, yb - 16, 19, yb - 9), B)
     a.poly([(5, yb - 11), (18, yb - 11), (11, yb - 2)], B)
     a.ellipse((5, yb - 15, 9, yb - 12), L); a.px(6, yb - 14, H)
-@shape('STAR CUSHION', 'STAR CUSHION', 'CUSHION', 1, 1, 'SMALL')
+@shape('STAR CUSHION', 'STAR CUSHION', 'CUSHION', 1, 1, 'SMALL', seat=(SEAT_SIT, 18, 12))
 def _(a):
     yb = a.h - 3; cx, cy = 11.5, yb - 9
     a.poly(star(cx, cy, 10, 4.5), B, O)
     a.poly([(cx, cy - 7), (cx + 2, cy - 2), (cx - 3, cy - 2)], L)
-@shape('BALL CUSHION', 'BALL CUSHION', 'CUSHION', 1, 1, 'SMALL')
+@shape('BALL CUSHION', 'BALL CUSHION', 'CUSHION', 1, 1, 'SMALL', seat=(SEAT_SIT, 18, 12))
 def _(a):
     yb = a.h - 3; wh = (250, 248, 244)
     a.ellipse((3, yb - 17, 20, yb), O); a.ellipse((4, yb - 16, 19, yb - 1), wh)
     a.d.chord((4, yb - 16, 19, yb - 1), 180, 360, fill=B)
     a.rect(4, yb - 9, 16, 1, O); a.ellipse((9, yb - 11, 14, yb - 6), O); a.ellipse((10, yb - 10, 13, yb - 7), wh)
     a.px(7, yb - 14, H); a.px(8, yb - 14, L)
-@shape('PILLOW', 'PILLOW', 'CUSHION', 1, 1, 'SMALL')
+@shape('PILLOW', 'PILLOW', 'CUSHION', 1, 1, 'SMALL', seat=(SEAT_SIT, 18, 12))
 def _(a):
     yb = a.h - 3
     a.poly([(2, yb - 13), (21, yb - 13), (19, yb), (4, yb)], O)
@@ -823,14 +826,19 @@ def main():
           '// aw x ah art pixels at FURN_ART[art]; w x h tiles of footprint, whose bottom is',
           '// the box\'s bottom. lift: a surface\'s height (things on it stand that far up).',
           '// fixed: palette indices 6..15.',
-          'struct FurnShape { const char *name; uint8_t cat, w, h, layer, lift, flags, aw, ah; uint32_t art; uint16_t fixed[10]; };',
+          '// seat: FURN_SEAT_SIT / _SLEEP, a creature\'s feet at (sx, sy) in the box (sx2: a',
+          '// second place, 0 if none). Not saved: shapes may gain seats freely.',
+          'struct FurnShape { const char *name; uint8_t cat, w, h, layer, lift, flags, aw, ah; uint32_t art; uint16_t fixed[10];',
+          '                   uint8_t seat, sx, sy, sx2; };',
+          '#define FURN_SEAT_SIT %d' % SEAT_SIT, '#define FURN_SEAT_SLEEP %d' % SEAT_SLEEP,
           'static const FurnShape FURN_SHAPE[] = {']
     for sh, off in zip(SHAPES, offs):
         a = sh['art']
         fx = [rgb565(c) for c in a.fixed] + [0] * (10 - len(a.fixed))
-        L.append('  { "%s", FC_%s, %d, %d, FL_%s, %d, %d, %d, %d, %d, { %s } },' % (
+        st = sh['seat'] or (0, 0, 0)
+        L.append('  { "%s", FC_%s, %d, %d, FL_%s, %d, %d, %d, %d, %d, { %s }, %d, %d, %d, %d },' % (
             sh['name'], sh['cat'], sh['w'], sh['h'], sh['layer'], sh['lift'], sh['flags'], a.w, a.h, off,
-            ', '.join('0x%04X' % v for v in fx)))
+            ', '.join('0x%04X' % v for v in fx), st[0], st[2], st[1], st[3] if len(st) > 3 else 0))
     L += ['};', '#define FURN_SHAPES %d' % len(SHAPES), 'enum : uint8_t {']
     for sh in SHAPES:
         L.append('  FS_%s = %d,' % (ident(sh['key']), SK[sh['key']]))

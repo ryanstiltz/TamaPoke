@@ -299,8 +299,16 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     extern void roomRewardTick(); pet.newMedal = 0;
     roomClearAll(); roomRewardTick();
   }
-  else if (!strncmp(screen, "room", 4)) {   // fork: the trainer's room: room, roomnight, roomedit, roompick, roomdolls, roomwall
-    extern bool roomOpen, roomEdit, roomPick; extern int8_t roomSel; extern uint8_t roomPickCat;
+  else if (!strncmp(screen, "room", 4)) {   // fork: the trainer's room: room, roomnight, roomedit, roompick, roomdolls, roomwall, roomfriends, roomstart
+    extern bool roomOpen, roomEdit, roomPick, roomFriends; extern int8_t roomSel; extern uint8_t roomPickCat;
+    void roomActorsSimulate(uint32_t ms);
+    // two of the party to share it, and a third left out today
+    { const int16_t D[4] = { 25, 133, 7, 39 }; const char *NK[4] = { "SPARKY", "", "", "PUFF" };
+      for (int i = 0; i < 4; i++) {
+        PartyMon m; m.dex = D[i]; m.level = (uint16_t)(18 + i * 5); m.ivAtk = (uint8_t)(3 + i); m.ivDef = (uint8_t)(9 + i);
+        snprintf(m.nick, sizeof(m.nick), "%s", NK[i]);
+        party.replaceAt(i, m);
+      } }
     roomClearAll();
     for (int i = 0; i < 8; i++) pet.winBadge(0, i, false);
     for (int i = 0; i < 5; i++) pet.winBadge(1, i, false);
@@ -328,10 +336,16 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     roomPlace(FURN_RED_ARMCHAIR, 1, 3);
     roomPlace(FURN_PINK_HEART_CUSHION, 6, 4);
     roomPlace(FURN_DOLL | 25, 7, 3);
+    furnGive(FURN_PINK_BED); furnGive(FURN_RED_SOFA);
     roomPlace(FURN_RED_POTTED_PLANT, 1, 5);
-    roomPlace(FURN_DOLL | 1, 5, 5);
+    roomPlace(FURN_PINK_BED, 0, 2);
+    roomPlace(FURN_RED_SOFA, 4, 5);
+    roomPlace(FURN_DOLL | 1, 7, 4);
+    roomTogglePin(partyPrint(party.slots[0]));   // SPARKY always stays
     roomOpen = true;
     if (!strcmp(screen, "roomnight")) pet.lastSeenEpoch = 1767225600 + 22 * 3600;
+    if (!strcmp(screen, "roomfriends")) { roomEdit = true; roomFriends = true; }
+    if (!strcmp(screen, "room") || !strcmp(screen, "roomnight")) roomActorsSimulate(!strcmp(screen, "room") ? 9000 : 40000);
     if (!strcmp(screen, "roomedit")) { roomEdit = true; roomSel = 5; }
     if (!strcmp(screen, "roompick")) { roomEdit = true; roomPick = true; roomPickCat = FC_CHAIR; }
     if (!strcmp(screen, "roomdolls")) { roomEdit = true; roomPick = true; roomPickCat = FC_DOLL; }
