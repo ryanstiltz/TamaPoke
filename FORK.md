@@ -29,17 +29,27 @@ eperdeme; features live on their own branches and are merged in from there.
     the game follows the music's own clock so the notes stay on what you hear.
   - **Memory** (Defence): the colour-sequence game from before the type quiz
     replaced it, brought back as a trainer.
-  - **Sumo** (Attack): shove an opponent off a clay ring, best of three. It goes
-    in bursts: at PUSH! your first tap opens a short window and every tap shoves
-    while the strength meter drains; then both are spent and nobody moves until
-    the meter refills. The opponent pushes for 2.2 s of each window; you push for
-    2.4 s plus 40 ms per point of your Attack IV, so a good individual keeps
-    shoving after the other is spent (IT TIRES!). Steady tapping at about four a
-    second beats an equal. The opponent is a random creature from your party or
-    box, or a wild Fighting type, and its Attack against yours sets how hard it
-    pushes and what a win is worth. Every round counts: a lost round is 4 points,
-    a won one 10 times the strength ratio, and winning the bout adds 6 times it
-    (lose 0-2: +3, lose 1-2: +6, win 2-0: +9 against an equal).
+  - **Sumo** (Attack): shove an opponent off a clay ring, best of three, the
+    rules in `sumo.h`. A tap pushes and costs one point of stamina; nothing
+    drains between taps, and a pause gets some back. A finger held down braces:
+    the opponent's pushes move you 15% as far, but stamina drains 2.5 a second
+    and you do not push. A side that runs dry refills from empty in 1.8 s on
+    its own and can do nothing meanwhile; the other carries on (IT TIRES! when
+    it is the opponent). How far a push goes comes from Attack and how much
+    stamina from HP, each against the opponent's (the fourth root of the
+    ratio, so at most 1.41x between the two), shown before round 1 as "push
+    x.. stamina x..". The opponent, a random creature from your party or box or
+    a wild Fighting type near your level, plays by the same rules: it pushes at
+    a pace of its own each round, surges (a burst best met by bracing), digs in
+    near its edge, and sometimes stops for breath when low. A round still on
+    after 20 s goes to whoever is ahead (TIME!). `sumo_test` plays thousands of
+    rounds: against an equal, doing nothing never wins, steady tapping wins
+    about 70%, and bracing its surges as well about 98%; against one 1.5x as
+    strong a well-played round is about a coin flip, and twice as strong about
+    1 in 5. The hardest Attack game pays the most: a lost round is 5 points, a
+    won one 14 times the opponent's worth (its Attack and HP against yours,
+    0.5x..2x), and winning the bout adds 10 times it (lose 0-2: +4, lose 1-2:
+    +8, win 2-0: +13, win 2-1: +15 against an equal).
   - **Precision strike** (Attack): tap while the sweeping hand is in the green
     zone (gold for double); the zone narrows and the hand speeds up.
   - **Catch** (Speed): hold where to run to catch berries and candy and dodge

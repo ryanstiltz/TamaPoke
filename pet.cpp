@@ -2326,14 +2326,15 @@ uint8_t Pet::trainBrace(uint16_t score) {
   return applyTraining(1, (uint8_t)min<uint16_t>(score / 3, 255), 10, 4, score / 4, 5, score > 0);
 }
 
-// Sumo, best of three. A round lost is still 4 points (it wore your creature
-// out); a round won is 10 times the opponent's attack over yours (0.5x..2x),
-// and winning the bout adds 6 times that ratio. So losing 0-2 is 8 -> +3,
-// 1-2 against an equal is 18 -> +6, and 2-0 is 26 -> +9.
+// Sumo, best of three (sumo.h). A round lost is still 5 points (it wore your
+// creature out); a round won is 14 times the opponent's worth (its ATTACK and
+// HP against yours, 0.5x..2x), and winning the bout adds 10 times that. It is
+// the hardest of the ATTACK games, so it pays the most: losing 0-2 is 10 ->
+// +4, 1-2 against an equal is 24 -> +8, 2-1 is 43 -> +15 and 2-0 is 38 -> +13.
 uint8_t Pet::trainSumo(uint16_t points) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (points > sumoHi) sumoHi = points;
-  return applyTraining(0, (uint8_t)min<uint16_t>((points * 7 + 10) / 20, 255), 12, 5, 6, 6, points > 0);
+  return applyTraining(0, (uint8_t)min<uint16_t>((points * 7 + 10) / 20, 255), 12, 5, 6, 8, points > 0);
 }
 
 // Precision strike, 20 s: a hit is 1, a hit on the gold centre 2. The hand has

@@ -245,7 +245,7 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_THEME,          // fork: the Settings page title
   S_THEME_WADA_FMT, // fork: "Wada no. %u"
   S_THEME_ORIGINAL, // fork: the first theme's note
-  S_SUMO_EDGE_FMT,  // fork: how much longer your push lasts, "%u.%u s"
+  S_SUMO_EDGE_FMT,  // fork: your push and stamina against the opponent's, "push x%u.%02u  stamina x%u.%02u"
   S_SUMO_FOE_TIRED, // fork: the opponent is spent and you are not
   S_TRAIN_AT_LIMIT, // fork: result card, the stat is at its IV ceiling
   S_BAL_STEADY,     // fork: balance, back in the middle after a fall
@@ -264,6 +264,7 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_BS_HP, S_BS_ATK, S_BS_DEF, S_BS_SPA, S_BS_SPD, S_BS_SPE, S_JDG_HINT,   // fork: battle page
   S_PF_WEIGHT,
   S_ADV_FINDS_FMT,   // fork: "1-3 finds" on a trip length
+  S_SUMO_TIME,       // fork: a sumo round ran out of time
   STR_COUNT
 };
 

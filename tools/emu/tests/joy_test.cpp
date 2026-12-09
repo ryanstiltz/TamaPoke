@@ -142,14 +142,15 @@ int main(){
     printf("  any score in a fork trainer is worth at least +%u\n", TRAIN_MIN_GAIN);
   }
 
-  // fork: sumo pays for playing. A lost bout (two rounds at 4) is the minimum,
-  // a 1-2 loss to an equal is about a usual session, a 2-0 win is more.
+  // fork: sumo pays for playing, and pays the most of the ATTACK games: it is
+  // the hardest. A lost bout (two rounds at 5) is the minimum, a 1-2 loss to an
+  // equal is above a usual session, and a win is about double one.
   {
     Pet p; p.begin(); p.dbgHatchAs(25, false);
     p.ivAtk = 31; p.trAtk = 0;
-    const uint8_t lost = p.trainSumo(8), close = p.trainSumo(18), won = p.trainSumo(26);
-    printf("  sumo: lost 0-2 +%u, lost 1-2 +%u, won 2-0 +%u\n", lost, close, won);
-    if (lost != 3 || close != 6 || won != 9) { printf("FAIL: sumo rewards are not 3 / 6 / 9\n"); bad = 1; }
+    const uint8_t lost = p.trainSumo(10), close = p.trainSumo(24), won = p.trainSumo(38), won21 = p.trainSumo(43);
+    printf("  sumo: lost 0-2 +%u, lost 1-2 +%u, won 2-0 +%u, won 2-1 +%u\n", lost, close, won, won21);
+    if (lost != 4 || close != 8 || won != 13 || won21 != 15) { printf("FAIL: sumo rewards are not 4 / 8 / 13 / 15\n"); bad = 1; }
   }
 
   printf("%s\n", bad ? "FAILURES" : "all good");

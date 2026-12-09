@@ -5,6 +5,7 @@
 #include "Arduino_GFX_Library.h"
 #include "Preferences.h"
 #include "pet.h"
+#include "sumo.h"
 #include "party.h"
 #include "battle.h"
 #include "audio.h"
@@ -128,9 +129,11 @@ extern ItemKey bagInfo;
 extern uint8_t bagPage;
 extern uint64_t feedMenuUntil;
 extern uint8_t btlMsgCount;
-extern uint8_t sumoPhase, sumoWindow;
+extern uint8_t sumoPhase;
 extern float sumoP, sumoRatio;
-extern uint32_t sumoPhaseAt;
+extern uint32_t sumoPhaseAt, sumoDownAt;
+extern SumoSide sumoYou, sumoFoe;
+extern SumoFoeAI sumoAI;
 extern uint8_t advPage, advPickSite, advPickDur;
 uint32_t advNow();
 extern bool galleryDirty;
@@ -513,8 +516,14 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     void fishDbgShow(uint8_t which);   // fork: fish, fish1 .. fish5
     fishDbgShow(screen[4] ? (uint8_t)(screen[4] - '0') : 0);
   }
-  else if (!strcmp(screen, "sumotired")) {                // a window just ran dry, a little ahead
-    startSumoGame(); sumoRatio = 1; sumoPhase = 3; sumoPhaseAt = millis(); sumoP = 0.25f; sumoWindow = 1;
+  else if (!strcmp(screen, "sumotired")) {                // you ran dry, a little ahead; it pushes on
+    startSumoGame(); sumoPhase = 1; sumoPhaseAt = millis() - 5000; sumoFoeBegin(sumoAI, millis(), 7);
+    sumoP = 0.25f; sumoYou.stam = 3; sumoYou.tired = true; sumoFoe.stam = sumoFoe.stamMax * 0.6f;
+  }
+  else if (!strcmp(screen, "sumobrace")) {                // you brace; it is spent and panting
+    startSumoGame(); sumoPhase = 1; sumoPhaseAt = millis() - 8000; sumoFoeBegin(sumoAI, millis(), 7);
+    sumoP = -0.2f; sumoYou.stam = sumoYou.stamMax * 0.7f; sumoFoe.stam = 2; sumoFoe.tired = true;
+    gGameTouch = true; gGameTX = 233; gGameTY = 300; sumoDownAt = millis() - 1000;
   }
   else if (!strcmp(screen, "strike")) { startStrikeGame(); }
   else if (!strcmp(screen, "catch")) {                    // running toward a finger on the left

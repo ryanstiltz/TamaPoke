@@ -17,6 +17,7 @@
 #include "species.h"
 #include "theme.h"
 #include "fishing.h"   // fork: the fishing game's rules   // fork: UI_BG_DAY / UI_TRACK / UI_ACCENT follow the chosen theme
+#include "sumo.h"      // fork: the sumo game's rules
 #include "dex.h"
 #include "types.h"
 #include "moves.h"
@@ -10562,44 +10563,33 @@ void renderBrace() {
 }
 
 // ---------- SUMO (trains ATTACK) ----------
-// Shove an opponent off the clay ring. The bout goes in bursts: when PUSH!
-// shows, your first tap starts a short push window (or the opponent starts it
-// if you wait), and every tap shoves while the strength meter drains. When it
-// runs dry both of them are spent and stand panting; nobody moves until the
-// meter has filled again and the next PUSH! comes. Within a window the opponent
-// pushes steadily -- an equal one about as hard as five and a half taps a
-// second -- and surges once. The opponent is one of your own creatures (party
-// or box) or a wild Fighting type, and its ATTACK against yours (0.5x..2x) sets
-// how hard it pushes (by the square root) and what a win is worth: 10 points
-// times that ratio.
-// Best of three; a round still level after six windows goes to whoever is ahead.
-//
-// Fork rebalance: the opponent pushes for SUMO_FOE_MS of each window, and your
-// own push lasts longer by your ATTACK IV (sumoWinMs): a good individual has
-// the stamina to keep shoving after the other one is spent. An equal opponent
-// is held at about 3.7 taps a second, so steady tapping wins. Every round is
-// worth something, won or lost, and winning the bout adds a bonus (trainSumo).
-#define SUMO_PUSH 0.075f         // contact moved per tap
-#define SUMO_FOE 0.28f           // an equal opponent's push, per second it pushes
-#define SUMO_FOE_MS 2200         // how long the opponent pushes in each window
-#define SUMO_LOSE_PTS 4.0f       // a round lost still wore your creature out
-#define SUMO_BOUT_PTS 6.0f       // winning the bout: this times the strength ratio
+// Shove an opponent off the clay ring. The rules are in sumo.h: a tap pushes
+// and costs a set amount of stamina (nothing drains between taps); a finger
+// held down braces, so the opponent's pushes barely move you, but drains
+// stamina while held; a side that runs dry refills on its own while the other
+// carries on. How far a push goes comes from ATTACK and how much stamina from
+// HP, each against the opponent's, so an equal opponent is a fair fight and a
+// stronger one has to be out-played: brace its surges, and drive it out while
+// it is spent. The opponent is one of your own creatures (party or box) or a
+// wild Fighting type near your level. Best of three; a round still on after
+// SUMO_ROUND_MS goes to whoever is ahead. What a round is worth scales with how
+// strong the opponent is (sumoWorth, 0.5x..2x).
 #define SUMO_RX 170              // contact this far out puts someone off the ring
 #define SUMO_Y 336               // where both stand
-#define SUMO_REST_MS 1600        // spent, both sides
-#define SUMO_WAIT_MS 900         // PUSH! shown this long before the opponent goes anyway
-#define SUMO_WINDOWS 6
 #define SUMO_INTRO_MS 1300
+#define SUMO_GO_MS 700           // PUSH! flashes this long as a round opens
 #define SUMO_OUT_MS 1400
-enum : uint8_t { SUMO_INTRO, SUMO_READY, SUMO_PUSHING, SUMO_SPENT, SUMO_DONE };
+enum : uint8_t { SUMO_INTRO, SUMO_FIGHT, SUMO_DONE };
 
 uint64_t sumoOverUntil = 0;
-float sumoP = 0, sumoRatio = 1, sumoPts = 0, sumoMeter = 1;
-uint8_t sumoWins = 0, sumoLosses = 0, sumoPhase = 0, sumoGain = 0, sumoWindow = 0;
-bool sumoNewHi = false, sumoWonRound = false;
-uint16_t sumoPoints = 0;
-uint32_t sumoPhaseAt = 0, sumoLastMs = 0, sumoSurgeAt = 0, sumoTapAt = 0;
+float sumoP = 0, sumoRatio = 1, sumoPts = 0;   // sumoRatio: the opponent's worth
+uint8_t sumoWins = 0, sumoLosses = 0, sumoPhase = 0, sumoGain = 0;
+bool sumoNewHi = false, sumoWonRound = false, sumoTimeUp = false;
+uint16_t sumoPoints = 0, sumoFoeAtk = 1, sumoFoeHp = 1;
+uint32_t sumoPhaseAt = 0, sumoLastMs = 0, sumoTapAt = 0, sumoDownAt = 0, sumoFoeHitAt = 0;
 char sumoName[16] = "";
+SumoSide sumoYou, sumoFoe;
+SumoFoeAI sumoAI;
 
 // Every Fighting type in the dex, found once.
 static int16_t sumoFighters[160];
@@ -10608,10 +10598,9 @@ static bool sumoFightersFound = false;
 
 static bool sumoTakeOpponent(const PartyMon &m) {
   if (m.empty() || !gSumoMon.load(m.dex, m.shiny)) return false;
-  uint16_t ours = pet.atkStat();
-  if (!ours) ours = 1;
-  float r = (float)party.atkOf(m) / ours;
-  sumoRatio = r < 0.5f ? 0.5f : r > 2.0f ? 2.0f : r;
+  sumoFoeAtk = party.atkOf(m);
+  sumoFoeHp = party.vitOf(m);
+  sumoRatio = sumoWorth(pet.atkStat(), sumoFoeAtk, pet.vitStat(), sumoFoeHp);
   strncpy(sumoName, m.nick[0] ? m.nick : DEX_TBL[m.dex].name, sizeof(sumoName) - 1);
   sumoName[sizeof(sumoName) - 1] = 0;
   return true;
@@ -10642,32 +10631,25 @@ static void sumoPickOpponent() {
     int lv = (int)pet.level() + (int)random(-3, 4);
     m.level = (uint16_t)(lv < 1 ? 1 : lv > 100 ? 100 : lv);
     m.ivAtk = (uint8_t)random(32);
+    m.ivHp = (uint8_t)random(32);
     m.trAtk = (uint8_t)random(41);
     if (sumoTakeOpponent(m)) return;
   }
   // No sprite found at all: an even match against nobody in particular.
+  sumoFoeAtk = pet.atkStat();
+  sumoFoeHp = pet.vitStat();
   sumoRatio = 1;
   strncpy(sumoName, "???", sizeof(sumoName));
 }
 
 static void sumoSetPhase(uint8_t ph, uint32_t now) { sumoPhase = ph; sumoPhaseAt = now; }
 
-// Your push window: 2.4 s, and 40 ms more per point of ATTACK IV (3.6 s at 31).
-uint32_t sumoWinMs() { return 2400u + 40u * pet.ivAtk; }
-
 static void sumoStartRound(uint32_t now) {
   sumoP = 0;
-  sumoMeter = 1;
-  sumoWindow = 0;
+  sumoTimeUp = false;
+  sumoSideInit(sumoYou, pet.atkStat(), sumoFoeAtk, pet.vitStat(), sumoFoeHp);
+  sumoSideInit(sumoFoe, sumoFoeAtk, pet.atkStat(), sumoFoeHp, pet.vitStat());
   sumoSetPhase(SUMO_INTRO, now);
-}
-
-// A push window opens: the meter is full, and the opponent will surge once.
-static void sumoOpenWindow(uint32_t now) {
-  sumoSetPhase(SUMO_PUSHING, now);
-  sumoMeter = 1;
-  sumoWindow++;
-  sumoSurgeAt = now + 400 + random(SUMO_FOE_MS - 900);
 }
 
 void startSumoGame() {
@@ -10677,7 +10659,7 @@ void startSumoGame() {
   sumoWins = sumoLosses = 0; sumoPts = 0; sumoPoints = 0; sumoGain = 0; sumoNewHi = false;
   sumoPickOpponent();
   sumoLastMs = millis();
-  sumoTapAt = 0;
+  sumoTapAt = sumoFoeHitAt = 0;
   sumoStartRound(sumoLastMs);
 }
 
@@ -10692,19 +10674,19 @@ static void sumoFinish() {
   gSumoMon.unload();
 }
 
+// A finger lands: a push (a finger left down then braces, see renderSumo).
 void sumoTap(int16_t, int16_t) {
   if (sumoOverUntil) return;
   const uint32_t now = millis();
-  if (sumoPhase == SUMO_READY) sumoOpenWindow(now);   // your first tap starts the window
-  if (sumoPhase != SUMO_PUSHING) return;              // spent: tapping does nothing
-  sumoP += SUMO_PUSH;
-  sumoTapAt = now;
-  sfxPlay(SFX_TAP);
+  sumoDownAt = now;
+  if (sumoPhase != SUMO_FIGHT) return;
+  sumoYou.bracing = false;   // a new press: the finger was lifted
+  if (sumoPush(sumoYou, sumoFoe, sumoP, 1, now)) { sumoTapAt = now; sfxPlay(SFX_TAP); }
 }
 
 static void sumoEndRound(bool won, uint32_t now) {
   sumoWonRound = won;
-  if (won) { sumoWins++; sumoPts += 10.0f * sumoRatio; sfxPlay(SFX_HIT); }
+  if (won) { sumoWins++; sumoPts += SUMO_WIN_PTS * sumoRatio; sfxPlay(SFX_HIT); }
   else { sumoLosses++; sumoPts += SUMO_LOSE_PTS; sfxPlay(SFX_FAINT); }
   sumoSetPhase(SUMO_DONE, now);
 }
@@ -10727,6 +10709,26 @@ static void sumoSweat(int x, int y, uint32_t now) {
   }
 }
 
+// A braced creature: a small shield over its head.
+static void sumoShield(int x, int y) {
+  const uint16_t c = C565(0x4c, 0x98, 0xe0);
+  gfx->fillRoundRect(x - 11, y - 12, 22, 14, 4, c);
+  gfx->fillTriangle(x - 11, y, x + 11, y, x, y + 13, c);
+  gfx->fillRoundRect(x - 7, y - 8, 14, 8, 2, UI_WHITE);
+  gfx->fillTriangle(x - 7, y - 1, x + 7, y - 1, x, y + 7, UI_WHITE);
+  gfx->fillRoundRect(x - 4, y - 5, 8, 5, 1, c);
+  gfx->fillTriangle(x - 4, y - 1, x + 4, y - 1, x, y + 3, c);
+}
+
+// A stamina meter, `w` wide at full; filling from the left or the right.
+static void sumoMeter(int x, int y, int w, int h, const SumoSide &s, uint16_t col, bool fromRight) {
+  gfx->fillRoundRect(x, y, w, h, h / 2, UI_TRACK);
+  const float f = s.stamMax > 0 ? s.stam / s.stamMax : 0;
+  const int fw = (int)((w - 4) * (f < 0 ? 0 : f > 1 ? 1 : f));
+  const uint16_t c = s.tired || f < 0.3f ? UI_BAR_WARN : col;
+  if (fw > 2) gfx->fillRoundRect(fromRight ? x + w - 2 - fw : x + 2, y + 2, fw, h - 4, (h - 4) / 2, c);
+}
+
 void renderSumo() {
   drawForkBg(MG_BG_RING);
   if (sumoOverUntil) {
@@ -10742,33 +10744,27 @@ void renderSumo() {
   const uint16_t ink = forkInk();
   const uint32_t inPhase = now - sumoPhaseAt;
 
-  const bool surge = sumoPhase == SUMO_PUSHING && now >= sumoSurgeAt && now < sumoSurgeAt + 450;
-  const bool foeSpent = sumoPhase == SUMO_PUSHING && inPhase >= SUMO_FOE_MS;   // you outlast it
   switch (sumoPhase) {
     case SUMO_INTRO:
-      if (inPhase >= SUMO_INTRO_MS) { sumoSetPhase(SUMO_READY, now); sfxPlay(SFX_TAP); }
-      break;
-    case SUMO_READY:
-      if (inPhase >= SUMO_WAIT_MS) sumoOpenWindow(now);   // waited too long: it goes first
-      break;
-    case SUMO_PUSHING:
-      sumoMeter = 1.0f - (float)inPhase / sumoWinMs();
-      // the push grows with the square root of the strength ratio, so even a
-      // creature twice as strong can be out-tapped; what a win is worth still
-      // uses the full ratio. Past SUMO_FOE_MS it is spent and only you push.
-      if (!foeSpent) sumoP -= SUMO_FOE * sqrtf(sumoRatio) * (surge ? 2.2f : 1.0f) * dt;
-      if (sumoP >= 1) sumoEndRound(true, now);
-      else if (sumoP <= -1) sumoEndRound(false, now);
-      else if (sumoMeter <= 0) {
-        sumoMeter = 0;
-        if (sumoWindow >= SUMO_WINDOWS) sumoEndRound(sumoP > 0, now);
-        else sumoSetPhase(SUMO_SPENT, now);
+      if (inPhase >= SUMO_INTRO_MS) {
+        sumoSetPhase(SUMO_FIGHT, now);
+        sumoFoeBegin(sumoAI, now, (uint16_t)random(0, 65536));
+        sumoYou.lastActMs = sumoFoe.lastActMs = now;
+        sfxPlay(SFX_TAP);
       }
       break;
-    case SUMO_SPENT:
-      sumoMeter = (float)inPhase / SUMO_REST_MS;
-      if (inPhase >= SUMO_REST_MS) { sumoMeter = 1; sumoSetPhase(SUMO_READY, now); sfxPlay(SFX_TAP); }
+    case SUMO_FIGHT: {
+      // a finger left down past SUMO_HOLD_MS braces
+      const bool hold = gGameTouch && gGameTY >= 72 && sumoDownAt && now - sumoDownAt >= SUMO_HOLD_MS;
+      sumoSideStep(sumoYou, hold, dt, now);
+      const float before = sumoP;
+      sumoFoeStep(sumoAI, sumoFoe, sumoYou, sumoP, dt, now, (uint16_t)random(0, 65536));
+      if (sumoP < before) sumoFoeHitAt = now;
+      if (sumoP >= 1) sumoEndRound(true, now);
+      else if (sumoP <= -1) sumoEndRound(false, now);
+      else if (inPhase >= SUMO_ROUND_MS) { sumoTimeUp = true; sumoEndRound(sumoP > 0, now); }
       break;
+    }
     case SUMO_DONE:
       if (inPhase >= SUMO_OUT_MS) {
         if (sumoWins >= 2 || sumoLosses >= 2) { sumoFinish(); gfx->flush(); return; }
@@ -10780,19 +10776,27 @@ void renderSumo() {
   // the two of them, either side of the contact point
   const float p = sumoP < -1.15f ? -1.15f : sumoP > 1.15f ? 1.15f : sumoP;
   const int cx = CX + (int)(p * SUMO_RX);
+  const bool fight = sumoPhase == SUMO_FIGHT;
+  const bool foeOut = fight && (sumoFoe.tired || sumoAI.breather);   // spent, or getting its breath back
   uint8_t ours = PMD_IDLE, theirs = PMD_IDLE;
-  if (sumoPhase == SUMO_PUSHING) {
-    ours = (sumoTapAt && now - sumoTapAt < 160 && pmd.has(PMD_ATTACK)) ? PMD_ATTACK : PMD_WALKR;
-    theirs = foeSpent ? sumoSpentAct(false) : surge ? PMD_ATTACK : PMD_WALKL;
-  } else if (sumoPhase == SUMO_SPENT) {
-    ours = sumoSpentAct(true); theirs = sumoSpentAct(false);
+  if (fight) {
+    if (sumoYou.tired) ours = sumoSpentAct(true);
+    else if (sumoYou.bracing) ours = PMD_IDLE;
+    else ours = (sumoTapAt && now - sumoTapAt < 160 && pmd.has(PMD_ATTACK)) ? PMD_ATTACK : PMD_WALKR;
+    if (foeOut) theirs = sumoSpentAct(false);
+    else if (sumoFoe.bracing) theirs = PMD_IDLE;
+    else theirs = (sumoFoeSurging(sumoAI, now) || (sumoFoeHitAt && now - sumoFoeHitAt < 120)) ? PMD_ATTACK : PMD_WALKL;
   } else if (sumoPhase == SUMO_DONE) {
     ours = sumoWonRound ? PMD_POSE : PMD_HURT; theirs = sumoWonRound ? PMD_HURT : PMD_POSE;
   }
   drawGamePet(cx - 46, SUMO_Y, ours, 3);
   drawGameMon(gSumoMon, cx + 46, SUMO_Y, theirs, 3);
-  if (sumoPhase == SUMO_SPENT) { sumoSweat(cx - 46, SUMO_Y - 112, now); sumoSweat(cx + 46, SUMO_Y - 112, now); }
-  else if (foeSpent) sumoSweat(cx + 46, SUMO_Y - 112, now);
+  if (fight) {
+    if (sumoYou.tired) sumoSweat(cx - 46, SUMO_Y - 112, now);
+    else if (sumoYou.bracing) sumoShield(cx - 46, SUMO_Y - 118);
+    if (sumoFoe.tired) sumoSweat(cx + 46, SUMO_Y - 112, now);
+    else if (sumoFoe.bracing) sumoShield(cx + 46, SUMO_Y - 118);
+  }
 
   // the tug: who is winning, ours from the left
   const int bw = 240, bx = CX - bw / 2;
@@ -10808,27 +10812,25 @@ void renderSumo() {
     else if (i < sumoWins + sumoLosses) { gfx->fillCircle(x, y, 5, UI_TRACK); gfx->drawLine(x - 4, y - 4, x + 4, y + 4, UI_INK); }
     else gfx->fillCircle(x, y, 5, UI_TRACK);
   }
-  // the strength meters: yours (green) and, under it, the opponent's (red),
-  // to the same scale of time, so you see it run dry first. Both refill while
-  // spent.
-  if (sumoPhase != SUMO_INTRO && sumoPhase != SUMO_DONE) {
-    const int mw = 200, mfx = CX - mw / 2;
-    const float m = sumoMeter < 0 ? 0 : sumoMeter > 1 ? 1 : sumoMeter;
-    gfx->fillRoundRect(mfx, 72, mw, 12, 5, UI_TRACK);
-    const int fw = (int)((mw - 4) * m);
-    // green while pushing (amber as it runs out), amber while it refills
-    const uint16_t mc = sumoPhase == SUMO_SPENT || m < 0.3f ? UI_BAR_WARN : UI_BAR_OK;
-    if (fw > 2) gfx->fillRoundRect(mfx + 2, 74, fw, 8, 4, mc);
-    const int ow = (int)((mw - 4) * (float)SUMO_FOE_MS / sumoWinMs());
-    float om = sumoPhase == SUMO_PUSHING ? 1.0f - (float)inPhase / SUMO_FOE_MS : m;
-    om = om < 0 ? 0 : om > 1 ? 1 : om;
-    gfx->fillRoundRect(mfx, 88, ow + 4, 8, 4, UI_TRACK);
-    const int ofw = (int)(ow * om);
-    if (ofw > 2) gfx->fillRoundRect(mfx + 2, 90, ofw, 4, 2, UI_BAR_BAD);
+  if (fight) {   // seconds left, beside the round dots
+    char t[6];
+    const uint32_t left = inPhase >= SUMO_ROUND_MS ? 0 : (SUMO_ROUND_MS - inPhase + 999) / 1000;
+    snprintf(t, sizeof(t), "%u", (unsigned)left);
+    uiDrawTextLeft(CX + 40, 48, 20, 44, UIT_TINY, UIT_MICRO, t, left <= 5 ? UI_BAR_BAD : ink);
+  }
+  // the stamina meters: yours on the left (green), the opponent's on the right
+  // (red), each as long as its stamina against the other's; amber when low or
+  // refilling.
+  if (sumoPhase != SUMO_DONE) {
+    const float big = sumoYou.stamMax > sumoFoe.stamMax ? sumoYou.stamMax : sumoFoe.stamMax;
+    const int full = 104;
+    const int yw = (int)(full * sumoYou.stamMax / big), fw = (int)(full * sumoFoe.stamMax / big);
+    sumoMeter(CX - 8 - yw, 74, yw, 12, sumoYou, UI_BAR_OK, true);
+    sumoMeter(CX + 8, 74, fw, 12, sumoFoe, UI_BAR_BAD, false);
   }
 
   if (sumoPhase == SUMO_INTRO) {
-    char b[24];
+    char b[48];
     snprintf(b, sizeof(b), T(S_SUMO_ROUND_FMT), (unsigned)(sumoWins + sumoLosses + 1));
     gfx->setTextColor(ink);
     gfx->setTextSize(3);
@@ -10838,30 +10840,29 @@ void renderSumo() {
     uiDrawTextCenter(CX, 156, 24, 300, UIT_SMALL, UIT_TINY, b, ink);
     if (sumoWins + sumoLosses == 0) {
       forkHint(S_SUMO_HINT, 186);
-      // what the IV buys: how much longer you push than it does
-      const uint32_t edge = sumoWinMs() - SUMO_FOE_MS;
-      snprintf(b, sizeof(b), T(S_SUMO_EDGE_FMT), (unsigned)(edge / 1000), (unsigned)(edge % 1000 / 100));
-      uiDrawTextCenter(CX, 214, 20, 300, UIT_SMALL, UIT_TINY, b, ink);
+      // how you measure up: your push and stamina against its
+      const unsigned pu = (unsigned)lroundf(100.0f * sumoYou.push / sumoFoe.push);
+      const unsigned st = (unsigned)lroundf(100.0f * sumoYou.stamMax / sumoFoe.stamMax);
+      snprintf(b, sizeof(b), T(S_SUMO_EDGE_FMT), pu / 100, pu % 100, st / 100, st % 100);
+      uiDrawTextCenter(CX, 214, 20, 320, UIT_SMALL, UIT_TINY, b, ink);
     }
-  } else if (sumoPhase == SUMO_READY) {
+  } else if (fight && inPhase < SUMO_GO_MS) {
     const bool on = (inPhase / 150) % 2 == 0;
     gfx->setTextColor(on ? UI_BAR_BAD : ink);
     gfx->setTextSize(4);
     gfx->setCursor(CX - (int)strlen(T(S_SUMO_PUSH)) * 12, 124);
     gfx->print(T(S_SUMO_PUSH));
-  } else if (sumoPhase == SUMO_SPENT) {
-    gfx->setTextColor(ink);
-    gfx->setTextSize(2);
-    gfx->setCursor(CX - (int)strlen(T(S_SUMO_TIRED)) * 6, 124);
-    gfx->print(T(S_SUMO_TIRED));
-  } else if (foeSpent) {
+  } else if (fight && sumoYou.tired) {
+    uiDrawTextCenter(CX, 118, 24, 300, UIT_SMALL, UIT_TINY, T(S_SUMO_TIRED), ink);
+  } else if (foeOut) {
     const bool on = (inPhase / 150) % 2 == 0;
     uiDrawTextCenter(CX, 116, 28, 300, UIT_MID, UIT_SMALL, T(S_SUMO_FOE_TIRED), on ? UI_BAR_OK : ink);
   } else if (sumoPhase == SUMO_DONE) {
+    const char *w = T(sumoTimeUp ? S_SUMO_TIME : S_SUMO_OUT);
     gfx->setTextColor(sumoWonRound ? UI_BAR_OK : UI_BAR_BAD);
     gfx->setTextSize(4);
-    gfx->setCursor(CX - (int)strlen(T(S_SUMO_OUT)) * 12, 130);
-    gfx->print(T(S_SUMO_OUT));
+    gfx->setCursor(CX - (int)strlen(w) * 12, 130);
+    gfx->print(w);
   }
   gfx->flush();
 }
