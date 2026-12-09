@@ -79,14 +79,14 @@ int16_t wildPickSpecies(uint8_t region, uint8_t tier, uint32_t roll,
 uint8_t speciesMinLevel(int16_t dex);
 
 // Fork: Explore's sightings, the three species shown IN THE GRASS. For a
-// region, EASY or HARD and a period (the hour: epoch / WILD_SIGHT_PERIOD_S),
+// region, EASY or HARD and a period (the day: epoch / WILD_SIGHT_PERIOD_S),
 // two common species and one rare, at the middle of the level band you would
 // meet them at, by the same wildPickSpecies() a real encounter uses. The same
-// three for the whole hour; a new set the next. Returns how many (0..3).
+// three for the whole day; a new set the next. Returns how many (0..3).
 // WILD_SIGHT_PCT of Explore battles are one of them (wildSightPick): a common
 // one twice as often as the rare one, so each common is ~14% of battles and
 // the rare one ~7%.
-#define WILD_SIGHT_PERIOD_S 3600UL
+#define WILD_SIGHT_PERIOD_S 86400UL
 #define WILD_SIGHT_PCT 35
 uint8_t wildSightings(uint8_t region, uint8_t playerLevel, bool hard, uint32_t period, int16_t out[3]);
 // One of the sightings for a roll (any 16-bit number), weighted 2 / 2 / 1, from

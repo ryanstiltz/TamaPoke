@@ -169,11 +169,11 @@ eperdeme; features live on their own branches and are merged in from there.
   rounds down, so a lopsided win gives none. The fight's last line says what
   changed. `stakes_test` pins the numbers (`EXPLORE_*` in `pet.h`).
 - **Explore, laid out again**: nothing to tap in the top third. Under the
-  title, an "In the grass" window shows the hour's sightings: three creatures
+  title, an "In the grass" window shows the day's sightings: three creatures
   the chosen region offers at the level you would meet them (two common, one
   rare, picked by the same code a real encounter uses), in colour if your dex
-  has them and as a shadow if not, with the minutes until the next set in its
-  corner. They are not just a hint: 35% of Explore battles are one of them, a
+  has them and as a shadow if not, with the time until the next set in its
+  corner (hours, then minutes in the last hour). They are not just a hint: 35% of Explore battles are one of them, a
   common one twice as often as the rare one (so ~14% each for the commons and
   ~7% for the rare), as long as it can exist at the level the battle rolled
   (`wildSightings` / `wildSightPick` in `wild.cpp`, pinned by `wild_test`). Then the region chooser, an EASY | HARD switch that says what a

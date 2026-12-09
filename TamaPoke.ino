@@ -5620,7 +5620,7 @@ void drawTitlePill(const char *t) {
 
 // Fork: what is in the grass: Explore's sightings (wildSightings), three
 // species the region offers at the level you would meet them, a new set every
-// hour, in colour if your dex has them, a shadow if not. They are not just a
+// day, in colour if your dex has them, a shadow if not. They are not just a
 // hint: WILD_SIGHT_PCT of Explore battles are one of them (startWildBattle).
 // The window's corner says when the next set comes.
 void drawThumbFitEx(const uint8_t *b, int cx, int bottomY, int maxW, int maxH, bool sil);
@@ -5652,10 +5652,11 @@ static void exploreHints(uint8_t region, int topY) {
   gfx->drawRoundRect(wx + 1, wy + 1, ww - 2, wh - 2, 17, UI_INK);
   const char *lab = T(S_EXPLORE_HINT);
   uiDrawTextCenter(CX, wy + 5, 12, ww - 100, UIT_MICRO, UIT_MICRO, lab, UI_INK_SOFT);
-  // minutes until the next set, in the top right corner
+  // how long until the next set, in the top right corner: hours, then minutes
   char nx[8];
   const uint32_t left = WILD_SIGHT_PERIOD_S - ep % WILD_SIGHT_PERIOD_S;
-  snprintf(nx, sizeof(nx), "%um", (unsigned)((left + 59) / 60));
+  if (left > 3600) snprintf(nx, sizeof(nx), "%uh", (unsigned)((left + 3599) / 3600));
+  else snprintf(nx, sizeof(nx), "%um", (unsigned)((left + 59) / 60));
   uiDrawTextRight(wx + ww - 18, wy + 5, 12, 50, UIT_MICRO, UIT_MICRO, nx, UI_INK_SOFT);
 }
 
@@ -13281,7 +13282,7 @@ bool startWildBattle(uint8_t region, bool hard) {
   uint8_t lo = wildLevelMin(pet.level(), hard);
   uint8_t hi = wildLevelMax(pet.level(), hard);
   const uint8_t lvl = (uint8_t)(lo + random(hi - lo + 1));
-  // Fork: WILD_SIGHT_PCT of the time it is one of the hour's sightings, the
+  // Fork: WILD_SIGHT_PCT of the time it is one of the day's sightings, the
   // ones shown IN THE GRASS (if one can exist at this level); otherwise the
   // usual tier roll.
   int16_t dex = 0;

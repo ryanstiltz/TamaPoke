@@ -264,7 +264,7 @@ int main(){
     ck(base, "common and rare picks are unaffected: base forms exist at every level");
   }
 
-  // --- fork: Explore's sightings, three per hour, and the pick among them
+  // --- fork: Explore's sightings, three a day, and the pick among them
   {
     bool allThree = true, valid = true, stable = true;
     int changed = 0;
@@ -280,10 +280,10 @@ int main(){
       if (a[0] == a[1] || a[1] == a[2] || a[0] == a[2]) valid = false;
       if (a[0] != c[0] || a[1] != c[1] || a[2] != c[2]) changed++;
     }
-    ck(allThree, "three sightings every hour");
+    ck(allThree, "three sightings every day");
     ck(valid, "each a real, drawable species that can exist at the band's level, none twice");
-    ck(stable, "the same three for the whole hour");
-    ck(changed >= 190, "and a new set the next hour");
+    ck(stable, "the same three for the whole day");
+    ck(changed >= 190, "and a new set the next day");
     int16_t s3[3] = { 16, 19, 147 };   // two commons and a rare base form
     int n[3] = { 0, 0, 0 };
     for (uint32_t r = 0; r < 50000; r++) {
