@@ -177,14 +177,16 @@ inline uint8_t advRollExtras(uint8_t site, uint8_t minutes, uint32_t roll, ItemK
   return n;
 }
 
-// Fork: a piece of furniture for the room, now and then, from a long trip: the
-// chance in percent, by the trip's length, doubled when the walk bonus was
-// earned too (you walked with it). What piece is the room's (roomTripPiece).
+// Fork: a piece of furniture for the room: the chance in percent. Earning the
+// walk bonus (you went out and walked with it) makes it a coin toss, on a trip
+// of any length; otherwise only a long trip brings one, now and then. What
+// piece is the room's (roomTripPiece).
 static const uint8_t ADV_FURN_PCT[ADV_DUR_COUNT] = { 0, 4, 10 };
+#define ADV_FURN_WALKED_PCT 50
 inline uint8_t advFurnPct(uint8_t minutes, bool walked) {
   const int8_t d = advDurIndex(minutes);
   if (d < 0) return 0;
-  return (uint8_t)(ADV_FURN_PCT[d] * (walked ? 2 : 1));
+  return walked ? ADV_FURN_WALKED_PCT : ADV_FURN_PCT[d];
 }
 
 // Why a trip cannot start (ADV_OK when it can).

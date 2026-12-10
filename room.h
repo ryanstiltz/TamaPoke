@@ -141,6 +141,8 @@ uint16_t roomRewardEntry(uint8_t i);
 // simply yours sooner, and the reward pays a second.
 uint8_t roomTripPool(uint8_t site, const uint16_t **out);   // a destination's pieces
 uint8_t roomTripTheme(uint8_t site, const uint16_t **out);  // its themed set (0 pieces: none)
+uint8_t roomTripThemeOwned(uint8_t site);                     // how many of the set you have
+#define ROOM_THEME_SIGN 3   // the set's piece that stands for it (the door, the arch window, the brazier)
 uint16_t roomTripPiece(uint8_t site, uint32_t roll);          // FURN_NONE for a bad site
 
 // ---- the party in the room

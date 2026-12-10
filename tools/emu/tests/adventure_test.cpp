@@ -245,8 +245,10 @@ int main(){
 
   // --- furniture from a long trip (fork)
   {
-    ck(advFurnPct(15, true) == 0 && advFurnPct(30, false) == 4 && advFurnPct(60, false) == 10 && advFurnPct(60, true) == 20,
-       "a piece: never on a short trip, rarely on a long one, twice as often for walking it");
+    ck(advFurnPct(15, false) == 0 && advFurnPct(30, false) == 4 && advFurnPct(60, false) == 10,
+       "a piece without walking: never on a short trip, rarely on a long one");
+    ck(advFurnPct(15, true) == 50 && advFurnPct(30, true) == 50 && advFurnPct(60, true) == 50,
+       "walked it (the walk bonus): a coin toss, on any trip");
     ck(advFurnPct(20, false) == 0, "and not on a trip of no length");
     bool real = true, disjoint = true;
     std::set<uint16_t> all;
@@ -282,6 +284,13 @@ int main(){
     ck(sets, "a themed set at the forest, the volcano and the mountain, and none elsewhere");
     ck(whole, "each set is a whole look: its own wallpaper, trim, floor, a seat, ten pieces or more");
     ck(unrewarded, "and its pieces are found on trips, never won");
+    bool signs = true;
+    for (uint8_t s = 0; s < ADV_SITE_COUNT; s++) {
+      const uint16_t *t;
+      const uint8_t tn = roomTripTheme(s, &t);
+      if (tn && (tn <= ROOM_THEME_SIGN || furnApplied(t[ROOM_THEME_SIGN]))) signs = false;
+    }
+    ck(signs, "each set's sign piece (on the Adventure card) is a piece, not a wallpaper, trim or floor");
     ck(disjoint, "and no piece is in two places");
     ck(roomTripPiece(ADV_SITE_COUNT, 1) == FURN_NONE, "a bad destination: nothing");
     roomClearAll();
@@ -311,12 +320,11 @@ int main(){
         const uint16_t k = roomTripPiece(ADV_SITE_FOREST, r * 2654435761u);
         if (inSet(k)) set++; else if (inPool(k)) other++; else bad2++;
       }
-      ck(!bad2 && set > other * 3 / 2 && other > 0, "a place with a set: its set two times in three, its other pieces still");
+      ck(!bad2 && set == 3000 && other == 0, "a place with a set: always its set while it is not complete");
+      ck(roomTripThemeOwned(ADV_SITE_FOREST) == 0, "none of the set owned yet");
       for (uint8_t i = 0; i < fn; i++) furnGive(fp[i]);
-      bool onlySet = true;
-      for (uint32_t r = 0; r < 60; r++) if (!inSet(roomTripPiece(ADV_SITE_FOREST, r * 7919u))) onlySet = false;
-      ck(onlySet, "all the rest owned: the set every time");
       for (uint8_t i = 1; i < tn; i++) furnGive(ft[i]);
+      ck(roomTripThemeOwned(ADV_SITE_FOREST) == tn - 1, "all but one of the set owned");
       bool last = true;
       for (uint32_t r = 0; r < 60; r++) if (roomTripPiece(ADV_SITE_FOREST, r * 7919u) != ft[0]) last = false;
       ck(last, "and the set's last piece, while it is missing");

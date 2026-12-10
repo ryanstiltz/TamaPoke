@@ -6135,14 +6135,15 @@ static void renderAdvPlan(uint32_t now) {
 
   // MAY FIND: today's find first (fork), on gold under a TODAY tag, then the
   // place's usual ones
-  advCard(93, ADV_FIND_Y, 280, ADV_FIND_H, UI_BG_DAY, UI_INK);
+  // (fork: wider, 320, to leave the themed set its own tile at the right)
+  advCard(73, ADV_FIND_Y, 320, ADV_FIND_H, UI_BG_DAY, UI_INK);
   gfx->setTextSize(1);
   gfx->setTextColor(UI_INK_SOFT);
-  gfx->setCursor(106, ADV_FIND_Y + 19);
+  gfx->setCursor(86, ADV_FIND_Y + 19);
   gfx->print(T(S_ADV_MAY_FIND));
   {
     const ItemKey today = now ? advSpecialItem(now / 86400UL, advPickSite) : ITEM_NONE;
-    int x = 172;
+    int x = 152;
     if (today != ITEM_NONE) {
       gfx->fillRoundRect(x - 3, ADV_FIND_Y + 4, 38, 38, 10, UI_BAR_WARN);
       gfx->drawRoundRect(x - 3, ADV_FIND_Y + 4, 38, 38, 10, UI_INK);
@@ -6157,6 +6158,22 @@ static void renderAdvPlan(uint32_t now) {
       if (site.icon[i] == today) continue;
       advItemIcon(site.icon[i], x, ADV_FIND_Y + 7, 2);
       x += 42;
+    }
+    // fork: the place's themed set, its sign piece, and how much of it you have
+    const uint16_t *set;
+    const uint8_t setN = roomTripTheme(advPickSite, &set);
+    if (setN) {
+      const int sx = 340, sy = ADV_FIND_Y + 5;
+      const uint8_t have = roomTripThemeOwned(advPickSite);
+      gfx->drawFastVLine(sx - 8, ADV_FIND_Y + 8, ADV_FIND_H - 16, UI_TRACK);
+      gfx->fillRoundRect(sx, sy, 36, 36, 8, UI_WHITE);
+      gfx->drawRoundRect(sx, sy, 36, 36, 8, UI_INK);
+      roomThumb(set[ROOM_THEME_SIGN], sx + 2, sy + 2, 32);
+      char c[8];
+      snprintf(c, sizeof(c), "%u/%u", (unsigned)have, (unsigned)setN);
+      const int tw = uiTextWidth(UIT_MICRO, c) + 12;
+      gfx->fillRoundRect(sx + 18 - tw / 2, ADV_FIND_Y - 9, tw, 14, 7, have >= setN ? UI_ACCENT : UI_INK);
+      uiDrawTextCenter(sx + 18, ADV_FIND_Y - 9, 14, tw - 4, UIT_MICRO, UIT_MICRO, c, UI_WHITE);
     }
   }
 

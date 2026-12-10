@@ -148,9 +148,10 @@ eperdeme; features live on their own branches and are merged in from there.
   It is worked out from the day (`advSpecialIdx`), so there is no save, and a
   trip keeps the day it set off on. MAY FIND shows it first, on gold under a
   TODAY tag.
-  Fork: **furniture from a long trip**. Coming home, a 30-minute trip brings a
-  piece for the room 4% of the time and an hour's 10%, twice that if the walk
-  bonus was earned too. Each destination has its own 13-24 pieces
+  Fork: **furniture from a trip**. Coming home with the walk bonus earned (you
+  went out and walked with it) brings a piece for the room half the time, on a
+  trip of any length. Without it, only a long trip does, now and then: a
+  30-minute trip 4% of the time, an hour's 10%. Each destination has its own 13-24 pieces
   (`roomTripPool`: the coast's wicker, pouf and wave walls, the forest's plants,
   berry trees and mushrooms, the volcano's torches, crystals and flame
   posters, the mountain's maps, stone and bikes, the snowfield's navy and
@@ -168,10 +169,12 @@ eperdeme; features live on their own branches and are merged in from there.
   high-backed chair, a book stand) and the volcano's ASHEN fortress (basalt
   walls with lava seams, spiked iron trim, a cracked lava floor, braziers,
   a spiked throne, an anvil, a lava pool, obsidian spires, war banners,
-  chains, cage lanterns, a watchtower). While a set is incomplete a piece
-  from that place is from the set two times in three; once everything is
-  owned, any piece can come again (a second window, a pair of chairs). The
-  picker shows the ones not found yet greyed with "?", and a tap says where:
+  chains, cage lanterns, a watchtower). A place's set is tied to it: while
+  the set is incomplete, every piece from that place is one of the set's you
+  do not have, and the MAY FIND card shows the set's sign piece (the door, the
+  arch window, the brazier) with how many you have, 5/12, green when whole.
+  Once everything is owned, any piece can come again (a second window, a pair
+  of chairs). The picker shows the ones not found yet greyed with "?", and a tap says where:
   FOUND ON LONG TRIPS: FOREST (`RW_FOUND`). Coast and snowfield have no set
   yet. Original themes and art, no franchise's names or designs.
   The second rim page is a journal: today's steps, the daily step goals and

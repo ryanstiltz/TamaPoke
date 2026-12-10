@@ -570,6 +570,13 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   }
   else if (!strcmp(screen, "feed")) { feedMenuUntil = deadlineIn(60000); }
   else if (!strcmp(screen, "advforest")) { advOpen = true; advPickSite = 1; advPickDur = 2; }
+  else if (!strcmp(screen, "advvolcanoset") || !strcmp(screen, "advmountainset")) {   // fork: a set part found, a set whole
+    const bool whole = screen[3] == 'm';
+    const uint8_t s = whole ? 3 : 2;
+    const uint16_t *t; const uint8_t tn = roomTripTheme(s, &t);
+    for (uint8_t i = 0; i < (whole ? tn : 5); i++) furnGive(t[i]);
+    advOpen = true; advPickSite = s; advPickDur = 1;
+  }
   else if (!strcmp(screen, "battleanim")) {
     startBattle(9, 50);
     btlFoe.hp = btlFoe.maxHp / 3;      // bar mid-drain

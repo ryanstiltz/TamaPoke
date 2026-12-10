@@ -166,6 +166,13 @@ uint8_t roomTripTheme(uint8_t site, const uint16_t **out) {
   if (out) *out = site < 5 ? POOL[site] : nullptr;
   return site < 5 ? N[site] : 0;
 }
+uint8_t roomTripThemeOwned(uint8_t site) {
+  const uint16_t *t;
+  const uint8_t tn = roomTripTheme(site, &t);
+  uint8_t have = 0;
+  for (uint8_t i = 0; i < tn; i++) have += furnOwned(t[i]) > 0;
+  return have;
+}
 uint8_t roomTripPool(uint8_t site, const uint16_t **out) {
   static const uint16_t *const POOL[5] = { TRIP_COAST, TRIP_FOREST, TRIP_VOLCANO, TRIP_MOUNTAIN, TRIP_SNOW };
   static const uint8_t N[5] = { TRIP_N(TRIP_COAST), TRIP_N(TRIP_FOREST), TRIP_N(TRIP_VOLCANO),
@@ -186,17 +193,18 @@ static uint16_t nthFresh(const uint16_t *p, uint8_t n, uint32_t roll, uint8_t fr
     if (furnOwned(p[i]) == 0 && k-- == 0) return p[i];
   return FURN_NONE;
 }
-// Something not owned yet while there is one: two times in three from the
-// place's themed set (a set is only worth having whole). Then a copy of any of
-// the place's pieces, the set's included (two windows, a pair of chairs).
+// A place with a themed set brings the set's pieces until you have them all (a
+// set is only worth having whole, and it is why you go there). Then something
+// of the place's not owned yet while there is one, then a copy of any of its
+// pieces, the set's included (two windows, a pair of chairs).
 uint16_t roomTripPiece(uint8_t site, uint32_t roll) {
   const uint16_t *p, *t;
   const uint8_t n = roomTripPool(site, &p);
   if (!n) return FURN_NONE;
   const uint8_t tn = roomTripTheme(site, &t);
   const uint8_t fresh = freshIn(p, n), tFresh = tn ? freshIn(t, tn) : 0;
-  if (tFresh && (roll % 3 != 0 || !fresh)) return nthFresh(t, tn, roll / 3, tFresh);
-  if (fresh) return nthFresh(p, n, roll / 3, fresh);
+  if (tFresh) return nthFresh(t, tn, roll, tFresh);
+  if (fresh) return nthFresh(p, n, roll, fresh);
   const uint32_t k = roll % (uint32_t)(n + tn);
   return k < n ? p[k] : t[k - n];
 }
