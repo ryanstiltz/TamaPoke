@@ -53,6 +53,7 @@
 #include "uifont.h"
 #include "audio.h"
 #include "power.h"
+#include "standby.h"   // fork: the standby clock
 #include "blit.h"
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
@@ -443,7 +444,7 @@ int clockH = 12, clockM = 0;  // hora en edicion
 // the reset. Declared up here with the other screen state because openClock()
 // resets both, and uiRimTarget() pages it -- both of which sit above the
 // settings screen's own section.
-#define CLOCK_PAGES 4   // the clock, the options, GAME (speed, farewell, eggs), and THEME (fork)
+#define CLOCK_PAGES 5   // the clock, the options, GAME (speed, farewell, eggs), THEME and CLOCK (fork)
 uint8_t clockPage = 0;
 // The reset confirm, on the settings screen. Its own flag rather than another
 // choiceKind: that dialog is drawn over the MAIN screen, and this one is modal
@@ -1513,6 +1514,7 @@ bool gFirstFrame = true;
 // proteccion del AMOLED: atenuado por inactividad
 uint32_t lastInteract = 0;
 uint8_t dimStage = 0;        // 0 despierto, 1 atenuado (90s), 2 casi apagado (5min)
+bool gStandbyOn = false;     // fork: the standby clock is up (standby.h); set by render()
 
 // ---------------------------------------------------------------------------
 // BRIGHTNESS: the player's setting, and what the panel is actually showing.
@@ -1615,6 +1617,27 @@ void brightSetLevel(uint8_t level) {
   p.putUChar("brt", gBrightLevel);
   p.end();
 }
+
+// Fork: the clock's two settings (Settings > CLOCK): the time in 24 h or 12 h,
+// and the standby clock on USB. Saved like the brightness, read as on when the
+// key is missing (an older save), so the clock looks as it always did.
+bool gClock24 = true;
+bool gStandbyClock = true;
+void clockPrefsLoad() {
+  Preferences p;
+  if (!p.begin("tamapoke", true)) return;
+  gClock24 = p.getUChar("clk24", 1) != 0;
+  gStandbyClock = p.getUChar("sbclk", 1) != 0;
+  p.end();
+}
+static void clockPrefPut(const char *key, bool on) {
+  Preferences p;
+  if (!p.begin("tamapoke", false)) return;
+  p.putUChar(key, on ? 1 : 0);
+  p.end();
+}
+void clock24Set(bool on) { gClock24 = on; clockPrefPut("clk24", on); }
+void standbyClockSet(bool on) { gStandbyClock = on; clockPrefPut("sbclk", on); }
 bool swallowGesture = false; // el toque que despierta no acciona nada
 uint32_t holdStart = 0;     // pulsacion larga sobre el bicho
 uint64_t confirmUntil = 0;  // dialogo "soltar?" activo hasta este millis
@@ -1670,6 +1693,7 @@ void setup() {
   }
   loadLang();  // idioma guardado (ES por defecto)
   brightLoad();  // brillo guardado (por defecto: el de siempre)
+  clockPrefsLoad();   // fork: 24 h / 12 h and the standby clock
   flipLoad();    // pantalla girada 180 (por defecto: si)
   themeLoad();   // fork: the colour theme
   levelSpeedLoad();     // minutos por nivel (por defecto: 60, el juego original)
@@ -2017,6 +2041,7 @@ void loop() {
   pc.batPct = batPercent();
   pc.stepActive = gStepCounterEnabled && imuPresent();
   uint32_t period = frameIntervalMs(pc);
+  if (gStandbyOn) period = 500;   // fork: the standby clock: the creature still breathes, slowly
   if (screenOff && !battleOpen) period = 500;   // dark panel: the frame stretches, it does not stop (see above)
   if (period == 0) period = 500;
   // The one pause, and transferMode() already excludes the fights and minigames above.
@@ -2050,6 +2075,8 @@ void updateBrightness(uint32_t now) {
   uint8_t target = pet.sleeping ? 25 : base;
   if (dimStage == 1) target = pet.sleeping ? 10 : 60;
   else if (dimStage == 2) target = 8;
+  // fork: the standby clock stays readable, past both dim stages (dimmer at night)
+  if (gStandbyOn) target = pet.sleeping ? 25 : 70;
   // The setting is a CEILING. Without this a low level would still be overridden
   // upwards by the dim ladder's own numbers -- at level 1 the base is ~20 and
   // dimStage 1's flat 60 would make an idle screen BRIGHTER than an attended one.
@@ -2614,7 +2641,8 @@ void handleTouch() {
     rimA0 = uiRimAngle(x, y);
     rimSteps = 0;
     rimMoved = false;
-    swallowGesture = (dimStage > 0) || screenOff || transferMode();  // waking or mid-transfer: no action
+    swallowGesture = (dimStage > 0) || screenOff || transferMode() || gStandbyOn;  // waking or mid-transfer: no action
+    if (gStandbyOn) { gStandbyOn = false; lastRender = 0; }   // fork: the pet screen at once, not in 500 ms
     if (screenOff) pet.setScreenOff(false);        // waking the screen wakes it
     screenOff = false;
     lastInteract = millis();
@@ -7772,8 +7800,73 @@ void renderTransfer() {
   gfx->flush();
 }
 
+// ---------- fork: the standby clock (standby.h) ----------
+// Each lit cell of a glyph is a rounded square a little smaller than its cell.
+static void standbyDigits(const char *t, int x, int y, int cell, uint16_t col) {
+  const int dot = cell - 1, r = dot / 4;
+  for (; *t; t++) {
+    if (*t == ':') {
+      gfx->fillRoundRect(x, y + 2 * cell, dot, dot, r, col);
+      gfx->fillRoundRect(x, y + 4 * cell, dot, dot, r, col);
+      x += 2 * cell;
+      continue;
+    }
+    if (*t < '0' || *t > '9') { x += (STANDBY_GLYPH_W + 1) * cell; continue; }
+    const uint8_t *g = STANDBY_GLYPH[*t - '0'];
+    for (int row = 0; row < STANDBY_GLYPH_H; row++)
+      for (int c = 0; c < STANDBY_GLYPH_W; c++)
+        if (g[row] & (0x10 >> c)) gfx->fillRoundRect(x + c * cell, y + row * cell, dot, dot, r, col);
+    x += (STANDBY_GLYPH_W + 1) * cell;
+  }
+}
+
+#define STANDBY_DATE_Y 112
+#define STANDBY_TIME_Y 146
+#define STANDBY_CELL 12
+#define STANDBY_PET_GROUND 392
+#define STANDBY_INK C565(0xEC, 0xEF, 0xF4)
+#define STANDBY_DIM C565(0x8E, 0x95, 0xA6)
+// The whole screen while it is up: black, the weekday and date, the time, and
+// the creature (asleep if it is) at the bottom -- or its egg, or nothing while
+// it is out on an Adventure. Everything moves with standbyShift() each minute.
+void renderStandby() {
+  const uint32_t now = millis();
+  gfx->fillScreen(RGB565_BLACK);
+  const uint32_t e = pet.lastSeenEpoch ? pet.lastSeenEpoch : rtcEpoch();
+  int dx = 0, dy = 0;
+  standbyShift(e / 60, &dx, &dy);
+  if (e) {
+    const uint32_t day = e / 86400;
+    int yy, mm, dd;
+    standbyCivil(day, &yy, &mm, &dd);
+    char dl[32];
+    snprintf(dl, sizeof(dl), "%s  %d %s", T((StrId)(S_WD_SUN + standbyWeekday(day))), dd,
+             T((StrId)(S_MO_JAN + mm - 1)));
+    uiDrawTextCenter(CX + dx, STANDBY_DATE_Y + dy, 26, 320, UIT_MID, UIT_SMALL, dl, STANDBY_DIM);
+
+    char tt[8];
+    bool pm = false;
+    clockText(tt, sizeof(tt), (int)((e / 3600) % 24), (int)((e / 60) % 60), gClock24, &pm);
+    const int tw = standbyTextCells(tt) * STANDBY_CELL;
+    const int apw = gClock24 ? 0 : uiTextWidth(UIT_MID, "PM") + 12;
+    const int x0 = CX - (tw + apw) / 2 + dx;
+    standbyDigits(tt, x0, STANDBY_TIME_Y + dy, STANDBY_CELL, STANDBY_INK);
+    if (!gClock24)
+      uiDrawTextLeft(x0 + tw + 12, STANDBY_TIME_Y + dy + STANDBY_GLYPH_H * STANDBY_CELL - 26, 26, apw,
+                     UIT_MID, UIT_SMALL, pm ? "PM" : "AM", STANDBY_DIM);
+  }
+  if (pet.isEgg()) {
+    drawMap(SPR_EGG, SPRITE_H, CX - 16 * 3 + dx, STANDBY_PET_GROUND - 32 * 3 + dy, 3, false);
+  } else if (pmd.loaded && !pet.advActive(advNow())) {
+    const uint8_t act = (pet.sleeping && pmd.has(PMD_SLEEP)) ? PMD_SLEEP : PMD_IDLE;
+    drawPmdActZ(pmd, act, CX + dx, STANDBY_PET_GROUND + dy, now, true, false, 3, 100, 0);
+  }
+  gfx->flush();
+}
+
 void render() {
   crumbDrop();   // so a crash can name the screen it happened on
+  gStandbyOn = false;   // fork: set again below while the standby clock is up
   if (transferMode()) {
     renderTransfer();
     return;
@@ -7888,6 +7981,18 @@ void render() {
   if (cardOpen) {
     renderCard();
     return;
+  }
+  // fork: plugged in and left alone on the home screen: the standby clock
+  {
+    const StandbyCtx sc = { gStandbyClock, usbPresent(), !screenOff, true,
+                            pet.ceremony != CER_NONE || pet.evolving() || feedMenuUntil || careMenuKind ||
+                                choiceKind || confirmUntil || bathUntil,
+                            idleSince(millis(), lastInteract) };
+    if (standbyDue(sc)) {
+      gStandbyOn = true;
+      renderStandby();
+      return;
+    }
   }
   int h = sceneHour();
   gNight = pet.sleeping || h < 6 || h >= 20;
@@ -8532,10 +8637,19 @@ static void renderClockTime() {
   gfx->print(T(S_SET_TIME));
 
   char t[8];
-  snprintf(t, sizeof(t), "%02d:%02d", clockH, clockM);
+  if (gClock24) {
+    snprintf(t, sizeof(t), "%02d:%02d", clockH, clockM);
+  } else {   // fork: 12 h -- the hour space-padded so the digits stay over their buttons
+    snprintf(t, sizeof(t), "%2d:%02d", clockH % 12 ? clockH % 12 : 12, clockM);
+  }
   gfx->setTextSize(7);
   gfx->setCursor(CX - 105, 100);
   gfx->print(t);
+  if (!gClock24) {
+    gfx->setTextSize(2);
+    gfx->setCursor(CX + 110, 128);
+    gfx->print(clockH >= 12 ? "PM" : "AM");
+  }
 
   drawClockBtn(104, 184, "-");  // hora -
   drawClockBtn(170, 184, "+");  // hora +
@@ -8865,13 +8979,80 @@ void themeTap(int16_t x, int16_t y) {
   sfxPlay(SFX_TAP);
 }
 
+// ---------- page 5: CLOCK (fork) ----------
+// The time in 24 h or 12 h, the standby clock on or off (standby.h), and a
+// preview of the standby clock's digits in the format chosen. Both rows are
+// switches: a tap flips them, at once, like everything off the time page.
+#define CLKSET_ROW_Y(i) (96 + (i) * (UI_TAP_MIN + 18))
+#define CLKSET_ROW_H UI_TAP_MIN
+#define CLKSET_HINT_Y 214
+#define CLKSET_PREVIEW_Y 276
+#define CLKSET_PREVIEW_CELL 6
+int uiClockSetRowY(int i) { return CLKSET_ROW_Y(i) + CLKSET_ROW_H / 2; }
+static void clockSetRowRect(int i, int *rx, int *rw) { gameToggleRect(CLKSET_ROW_Y(i), CLKSET_ROW_H, rx, rw); }
+// A switch row: its label on the left, its value on the right, filled while on.
+static void drawSwitchRow(int y, int rx, int rw, const char *lbl, const char *val, bool on) {
+  gfx->fillRoundRect(rx, y, rw, CLKSET_ROW_H, 10, on ? UI_ACCENT : UI_WHITE);
+  gfx->drawRoundRect(rx, y, rw, CLKSET_ROW_H, 10, UI_INK);
+  const uint16_t ink = on ? UI_CREAM : UI_INK;
+  const int lw = uiTextWidth(UIT_SMALL, lbl), vw = uiTextWidth(UIT_SMALL, val);
+  if (lw + vw + 36 <= rw) {
+    uiDrawTextLeft(rx + 14, y, CLKSET_ROW_H, rw - vw - 36, UIT_SMALL, UIT_TINY, lbl, ink);
+    uiDrawTextRight(rx + rw - 14, y, CLKSET_ROW_H, vw + 4, UIT_SMALL, UIT_TINY, val, ink);
+  } else {
+    char comb[48];
+    snprintf(comb, sizeof(comb), "%s %s", lbl, val);
+    uiDrawTextCenter(CX, y, CLKSET_ROW_H, rw - 16, UIT_SMALL, UIT_TINY, comb, ink);
+  }
+}
+static void standbyDigits(const char *t, int x, int y, int cell, uint16_t col);
+void renderClockFormat() {
+  gfx->setTextColor(UI_INK);
+  gfx->setTextSize(3);
+  gfx->setCursor(CX - (int)strlen(T(S_CLK_TITLE)) * 9, 30);
+  gfx->print(T(S_CLK_TITLE));
+  int rx, rw;
+  clockSetRowRect(0, &rx, &rw);
+  drawSwitchRow(CLKSET_ROW_Y(0), rx, rw, T(S_CLK_FORMAT), gClock24 ? "24 H" : "12 H", gClock24);
+  clockSetRowRect(1, &rx, &rw);
+  drawSwitchRow(CLKSET_ROW_Y(1), rx, rw, T(S_STANDBY), T(gStandbyClock ? S_YES : S_NO), gStandbyClock);
+  uiDrawTextCenter(CX, CLKSET_HINT_Y, 20, 330, UIT_SMALL, UIT_TINY, T(S_STANDBY_HINT1), UI_INK_SOFT);
+  uiDrawTextCenter(CX, CLKSET_HINT_Y + 24, 20, 330, UIT_SMALL, UIT_TINY, T(S_STANDBY_HINT2), UI_INK_SOFT);
+  // the preview: now, in the standby clock's own digits, on its own black
+  const uint32_t e = pet.lastSeenEpoch ? pet.lastSeenEpoch : rtcEpoch();
+  char tt[8];
+  bool pm = false;
+  clockText(tt, sizeof(tt), (int)((e / 3600) % 24), (int)((e / 60) % 60), gClock24, &pm);
+  const int cell = CLKSET_PREVIEW_CELL, tw = standbyTextCells(tt) * cell;
+  const int apw = gClock24 ? 0 : uiTextWidth(UIT_SMALL, "PM") + 8;
+  const int bw = tw + apw + 32, bh = STANDBY_GLYPH_H * cell + 20;
+  gfx->fillRoundRect(CX - bw / 2, CLKSET_PREVIEW_Y - 10, bw, bh, 12, RGB565_BLACK);
+  const int x0 = CX - (tw + apw) / 2;
+  standbyDigits(tt, x0, CLKSET_PREVIEW_Y, cell, UI_WHITE);
+  if (!gClock24)
+    uiDrawTextLeft(x0 + tw + 8, CLKSET_PREVIEW_Y + STANDBY_GLYPH_H * cell - 18, 18, apw, UIT_SMALL, UIT_TINY,
+                   pm ? "PM" : "AM", UI_WHITE);
+}
+void clockFormatTap(int16_t x, int16_t y) {
+  for (int i = 0; i < 2; i++) {
+    int rx, rw;
+    clockSetRowRect(i, &rx, &rw);
+    if (y < CLKSET_ROW_Y(i) || y > CLKSET_ROW_Y(i) + CLKSET_ROW_H || x < rx || x > rx + rw) continue;
+    if (i == 0) clock24Set(!gClock24);
+    else standbyClockSet(!gStandbyClock);
+    sfxPlay(SFX_TAP);
+    return;
+  }
+}
+
 void renderClock() {
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
   if (clockPage == 0) renderClockOptions();
   else if (clockPage == 1) renderClockTime();
   else if (clockPage == 2) renderGameOptions();
-  else renderThemePage();
+  else if (clockPage == 3) renderThemePage();
+  else renderClockFormat();
 
   // page indicator (and battery readout on Audio & Display) under the title
   {
@@ -8980,6 +9161,7 @@ void clockTap(int16_t x, int16_t y) {
 
   if (clockPage == 2) { gameOptionsTap(x, y); return; }
   if (clockPage == 3) { themeTap(x, y); return; }
+  if (clockPage == 4) { clockFormatTap(x, y); return; }
   if (clockPage == 0) {
     for (int i = 0; i < SET_ROWS; i++) {
       int rx, ry, rw, rh;

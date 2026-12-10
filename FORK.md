@@ -366,6 +366,24 @@ eperdeme; features live on their own branches and are merged in from there.
     in `roomPin`.
   - Later: music (a record player), and visiting a friend's room over the
     link.
+- **The standby clock** (`standby.h`; the idea is botero50's TamaPoke
+  "funpack", MIT, this is our own code)
+  - Plugged in (USB) and untouched for 90 seconds on the home screen, the pet
+    screen gives way to a big clock on black: the weekday and date, the time in
+    rounded dot digits, and your creature underneath (asleep if it is; its egg
+    if one is waiting; nothing while it is out on an Adventure). An AMOLED
+    draws nothing for black, and the whole picture moves to one of nine spots
+    each minute, so it can sit on a desk all day.
+  - It stays readable past both dim stages (brightness 70, 25 while the
+    creature sleeps, never above your setting) and redraws twice a second. A
+    touch brings the pet screen back at once, and that touch does nothing
+    else. Never on battery, never over another screen, a ceremony, an
+    evolution or an open dialog.
+  - **Settings > CLOCK** (page 5): TIME FORMAT (24 H or 12 H, for the standby
+    clock and the SET TIME page) and STANDBY CLOCK (on or off), with a preview
+    of the digits. Both start on (24 H), saved as `clk24` and `sbclk`.
+    `standby_test` pins the 12 h edge cases, the calendar, when it comes up
+    and when it does not, the touch and the settings.
 - **Console commands**
   - `FLIP`, `FLIP 0`, `FLIP 1`: toggle or set the display flip (saved).
   - `FISHLOG`, `FISHLOG 0`, `FISHLOG 1`: print what fishing's motion sensor

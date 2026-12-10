@@ -38,6 +38,7 @@ const SaveField SAVE_FIELDS[] = {
   // fork: the Battle Tower (tower.cpp) and the weekly challenge (challenge.cpp)
   {"twStrk", SK_U16}, {"twBest", SK_U16}, {"twSeed", SK_U32}, {"rmWin", SK_BYTES},
   {"chal", SK_BYTES}, {"room", SK_BYTES}, {"furn", SK_BYTES}, {"furnRw", SK_BYTES}, {"roomPin", SK_BYTES},
+  {"clk24", SK_U8}, {"sbclk", SK_U8},   // fork: Settings > CLOCK (24 h / 12 h, the standby clock)
   {"cbA", SK_BYTES, 1}, {"cbB", SK_BYTES, 1}, {"active", SK_BOOL, 1},
 };
 const uint16_t SAVE_FIELD_COUNT = sizeof(SAVE_FIELDS) / sizeof(SAVE_FIELDS[0]);

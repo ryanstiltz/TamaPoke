@@ -448,6 +448,26 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     clockOpen = true; clockPage = 2; levelSpeedSet(20); farewellLevelSet(60);
   }
   else if (!strcmp(screen, "settheme")) { extern uint8_t clockPage; clockOpen = true; clockPage = 3; }
+  // fork: Settings > CLOCK, and the time page in 12 h
+  else if (!strcmp(screen, "clockset") || !strcmp(screen, "clockset12")) {
+    extern uint8_t clockPage; void clock24Set(bool);
+    clock24Set(strcmp(screen, "clockset12") != 0);
+    clockOpen = true; clockPage = 4;
+  }
+  else if (!strcmp(screen, "clock12")) {
+    extern uint8_t clockPage; void openClock(); void clock24Set(bool);
+    clock24Set(false); openClock(); clockPage = 1;
+  }
+  // fork: the standby clock: plugged in (the emulator always is) and untouched
+  // for two minutes. TP_EPOCH=<unix s> sets the time shown.
+  else if (!strncmp(screen, "standby", 7)) {
+    extern uint32_t lastInteract; void clock24Set(bool);
+    clock24Set(strcmp(screen, "standby12") != 0 && strcmp(screen, "standbynight") != 0);
+    if (getenv("TP_EPOCH")) pet.lastSeenEpoch = (uint32_t)strtoul(getenv("TP_EPOCH"), nullptr, 10);
+    if (!strcmp(screen, "standbynight")) { pet.lastSeenEpoch = 1767225600 + 23 * 3600 + 47 * 60; pet.sleeping = true; }
+    if (!strcmp(screen, "standbyegg")) pet.newEgg();
+    lastInteract = millis() - 120000;
+  }
   else if (!strcmp(screen, "menu"))    menuOpen = true;
   else if (!strcmp(screen, "jukebox")) {
     pet.tunes = (uint16_t)((1u << TUNE_COUNT) - 1) & ~(1u << TUNE_ROUTE1) & ~(1u << TUNE_WILD);

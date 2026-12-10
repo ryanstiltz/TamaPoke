@@ -180,3 +180,9 @@ come from Matt DesLauriers' dataset,
 https://github.com/mattdesl/dictionary-of-colour-combinations (MIT License,
 Copyright (c) 2020 Matt DesLauriers).
 
+## Standby clock (fork)
+
+The plugged-in standby clock (`standby.h`) follows the idea of the one in
+botero50's TamaPoke fork ("funpack", MIT License): a big clock with the date and
+the companion on black while the device is on USB and left alone. The code,
+the digits and the layout here are this fork's own.

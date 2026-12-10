@@ -34,6 +34,7 @@
     "stepreward_test": "Step milestone rewards, daily cap, IV ceiling, and in-game toggle",
     "steps_test": "Synthetic StepDetector gait filtering and Pet daily step counter",
     "swipe_test": "Synthetic swipe/rim gestures and framebuffer-backed paged UI",
+    "standby_test": "The standby clock and Settings > CLOCK through the sketch (fork)",
     "touch_test": "Synthetic touch IRQ, framebuffer and NVS handle-failure regression",
     "transfer_test": "Host transfer-mode, sprites and deterministic loop clock controls",
     "view_test": "Synthetic real-screen rendering, touch and framebuffer inspection",

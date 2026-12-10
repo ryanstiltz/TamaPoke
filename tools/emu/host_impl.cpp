@@ -153,8 +153,10 @@ bool batBegin() { return true; }
 void pmuEnablePanel() {}
 int batPercent() { return 87; }
 bool batCharging() { return false; }
-bool usbPresent() { return true; }
-bool usbPresentNow() { return true; }
+// The emulator is plugged in unless a test pulls the cable (the standby clock).
+bool g_emuUsb = true;
+bool usbPresent() { return g_emuUsb; }
+bool usbPresentNow() { return g_emuUsb; }
 void cpuLightSleep(uint32_t) {}
 bool batShouldShutdown() { return false; }
 void batPowerOff() {}

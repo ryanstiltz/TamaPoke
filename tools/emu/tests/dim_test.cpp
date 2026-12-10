@@ -36,6 +36,7 @@ extern Arduino_CO5300 *panel;
 extern Arduino_Canvas *gfx;
 extern uint8_t dimStage;
 extern uint32_t lastInteract;
+extern bool gStandbyClock;
 
 static int bad = 0;
 static void ck(bool ok, const char *w) {
@@ -86,7 +87,9 @@ int main() {
   ck(lowest == awake, "tapping never dips the panel below its awake brightness");
   ck(dimStage == 0, "and leaves dimStage at 0");
 
-  // Confirm the dimming ladder itself still works.
+  // Confirm the dimming ladder itself still works. The emulator is on USB, where
+  // the standby clock (standby_test) would take over the idle screen: off here.
+  gStandbyClock = false;
   lastInteract = millis() - 100000;
   pump(2);
   ck(dimStage == 1 && panel->brightness < awake, "100 s idle still enters dimStage 1");
