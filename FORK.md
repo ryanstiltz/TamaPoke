@@ -101,10 +101,11 @@ eperdeme; features live on their own branches and are merged in from there.
   shape scaled to the creature's own best stat. Each is base + level + IV x
   level / 100 + training (HP has +10 in place of training; the specials use the
   ATTACK / DEFENCE IV and training). Weight, a care stat, is on the profile.
-- **JUDGE LENS**: a bag item, one step down from the
-  Master Ball (weight 4, as rare as a Hyper Potion, in the shared drop table
-  that wild and gym wins and step goals draw from, and weight 4 on an Adventure
-  trip of 30 minutes or more to any site, 6-7 on an hour's; Wide Lens sprite from pokesprite). Used on a creature it adds the judge's read of its
+- **JUDGE LENS**: a bag item, as common as a Super Potion (weight 10 in the
+  shared drop table that wild and gym wins and step goals draw from, about 1
+  drop in 19; weight 10 on an Adventure trip of 30 minutes or more to any site,
+  15-16 on an hour's; and a sure one in the Battle Tower's 7th, 21st, 35th... win
+  rewards; Wide Lens sprite from pokesprite). Used on a creature it adds the judge's read of its
   IVs to that creature's Battle page for good: its overall potential under the
   title (from the sum of its four IVs), and at every corner of the chart a
   rating word (DECENT 1-15, PRETTY GOOD 16-25, VERY GOOD 26-29, FANTASTIC 30,
@@ -218,7 +219,7 @@ eperdeme; features live on their own branches and are merged in from there.
   Lv.50, your creatures' own moves, no battle bag, no energy. Each floor's
   team is fixed by the run's seed, so the page shows exactly who is next (and
   what they hold: from floor 5 a Tower team may hold one item, 30% climbing to
-  90%). Rewards every 7th win, a held item every 14th. RUN or a loss ends the
+  90%). Rewards every 7th win, a held item every 14th and a JUDGE LENS on the 7ths between. RUN or a loss ends the
   run; the best streak is kept. A power cut mid-floor just replays the floor.
   - **Streak stones**: nine cut gems (AMBER, JADE, AZURE, ROSE, TOPAZ, ONYX,
     OPAL, AURORA, PRISM) for a best streak of 5, 10, 20, 35, 50, 75, 100, 150

@@ -60,33 +60,33 @@ struct AdvSite {
 // and berries, and the three training grounds each lean toward one vitamin,
 // more so on longer trips, with care items besides. An hour's trip anywhere
 // adds rarer rows (a Hyper Potion, an Ultra Ball). Fork: a trip of 30 minutes
-// or more anywhere can turn up a JUDGE LENS (an hour's trip a little more
-// often, so the longer trip is never the worse bet).
+// or more anywhere can turn up a JUDGE LENS (an hour's trip more often, so the
+// longer trip is never the worse bet).
 static const AdvSite ADV_SITES[ADV_SITE_COUNT] = {
   { ADV_BIOME_BEACH, 11, { { IT_POTION, 40, 15 }, { IT_SUPERPOTION, 30, 15 }, { IT_FULLHEAL, 20, 15 },
                            { IT_HYPERPOTION, 25, 30 }, { IT_GREATBALL, 10, 15 },
                            { IT_SOAP, 20, 15 }, { IT_SPONGE, 15, 15 }, { IT_ORANBERRY, 15, 15 },
-                           { IT_ULTRABALL, 8, 60 }, { IT_JUDGELENS, 4, 30 }, { IT_JUDGELENS, 2, 60 } },
+                           { IT_ULTRABALL, 8, 60 }, { IT_JUDGELENS, 10, 30 }, { IT_JUDGELENS, 5, 60 } },
     { IT_POTION, IT_SPONGE, IT_GREATBALL, ITEM_NONE } },
   { ADV_BIOME_FOREST, 12, { { IT_POKEBALL, 40, 15 }, { IT_GREATBALL, 30, 15 }, { IT_POTION, 15, 15 },
                            { IT_ULTRABALL, 20, 30 }, { IT_ULTRABALL, 15, 60 }, { IT_MASTERBALL, 1, 60 },
                            { IT_ORANBERRY, 25, 15 }, { IT_LUMBERRY, 15, 15 }, { IT_SWEETAPPLE, 15, 15 },
-                           { IT_SUPERPOTION, 10, 30 }, { IT_JUDGELENS, 4, 30 }, { IT_JUDGELENS, 2, 60 } },
+                           { IT_SUPERPOTION, 10, 30 }, { IT_JUDGELENS, 10, 30 }, { IT_JUDGELENS, 5, 60 } },
     { IT_POKEBALL, IT_ORANBERRY, IT_LUMBERRY, ITEM_NONE } },
   { ADV_BIOME_VOLCANO, 11, { { IT_PROTEIN, 15, 15 }, { IT_POTION, 40, 15 }, { IT_FULLHEAL, 25, 15 },
                             { IT_PROTEIN, 35, 30 }, { IT_SUPERPOTION, 15, 30 }, { IT_PROTEIN, 60, 60 },
                             { IT_SOAP, 15, 15 }, { IT_HYPERPOTION, 10, 60 }, { IT_ULTRABALL, 8, 60 },
-                            { IT_JUDGELENS, 4, 30 }, { IT_JUDGELENS, 3, 60 } },
+                            { IT_JUDGELENS, 10, 30 }, { IT_JUDGELENS, 6, 60 } },
     { IT_PROTEIN, IT_POTION, IT_SOAP, ITEM_NONE } },
   { ADV_BIOME_MOUNTAIN, 11, { { IT_IRON, 15, 15 }, { IT_POTION, 40, 15 }, { IT_FULLHEAL, 25, 15 },
                              { IT_IRON, 35, 30 }, { IT_SUPERPOTION, 15, 30 }, { IT_IRON, 60, 60 },
                              { IT_SWEETAPPLE, 15, 15 }, { IT_HYPERPOTION, 10, 60 }, { IT_ULTRABALL, 8, 60 },
-                             { IT_JUDGELENS, 4, 30 }, { IT_JUDGELENS, 3, 60 } },
+                             { IT_JUDGELENS, 10, 30 }, { IT_JUDGELENS, 6, 60 } },
     { IT_IRON, IT_POTION, IT_SWEETAPPLE, ITEM_NONE } },
   { ADV_BIOME_SNOW, 11, { { IT_CARBOS, 15, 15 }, { IT_POTION, 40, 15 }, { IT_FULLHEAL, 25, 15 },
                          { IT_CARBOS, 35, 30 }, { IT_SUPERPOTION, 15, 30 }, { IT_CARBOS, 60, 60 },
                          { IT_SWEETHEART, 15, 15 }, { IT_HYPERPOTION, 10, 60 }, { IT_ULTRABALL, 8, 60 },
-                         { IT_JUDGELENS, 4, 30 }, { IT_JUDGELENS, 3, 60 } },
+                         { IT_JUDGELENS, 10, 30 }, { IT_JUDGELENS, 6, 60 } },
     { IT_CARBOS, IT_POTION, IT_SWEETHEART, ITEM_NONE } },
 };
 

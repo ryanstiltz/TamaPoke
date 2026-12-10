@@ -1,7 +1,7 @@
 // The JUDGE LENS (fork): a field item that opens the JUDGE page for ONE
 // creature. The flag is per individual (PM_JUDGED in a stored record), so it
 // must survive the save, the box and back, a revival and an evolution, and be
-// gone for the next egg. It drops one step down from the Master Ball.
+// gone for the next egg. It drops as often as a Super Potion.
 #include "Arduino.h"
 #include "Preferences.h"
 #include "pet.h"
@@ -27,11 +27,8 @@ int main(){
        "JUDGE LENS is used from the bag, never in a fight");
     ck(e.dropWeight > itemEntry(IT_MASTERBALL).dropWeight && ITEM_DESC[IT_JUDGELENS][0],
        "it drops more often than the Master Ball, and has a description");
-    bool nextRarest = true;
-    for (ItemKey k = 1; k < ITEM_COUNT; k++)
-      if (k != IT_MASTERBALL && k != IT_JUDGELENS && itemEntry(k).category != IC_HOLD && itemEntry(k).dropWeight && itemEntry(k).dropWeight < e.dropWeight)
-        nextRarest = false;
-    ck(nextRarest, "and nothing else but the Master Ball (and the rare held items) is rarer");
+    ck(e.dropWeight == itemEntry(IT_SUPERPOTION).dropWeight && e.dropWeight > itemEntry(IT_ULTRABALL).dropWeight,
+       "and as often as a Super Potion: not a rarity to hunt for");
     Inventory inv;
     uint32_t total = inv.weightTotal(), hits = 0;
     for (uint32_t r = 0; r < total; r++) hits += inv.weightedDrop(r) == IT_JUDGELENS;

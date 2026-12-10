@@ -166,8 +166,9 @@ int main() {
   ck(noEarly && bag.count(IT_ULTRABALL) == ub0, "wins 1-6 pay nothing");
   ck(towerStreak() == 6 && towerBest() == 6 && towerRunActive(), "six wins: streak 6, best 6, run active");
   TowerReward g7; towerWin(&g7);
-  ck(g7.n == 2 && bag.count(IT_ULTRABALL) == ub0 + 3 && bag.count(IT_SITRUSBERRY) == 2,
-     "the 7th win bags 3 ULTRA BALL + 2 SITRUS BERRY");
+  ck(g7.n == 3 && bag.count(IT_ULTRABALL) == ub0 + 3 && bag.count(IT_SITRUSBERRY) == 2 &&
+     g7.item[2] == IT_JUDGELENS && g7.qty[2] == 1,
+     "the 7th win bags 3 ULTRA BALL + 2 SITRUS BERRY + a JUDGE LENS");
   towerBegin();          // a reload: the run is on flash
   {
     Inventory b2; b2.begin();
@@ -180,6 +181,10 @@ int main() {
   TowerReward g14; towerWin(&g14);
   ck(g14.n == 3 && bag.count(IT_LUMBERRY) == 2 && bag.count(IT_LEFTOVERS) == 1 &&
      bag.count(IT_ULTRABALL) == ub0 + 6, "the 14th: 3 ULTRA BALL + 2 LUM BERRY + LEFTOVERS");
+  {
+    TowerReward r21;
+    ck(towerRewardFor(21, r21) && r21.n == 3 && r21.item[2] == IT_JUDGELENS, "the 21st: a JUDGE LENS again");
+  }
   uint32_t seedBefore = towerSeed();
   towerLoss();
   ck(towerStreak() == 0 && towerBest() == 14 && !towerRunActive(), "a loss ends the run; the best is kept");

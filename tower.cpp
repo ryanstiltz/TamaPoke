@@ -266,7 +266,8 @@ static void rwAdd(TowerReward &r, ItemKey item, uint8_t q) {
 }
 
 // Every 7th win: 3 ULTRA BALLs and 2 berries (SITRUS, then LUM alternately);
-// every 14th adds a held item, cycling LEFTOVERS, FOCUS SASH, QUICK CLAW.
+// every 14th adds a held item, cycling LEFTOVERS, FOCUS SASH, QUICK CLAW, and
+// the ones between (7th, 21st, 35th...) a JUDGE LENS (fork).
 bool towerRewardFor(uint16_t streak, TowerReward &r) {
   r.n = 0;
   if (!streak || streak % TOWER_REWARD_EVERY) return false;
@@ -276,6 +277,8 @@ bool towerRewardFor(uint16_t streak, TowerReward &r) {
   if (k % 2 == 0) {
     static const ItemKey HELD[3] = { IT_LEFTOVERS, IT_FOCUSSASH, IT_QUICKCLAW };
     rwAdd(r, HELD[(k / 2 - 1) % 3], 1);
+  } else {
+    rwAdd(r, IT_JUDGELENS, 1);
   }
   return true;
 }

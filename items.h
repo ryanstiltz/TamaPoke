@@ -128,7 +128,7 @@ static const ItemEntry ITEM_TBL[ITEM_COUNT] = {
   { "SWEET HEART",  IC_CARE,  CARE_SWEET,             0, 6 },
   { "SOAP",         IC_CARE,  CARE_SOAP,              0, 8 },
   { "SPONGE",       IC_CARE,  CARE_SPONGE,            0, 5 },
-  { "JUDGE LENS",   IC_JUDGE, 0,                      0, 4 },
+  { "JUDGE LENS",   IC_JUDGE, 0,                      0, 10 },
   { "SITRUS BERRY", IC_HOLD,  0,                      0, 5 },
   { "LEFTOVERS",    IC_HOLD,  0,                      0, 1 },
   { "FOCUS SASH",   IC_HOLD,  0,                      0, 2 },
