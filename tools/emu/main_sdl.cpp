@@ -15,6 +15,7 @@
 #include "challenge.h"
 #include "trainers.h"
 #include "deadline.h"
+#include "i18n.h"
 void openJukebox();
 extern uint8_t jukePage;
 #include <chrono>
@@ -342,6 +343,39 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     roomPlace(FURN_RED_SOFA, 4, 5);
     roomPlace(FURN_DOLL | 1, 7, 4);
     roomTogglePin(partyPrint(party.slots[0]));   // SPARKY always stays
+    // fork: the themed sets, a whole room each: roomburrow, roomelven, roomashen (+ "night")
+    {
+      auto put = [](uint16_t k, int x, int y) { furnGive(k); roomPlace(k, x, y); };
+      auto fresh = [](uint16_t w, uint16_t t, uint16_t f) {
+        for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+        furnGive(w); furnGive(t); furnGive(f); roomApply(w); roomApply(t); roomApply(f);
+      };
+      if (!strncmp(screen, "roomburrow", 10)) {
+        fresh(FURN_HONEY_BURROW_WALL, FURN_WALNUT_ARCH_TRIM, FURN_TERRA_FLAGSTONE_FLOOR);
+        put(FURN_MOSS_GARDEN_WINDOW, 2, 0); put(FURN_MOSS_ROUND_DOOR, 3, 0); put(FURN_COPPER_HANGING_PANS, 5, 0);
+        put(FURN_MOSS_GARDEN_WINDOW, 6, 0);
+        put(FURN_OAK_PANTRY_SHELF, 1, 1); put(FURN_STONE_HEARTH, 5, 1); put(FURN_OAK_BARREL, 7, 1);
+        put(FURN_HONEY_PATCHWORK_RUG, 3, 3); put(FURN_HONEY_PATCHWORK_CHAIR, 2, 3);
+        put(FURN_OAK_ROUND_TABLE, 4, 3); put(FURN_ROSE_TEAPOT, 4, 3); put(FURN_WALNUT_MUSHROOM_BASKET, 6, 4);
+        put(FURN_HONEY_PATCHWORK_CHAIR, 5, 3);
+      } else if (!strncmp(screen, "roomelven", 9)) {
+        fresh(FURN_PEARL_ARCH_WALL, FURN_SILVER_LEAF_TRIM, FURN_PEARL_MOONSTONE_FLOOR);
+        put(FURN_SILVER_ARCH_WINDOW, 2, 0); put(FURN_SAGE_LEAF_BANNER, 3, 0); put(FURN_SILVER_ARCH_WINDOW, 4, 0);
+        put(FURN_SAGE_LEAF_BANNER, 5, 0); put(FURN_SILVER_ARCH_WINDOW, 6, 0);
+        put(FURN_PEARL_MOON_TREE, 1, 1); put(FURN_WALNUT_BOOK_STAND, 2, 1); put(FURN_PEARL_FOUNTAIN, 4, 1);
+        put(FURN_GOLD_HARP, 6, 1); put(FURN_SILVER_LEAF_LANTERN, 7, 1);
+        put(FURN_SAGE_LEAF_RUG, 3, 3); put(FURN_SAGE_HIGHBACK_CHAIR, 2, 3); put(FURN_SAGE_HIGHBACK_CHAIR, 5, 3);
+        put(FURN_SILVER_LEAF_LANTERN, 1, 4); put(FURN_PEARL_MOON_TREE, 7, 4);
+      } else if (!strncmp(screen, "roomashen", 9)) {
+        fresh(FURN_BASALT_BLOCK_WALL, FURN_IRON_SPIKE_TRIM, FURN_BASALT_LAVA_FLOOR);
+        put(FURN_BASALT_WAR_BANNER, 2, 0); put(FURN_IRON_CAGE_LANTERN, 3, 0); put(FURN_IRON_CHAINS, 4, 0);
+        put(FURN_IRON_CAGE_LANTERN, 5, 0); put(FURN_BASALT_WAR_BANNER, 6, 0);
+        put(FURN_IRON_BRAZIER, 1, 1); put(FURN_BASALT_OBSIDIAN_SPIRE, 2, 1); put(FURN_BASALT_SPIKED_THRONE, 4, 1);
+        put(FURN_BASALT_WATCHTOWER, 6, 1); put(FURN_IRON_BRAZIER, 7, 1);
+        put(FURN_EMBER_LAVA_POOL, 3, 3); put(FURN_IRON_ANVIL, 6, 4); put(FURN_BASALT_OBSIDIAN_SPIRE, 1, 4);
+      }
+      if (strstr(screen, "night")) pet.lastSeenEpoch = 1767225600 + 22 * 3600;
+    }
     roomOpen = true;
     if (!strcmp(screen, "roomnight")) pet.lastSeenEpoch = 1767225600 + 22 * 3600;
     if (!strcmp(screen, "roomfriends")) { roomEdit = true; roomFriends = true; }
@@ -401,6 +435,11 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     }
     if (!strcmp(screen, "roompickart")) { for (uint16_t k = 119; k < FURN_COUNT; k++) furnGive(k); roomEdit = true; roomPick = true; roomPickCat = FC_WALLART; roomPickPage = 1; }
     if (!strcmp(screen, "roompickfloor")) { roomEdit = true; roomPick = true; roomPickCat = FC_FLOOR; roomPickPage = 1; }
+    if (!strncmp(screen, "roompickfound", 13)) {   // fork: a themed set's wallpaper, not found yet: where it is found
+      extern char roomMsg[56]; extern uint64_t roomMsgUntil;
+      roomEdit = true; roomPick = true; roomPickCat = FC_WALLPAPER; roomPickPage = (uint8_t)atoi(screen + 13);
+      snprintf(roomMsg, sizeof roomMsg, T(S_HOW_FOUND_FMT), T(S_ADV_VOLCANO)); roomMsgUntil = deadlineIn(60000);
+    }
     if (!strcmp(screen, "roompickpaper")) { for (uint16_t k = 119; k < FURN_COUNT; k++) furnGive(k); roomEdit = true; roomPick = true; roomPickCat = FC_WALLPAPER; roomPickPage = 1; }
     if (!strcmp(screen, "roomstart")) {   // a new player's room
       for (int i = room().n - 1; i >= 0; i--) roomStore(i);

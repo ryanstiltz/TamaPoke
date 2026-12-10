@@ -6699,8 +6699,8 @@ bool roomFriends = false;               // the friends sheet, over the room whil
 int8_t roomSel = -1;                    // the selected piece, while decorating
 uint8_t roomPickCat = FC_DESK, roomPickPage = 0;
 int8_t roomPickTx = 4, roomPickTy = 3;  // the tile the picker was opened from
-static char roomMsg[56];
-static uint64_t roomMsgUntil = 0;
+char roomMsg[56];            // not static: the emulator's presets set it
+uint64_t roomMsgUntil = 0;
 static bool roomGrey = false;           // draw greyed: a piece not won yet
 // the newest win, for the banner on the main screen
 static uint64_t roomNewUntil = 0;
@@ -7527,6 +7527,7 @@ static void roomHowText(uint16_t entry, char *out, size_t n) {
     case RW_DEX: snprintf(out, n, T(S_HOW_DEX_FMT), have, need); break;
     case RW_TRIPS: snprintf(out, n, T(S_HOW_TRIPS_FMT), have, need); break;
     case RW_HATCHED: snprintf(out, n, T(S_HOW_HATCH_FMT), have, need); break;
+    case RW_FOUND: snprintf(out, n, T(S_HOW_FOUND_FMT), T((StrId)(S_ADV_COAST + h.region % ADV_SITE_COUNT))); break;
     default: furnName(entry, out, n); break;
   }
 }

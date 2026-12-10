@@ -158,6 +158,22 @@ eperdeme; features live on their own branches and are merged in from there.
   of them. Those pieces are still won the usual way too: one found early is
   just yours sooner, and its reward pays a second. The chest's card shows it
   last, with NEW FURNITURE!.
+  Fork: **themed sets**, found only on trips. Three places have a set of their
+  own, a whole look for the room with its own wallpaper, trim and floor
+  (`roomTripTheme`): the forest's hill BURROW (plaster and timber walls, a
+  round green door, a hearth, a pantry shelf, patchwork chairs and rug, a
+  teapot, barrel, mushroom basket, hanging pans, flagstones), the mountain's
+  ELVEN valley (pointed-arch walls and windows, silver leaf trim, a moonstone
+  floor, a harp, a silver moon tree, a fountain, lanterns, leaf banners, a
+  high-backed chair, a book stand) and the volcano's ASHEN fortress (basalt
+  walls with lava seams, spiked iron trim, a cracked lava floor, braziers,
+  a spiked throne, an anvil, a lava pool, obsidian spires, war banners,
+  chains, cage lanterns, a watchtower). While a set is incomplete a piece
+  from that place is from the set two times in three; once everything is
+  owned, any piece can come again (a second window, a pair of chairs). The
+  picker shows the ones not found yet greyed with "?", and a tap says where:
+  FOUND ON LONG TRIPS: FOREST (`RW_FOUND`). Coast and snowfield have no set
+  yet. Original themes and art, no franchise's names or designs.
   The second rim page is a journal: today's steps, the daily step goals and
   trips taken. The idea and the numbers follow johanvanhelden/TamaPoke (MIT);
   the code, destinations and finds are this fork's. The trip lives in a v8
@@ -335,7 +351,7 @@ eperdeme; features live on their own branches and are merged in from there.
     GBA-era bedroom and secret base, nothing traced or copied: 4-bit
     shapes, each with a five-step colour ramp, so one drawing gives several
     pieces. `tools/gen_room_art.py` writes `room_art.h` and a catalogue
-    sheet: 147 shapes, 28 colours, 219 pieces (metal posters, painted walls and
+    sheet: 184 shapes, 35 colours, 256 pieces (metal posters, painted walls and
     more floors came later, won by the Tower, weekly, streak, medals, eggs,
     dex and trips; then cozy village-life pieces -- rocking and wicker chairs,
     a garden bench, log stool, pads and poufs, a moon pillow, wreath, bunting,
@@ -348,7 +364,7 @@ eperdeme; features live on their own branches and are merged in from there.
     things -- Great, Ultra and Master Ball cushions and rugs, a ball table,
     lamp and clock, a healing machine, storage PC, game console, egg
     incubator, Pokedex, berry plants, apricorn trees, a region map, gym
-    statues, bicycles, a mart shelf), plus a doll of every species
+    statues, bicycles, a mart shelf; then the three themed sets above), plus a doll of every species
     in your dex (its thumbnail at its own size on a little stand, never
     shrunk). The catalogue, shapes and colours are append-only from here on
     (a save names them by index).

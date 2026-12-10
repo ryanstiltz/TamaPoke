@@ -75,6 +75,14 @@ COLOURS = [
     ('STEEL',  (142, 158, 178)),
     ('SAGE',   (162, 186, 142)),
     ('MAROON', (156, 62, 76)),
+    # added later (append-only): the themed sets' own
+    ('MOSS',   (82, 136, 72)),
+    ('HONEY',  (226, 182, 104)),
+    ('TERRA',  (192, 112, 78)),
+    ('PEARL',  (226, 230, 238)),
+    ('BASALT', (78, 72, 86)),
+    ('EMBER',  (226, 96, 44)),
+    ('IRON',   (110, 112, 126)),
 ]
 CI = {c[0]: i for i, c in enumerate(COLOURS)}
 
@@ -1400,6 +1408,410 @@ def _(a):
             else:
                 ball(a, bx - 1, sy + 4, bx + 5, sy + 10, top=GB_RED, band=False)
     a.rect(3, y + 31, 18, 2, S)
+# ================================================================ themed sets (fork)
+# Three looks for the room, found on Adventure trips (room.cpp roomTripPool):
+# a hill BURROW (round doors, a hearth, a pantry: the forest), an ELVEN valley
+# (pale arches, silver leaves, lanterns: the mountain) and an ASHEN fortress
+# (basalt, lava, iron: the volcano). Each has its own wallpaper, trim and floor,
+# so the room can look nothing like the starter one. This fork's own art.
+
+def lancet(x0, x1, ytop, ybot, n=10):
+    """A pointed (gothic) arch as a polygon: apex at ytop, straight sides down to ybot."""
+    w = x1 - x0; r = w * 0.9
+    spring = ytop + math.sqrt(r * r - (r - w / 2) ** 2)
+    cx = x0 + r
+    pts = []
+    for i in range(n + 1):
+        y = spring - (spring - ytop) * i / n
+        dy = spring - y
+        pts.append((cx - math.sqrt(max(0.0, r * r - dy * dy)), y))
+    right = [(x0 + x1 - x, y) for x, y in reversed(pts)]
+    return [(x0, ybot)] + pts + right + [(x1, ybot)]
+
+# ---------------------------------------------------------------- the BURROW
+BW_D, BW_M, BW_L = (110, 72, 46), (150, 102, 66), (190, 140, 96)   # its timber
+@paper('BURROW WALL', 'BURROW WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    for k in range(9):   # a lime plaster's mottle
+        x, y = (k * 7 + 3) % 22 + 1, (k * 11 + 5) % 22 + 1
+        a.px(x, y, L if k % 3 else S)
+    a.px(x, y, S)
+    a.rect(0, 0, 3, 24, BW_M); a.rect(0, 0, 1, 24, BW_D); a.rect(2, 0, 1, 24, BW_D); a.rect(1, 0, 1, 24, BW_L)
+    for y in (6, 17): a.px(1, y, BW_D)
+@trim('ARCH TRIM', 'ARCH PANEL TRIM')
+def _(a):
+    a.rect(0, 0, 24, 1, O); a.rect(0, 1, 24, 2, L); a.rect(0, 3, 24, 16, B)
+    a.ellipse((4, 5, 19, 16), S); a.rect(4, 10, 16, 7, S)
+    a.ellipse((5, 6, 18, 15), B); a.rect(5, 10, 14, 6, B)
+    a.d.arc((5, 6, 18, 15), 190, 300, fill=L); a.px(11, 11, L)
+    a.rect(0, 19, 24, 4, O); a.rect(0, 19, 24, 1, S)
+@ground('FLAGSTONE FLOOR', 'FLAGSTONE FLOOR')
+def _(a):
+    a.rect(0, 0, 48, 48, S)
+    stones = [(1, 1, 18, 13), (20, 1, 27, 11), (1, 15, 11, 15), (13, 13, 16, 17), (30, 13, 17, 14),
+              (1, 31, 21, 16), (23, 31, 12, 16), (30, 28, 17, 2), (36, 29, 11, 18)]
+    for (x, y, w, h) in stones:
+        if h < 4: continue
+        a.rrect((x, y, x + w - 1, y + h - 1), 3, B)
+        a.rect(x + 2, y + 1, w - 4, 1, L)
+        a.px(x + w // 2, y + h // 2, S)
+
+@shape('ROUND DOOR', 'ROUND DOOR', 'WALLART', 2, 1, 'WALL', size=(48, WALL_H))
+def _(a):
+    a.ellipse((2, 1, 45, 45), BW_D); a.ellipse((3, 2, 44, 44), BW_L); a.ellipse((5, 4, 42, 42), BW_M)
+    a.ellipse((7, 6, 40, 39), O); a.ellipse((8, 7, 39, 38), B)
+    cx, cy, r = 23.5, 22.5, 15.5
+    for x in (14, 20, 27, 33):
+        dy = math.sqrt(max(0.0, r * r - (x - cx) ** 2))
+        a.line([(x, cy - dy + 1), (x, cy + dy - 1)], S)
+    a.d.arc((9, 8, 38, 37), 200, 255, fill=L); a.d.arc((10, 9, 37, 36), 205, 245, fill=H)
+    a.ellipse((21, 20, 26, 25), GOLD_D); a.ellipse((22, 21, 25, 24), GOLD_F); a.px(22, 21, (255, 240, 170))
+    a.rect(3, 42, 42, 4, (150, 146, 140)); a.rect(3, 42, 42, 1, (190, 186, 178))   # the step
+@shape('HEARTH', 'HEARTH', 'ORNAMENT', 2, 1, 'FURN', up=22, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; dark = (40, 26, 30)
+    a.box(3, yb - 38, 42, 39)
+    for (x, y, w) in ((5, yb - 35, 10), (17, yb - 35, 12), (31, yb - 35, 12), (5, yb - 28, 7), (36, yb - 28, 7),
+                      (5, yb - 20, 6), (37, yb - 20, 6), (5, yb - 11, 7), (36, yb - 11, 7)):
+        a.rect(x, y, w, 5, L); a.rect(x, y + 5, w, 1, S); a.px(x, y, H)
+    a.ellipse((12, yb - 27, 35, yb - 8), O); a.rect(12, yb - 17, 24, 17, O)
+    a.ellipse((13, yb - 26, 34, yb - 9), dark); a.rect(13, yb - 17, 22, 17, dark)
+    a.rect(15, yb - 3, 18, 3, BW_D); a.rect(17, yb - 5, 14, 2, BW_M)   # logs
+    a.poly([(24, yb - 20), (29, yb - 11), (28, yb - 5), (20, yb - 5), (19, yb - 11)], FLAME)
+    a.poly([(24, yb - 15), (27, yb - 9), (26, yb - 5), (22, yb - 5), (21, yb - 9)], FLAME_L)
+    a.rect(23, yb - 8, 2, 3, FLAME_C)
+    a.box(0, yb - 42, 48, 5, BW_L, BW_D); a.rect(1, yb - 41, 46, 1, (226, 182, 130))
+    for x in (6, 39):   # candles on the mantel
+        a.rect(x, yb - 48, 3, 6, CREAM_F); a.px(x + 1, yb - 50, FLAME_L); a.px(x + 1, yb - 49, FLAME)
+    a.ellipse((19, yb - 49, 28, yb - 43), (70, 70, 80)); a.rect(22, yb - 50, 3, 1, (70, 70, 80))   # the kettle
+@shape('PANTRY SHELF', 'PANTRY SHELF', 'ORNAMENT', 1, 1, 'FURN', up=14, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; y = yb - 35
+    a.box(1, y, 22, 36); a.rect(2, y + 1, 20, 2, L); a.rect(3, y + 3, 18, 31, S)
+    for sy in (y + 12, y + 23): a.rect(2, sy, 20, 2, L)
+    glass, jams = (214, 236, 236), [(200, 60, 70), (236, 150, 50), (130, 70, 150)]
+    for k, jc in enumerate(jams):   # jam jars
+        x = 4 + k * 6
+        a.rect(x, y + 6, 4, 6, glass); a.rect(x, y + 8, 4, 4, jc); a.rect(x, y + 5, 4, 1, BW_D)
+    a.ellipse((3, y + 16, 12, y + 22), (200, 150, 50)); a.ellipse((3, y + 15, 12, y + 20), (246, 206, 92))   # cheese
+    a.poly([(8, y + 17), (12, y + 16), (12, y + 19)], S)
+    a.ellipse((13, y + 17, 21, y + 22), (176, 110, 60)); a.rect(15, y + 18, 1, 2, (226, 170, 110)); a.rect(18, y + 18, 1, 2, (226, 170, 110))   # bread
+    for x in (4, 9, 14):   # apples
+        a.ellipse((x, y + 27, x + 4, y + 31), (200, 60, 70)); a.px(x + 1, y + 28, (250, 150, 150)); a.px(x + 2, y + 26, BW_D)
+    a.rect(3, yb - 1, 3, 2, O); a.rect(18, yb - 1, 3, 2, O)
+@shape('PATCHWORK CHAIR', 'PATCHWORK CHAIR', 'CHAIR', 1, 1, 'FURN', up=6, flags=FLAG_SHADOW, seat=(SEAT_SIT, 18, 12))
+def _(a):
+    yb = a.h - 1; p1, p2, p3 = (206, 110, 90), (120, 164, 100), (236, 206, 130)
+    a.rrect((3, yb - 29, 20, yb - 12), 5, B, O)
+    for (x, y, c) in ((5, yb - 26, p1), (12, yb - 26, p3), (5, yb - 19, p2), (12, yb - 19, L)):
+        a.rect(x, y, 6, 6, c)
+    a.rect(4, yb - 22, 16, 1, S); a.rect(11, yb - 27, 1, 13, S)
+    a.box(1, yb - 16, 22, 14); a.rect(4, yb - 15, 7, 5, p2); a.rect(12, yb - 15, 7, 5, p1); a.rect(4, yb - 11, 15, 1, S)
+    a.rrect((0, yb - 19, 5, yb - 4), 2, L, O); a.rrect((18, yb - 19, 23, yb - 4), 2, B, O)
+    a.rect(2, yb - 3, 3, 4, BW_D); a.rect(19, yb - 3, 3, 4, BW_D)
+@shape('TEAPOT', 'TEAPOT', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3; wh = (250, 248, 240)
+    a.ellipse((3, yb - 13, 16, yb), O); a.ellipse((4, yb - 12, 15, yb - 1), B)
+    a.ellipse((6, yb - 10, 10, yb - 6), L); a.px(7, yb - 9, H)
+    a.line([(15, yb - 7), (19, yb - 11), (20, yb - 11)], O); a.line([(15, yb - 6), (19, yb - 10)], B)
+    a.d.arc((0, yb - 10, 6, yb - 3), 90, 270, fill=O)
+    a.rect(7, yb - 15, 6, 2, O); a.rect(9, yb - 17, 2, 2, O)
+    for (x, y) in ((6, yb - 4), (11, yb - 6)): a.px(x, y, wh)
+    a.rect(17, yb - 4, 6, 4, O); a.rect(18, yb - 4, 4, 3, wh); a.rect(18, yb - 4, 4, 1, (176, 110, 60))   # a cup of tea
+@shape('GARDEN WINDOW', 'GARDEN WINDOW', 'WINDOW', 1, 1, 'WALL', size=(24, WALL_H), flags=FLAG_SKY)
+def _(a):
+    s0, s1 = sky(a)
+    a.ellipse((2, 10, 21, 29), BW_D); a.ellipse((3, 11, 20, 28), B); a.ellipse((6, 14, 17, 25), s0)
+    a.d.chord((6, 14, 17, 25), 180, 360, fill=s1)
+    a.rect(11, 14, 1, 12, B); a.rect(6, 19, 12, 1, B); a.px(8, 16, (240, 250, 255))
+    a.box(2, 30, 20, 7, BW_M, BW_D)
+    for x, c in ((4, (230, 80, 90)), (8, (246, 206, 92)), (12, (230, 120, 170)), (16, (246, 206, 92)), (19, (230, 80, 90))):
+        a.rect(x - 1, 28, 2, 2, (90, 160, 80)); a.px(x, 26, c); a.px(x - 1, 27, c); a.px(x + 1, 27, c)
+@shape('PATCHWORK RUG', 'PATCHWORK RUG', 'MAT', 2, 2, 'MAT')
+def _(a):
+    p = [B, (206, 110, 90), (120, 164, 100), (236, 206, 130), L, (150, 120, 180)]
+    a.rrect((2, 4, a.w - 3, a.h - 3), 4, O)
+    for r in range(4):
+        for c in range(4):
+            x, y = 4 + c * 10, 6 + r * 9
+            a.rect(x, y, 10, 9, p[(r * 3 + c * 2) % len(p)])
+            a.px(x + 1, y + 1, H)
+    for k in range(4, a.w - 4, 3): a.px(k, 5, S); a.px(k, a.h - 5, S)
+@shape('BARREL', 'BARREL', 'ORNAMENT', 1, 1, 'FURN', up=4, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    a.ellipse((3, yb - 6, 20, yb + 1), O); a.rect(3, yb - 22, 18, 19, O)
+    a.rect(4, yb - 22, 16, 19, B); a.ellipse((4, yb - 5, 19, yb), B)
+    for x in (7, 11, 15): a.line([(x, yb - 21), (x, yb - 2)], S)
+    a.rect(5, yb - 21, 2, 18, L)
+    for y in (yb - 18, yb - 8): a.rect(3, y, 18, 2, IRON); a.rect(3, y, 18, 1, IRON_L)
+    a.ellipse((3, yb - 26, 20, yb - 19), O); a.ellipse((4, yb - 25, 19, yb - 20), S)
+    for x, y in ((6, yb - 26), (10, yb - 27), (14, yb - 26), (8, yb - 24), (12, yb - 24)):   # apples on top
+        a.ellipse((x, y, x + 3, y + 3), (200, 60, 70)); a.px(x + 1, y + 1, (250, 150, 150))
+@shape('MUSHROOM BASKET', 'MUSHROOM BASKET', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3; cap, capl, stem = (150, 96, 62), (196, 140, 96), (240, 228, 206)
+    for x, y in ((5, yb - 13), (10, yb - 15), (14, yb - 12)):
+        a.rect(x + 2, y + 3, 2, 4, stem)
+        a.ellipse((x, y, x + 6, y + 4), cap); a.d.chord((x, y, x + 6, y + 4), 180, 270, fill=a.c(capl))
+    a.d.arc((3, yb - 20, 20, yb - 4), 180, 360, fill=O)
+    a.poly([(2, yb - 9), (21, yb - 9), (18, yb), (5, yb)], B, O)
+    for y in (yb - 7, yb - 4): a.line([(4, y), (19, y)], S)
+    for x in (7, 11, 15): a.line([(x, yb - 8), (x, yb - 1)], L)
+@shape('HANGING PANS', 'HANGING PANS', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    a.rect(1, 12, 22, 2, BW_D); a.px(0, 12, BW_D); a.px(23, 12, BW_D)
+    for x in (5, 12, 19): a.line([(x, 14), (x, 17)], IRON)
+    a.ellipse((1, 22, 10, 31), O); a.ellipse((2, 23, 9, 30), B); a.ellipse((3, 24, 7, 28), L); a.rect(5, 17, 1, 6, O)
+    a.rect(11, 17, 2, 14, O); a.ellipse((9, 29, 15, 34), O); a.ellipse((10, 30, 14, 33), S)   # a ladle
+    a.ellipse((14, 24, 23, 33), O); a.ellipse((15, 25, 22, 32), B); a.d.arc((15, 25, 22, 32), 190, 260, fill=H); a.rect(18, 17, 1, 8, O)
+
+# ---------------------------------------------------------------- the ELVEN valley
+EV_LEAF, EV_LEAF_L, EV_LEAF_D = (150, 196, 150), (206, 232, 196), (96, 140, 104)
+EV_GLOW, EV_GLOW_L = (250, 236, 180), (255, 252, 230)
+EV_SILVER, EV_SILVER_D = (214, 220, 232), (140, 148, 168)
+@paper('ARCH WALL', 'ARCH WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    a.poly(lancet(3, 21, 2, 24), S); a.poly(lancet(4, 20, 3, 24), L)
+    a.poly(lancet(6, 18, 6, 24), B)
+    a.line([(12, 9), (12, 23)], S)
+    for y in (4, 12, 20):   # a vine up the pier between the arches
+        a.px(0, y, EV_LEAF_D); a.px(1, y - 1, EV_LEAF); a.px(23, y + 4, EV_LEAF); a.px(22, y + 3, EV_LEAF_D)
+@trim('LEAF TRIM', 'LEAF TRIM')
+def _(a):
+    a.rect(0, 0, 24, 1, O); a.rect(0, 1, 24, 18, B); a.rect(0, 1, 24, 1, H)
+    for x in range(24):
+        y = 10 + round(3 * math.sin(x * math.pi / 12))
+        a.px(x, y, S)
+    for k, x in enumerate((3, 9, 15, 21)):
+        y = 10 + round(3 * math.sin(x * math.pi / 12)); up = -1 if k % 2 == 0 else 1
+        a.ellipse((x - 2, y + up * 4 - 1, x + 1, y + up * 4 + 1), L); a.px(x - 1, y + up * 2, S)
+    a.rect(0, 17, 24, 1, L)
+    a.rect(0, 19, 24, 4, O); a.rect(0, 19, 24, 1, S)
+@ground('MOONSTONE FLOOR', 'MOONSTONE FLOOR')
+def _(a):
+    a.rect(0, 0, 48, 48, B)
+    for (box, s0, s1) in (((-24, -24, 24, 24), 0, 90), ((24, -24, 72, 24), 90, 180),
+                          ((-24, 24, 24, 72), 270, 360), ((24, 24, 72, 72), 180, 270)):
+        a.d.arc(box, s0, s1, fill=S)
+    for (box, s0, s1) in (((-18, -18, 18, 18), 0, 90), ((30, -18, 66, 18), 90, 180),
+                          ((-18, 30, 18, 66), 270, 360), ((30, 30, 66, 66), 180, 270)):
+        a.d.arc(box, s0, s1, fill=L)
+    for (x, y) in ((24, 24), (0, 0), (0, 47), (47, 0), (47, 47)):
+        a.poly([(x, y - 3), (x + 3, y), (x, y + 3), (x - 3, y)], EV_SILVER, EV_SILVER_D)
+    for k in range(10): a.px((k * 17 + 5) % 48, (k * 29 + 11) % 48, H)
+@shape('ARCH WINDOW', 'ARCH WINDOW', 'WINDOW', 1, 1, 'WALL', size=(24, WALL_H), flags=FLAG_SKY)
+def _(a):
+    s0, s1 = sky(a)
+    a.poly(lancet(3, 20, 4, 40), O); a.poly(lancet(4, 19, 5, 39), B)
+    a.poly(lancet(6, 17, 8, 37), s0)
+    a.rect(6, 20, 12, 17, s0); a.rect(6, 26, 12, 11, s1)
+    a.rect(11, 12, 2, 25, B); a.rect(6, 22, 12, 1, B)
+    a.ellipse((9, 12, 14, 17), None, L)   # a round of tracery
+    a.px(8, 26, (240, 250, 255)); a.px(9, 25, (240, 250, 255))
+    a.rect(2, 39, 20, 3, S); a.rect(2, 39, 20, 1, L)
+    for x, y in ((3, 30), (2, 34), (20, 28), (21, 33)): a.px(x, y, EV_LEAF); a.px(x, y + 1, EV_LEAF_D)
+@shape('LEAF LANTERN', 'LEAF LANTERN', 'ORNAMENT', 1, 1, 'FURN', up=24, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    a.rect(11, 8, 2, yb - 10, B); a.rect(11, 8, 1, yb - 10, L)
+    a.d.arc((11, 2, 21, 12), 180, 360, fill=a.col(B)); a.line([(21, 7), (21, 10)], B)
+    a.poly([(21, 10), (25, 16), (21, 24), (17, 16)], O)
+    a.poly([(21, 11), (24, 16), (21, 23), (18, 16)], EV_GLOW); a.line([(21, 12), (21, 22)], EV_GLOW_L)
+    for x, d in ((9, -1), (14, 1)):   # leaves at the foot
+        a.poly([(12, yb - 3), (12 + d * 6, yb - 7), (12 + d * 7, yb - 4)], EV_LEAF, EV_LEAF_D)
+    a.ellipse((6, yb - 3, 17, yb + 1), O); a.ellipse((7, yb - 2, 16, yb), S)
+@shape('HARP', 'HARP', 'ORNAMENT', 1, 1, 'FURN', up=16, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; st = (250, 246, 230)
+    a.box(3, 6, 4, yb - 7)                                    # the pillar
+    a.line([(5, 6), (10, 3), (16, 5), (21, 3)], O); a.line([(5, 7), (10, 4), (16, 6), (21, 4)], L)   # the neck
+    a.poly([(19, 4), (22, 4), (10, yb - 2), (6, yb - 2)], B, O)   # the soundbox
+    for k in range(6):
+        x = 8 + k * 2
+        ytop = 5 + (1 if k % 2 else 0)
+        ybot = yb - 3 - (k * (yb - 8)) // 12
+        a.line([(x, ytop + 1), (x, ybot)], st)
+    a.box(2, yb - 2, 10, 3, S)
+    a.px(4, 8, H); a.px(20, 3, GOLD_F)
+@shape('MOON TREE', 'MOON TREE', 'PLANT', 1, 1, 'FURN', up=22, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; bark, bark_d = (232, 232, 238), (170, 172, 186)
+    a.poly([(10, yb - 8), (14, yb - 8), (13, yb - 24), (11, yb - 24)], bark, bark_d)
+    a.line([(12, yb - 20), (6, yb - 28)], bark); a.line([(12, yb - 22), (18, yb - 30)], bark)
+    for (cx, cy, r) in ((12, yb - 34, 8), (5, yb - 28, 5), (19, yb - 29, 5), (12, yb - 42, 4)):
+        a.ellipse((cx - r, cy - r, cx + r, cy + r), EV_LEAF_D); a.ellipse((cx - r + 1, cy - r + 1, cx + r - 1, cy + r - 2), EV_LEAF)
+        a.px(cx - r // 2, cy - r // 2, EV_LEAF_L); a.px(cx + 1, cy - 1, EV_SILVER)
+    for (x, y) in ((8, yb - 37), (16, yb - 33), (11, yb - 29)): a.px(x, y, EV_GLOW_L)
+    a.box(6, yb - 8, 12, 9); a.box(5, yb - 9, 14, 3, L); a.rect(7, yb - 5, 10, 1, S)
+@shape('HIGHBACK CHAIR', 'HIGHBACK CHAIR', 'CHAIR', 1, 1, 'FURN', up=16, flags=FLAG_SHADOW, seat=(SEAT_SIT, 22, 12))
+def _(a):
+    yb = a.h - 1
+    a.poly(lancet(5, 18, 1, yb - 14), O); a.poly(lancet(6, 17, 2, yb - 14), B)
+    a.poly(lancet(8, 15, 6, yb - 17), S)
+    a.poly([(11, 10), (13, 14), (11, 19), (9, 14)], EV_LEAF); a.line([(11, 11), (11, 18)], EV_LEAF_D)
+    a.box(3, yb - 15, 18, 5, L); a.rect(4, yb - 14, 16, 1, H)
+    a.box(3, yb - 11, 18, 3, B)
+    for lx in (4, 17): a.box(lx, yb - 9, 3, 10, S)
+    a.d.arc((4, yb - 8, 19, yb + 2), 200, 340, fill=O)
+@shape('FOUNTAIN', 'FOUNTAIN', 'ORNAMENT', 1, 1, 'FURN', up=8, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; w0, w1, w2 = (110, 170, 220), (160, 210, 240), (230, 246, 255)
+    a.box(9, yb - 10, 6, 11); a.rect(10, yb - 9, 1, 9, L)
+    a.ellipse((1, yb - 19, 22, yb - 9), O); a.ellipse((2, yb - 18, 21, yb - 10), B)
+    a.ellipse((4, yb - 17, 19, yb - 12), w0); a.ellipse((6, yb - 16, 13, yb - 14), w1)
+    a.rect(11, yb - 27, 2, 10, S); a.ellipse((8, yb - 29, 15, yb - 26), B, O)
+    for (x, y) in ((6, yb - 24), (17, yb - 24), (4, yb - 20), (19, yb - 20), (9, yb - 31), (14, yb - 31)):
+        a.px(x, y, w2)
+    a.d.arc((5, yb - 30, 18, yb - 14), 200, 340, fill=a.c(w1))
+    a.box(5, yb - 2, 14, 3, S)
+@shape('LEAF BANNER', 'LEAF BANNER', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    a.rect(4, 8, 16, 2, EV_SILVER_D); a.px(3, 8, EV_SILVER); a.px(20, 8, EV_SILVER)
+    a.poly([(6, 10), (17, 10), (17, 36), (11, 43), (6, 36)], B, O)
+    a.rect(7, 11, 1, 25, EV_SILVER); a.rect(16, 11, 1, 25, EV_SILVER); a.rect(8, 11, 8, 1, L)
+    a.poly([(11, 17), (15, 23), (11, 32), (7, 23)], EV_SILVER, EV_SILVER_D); a.line([(11, 19), (11, 30)], EV_SILVER_D)
+    a.poly(star(11, 14, 2.5, 1), EV_GLOW_L)
+@shape('LEAF RUG', 'LEAF RUG', 'MAT', 2, 2, 'MAT')
+def _(a):
+    a.ellipse((2, 5, a.w - 3, a.h - 4), O); a.ellipse((3, 6, a.w - 4, a.h - 5), B)
+    a.ellipse((6, 9, a.w - 7, a.h - 8), None, EV_SILVER)
+    cx, cy = a.w // 2, a.h // 2
+    for k in range(6):
+        ang = k * math.pi / 3
+        x, y = cx + 11 * math.cos(ang), cy + 9 * math.sin(ang)
+        a.poly([(cx + 4 * math.cos(ang), cy + 3 * math.sin(ang)), (x + 3 * math.sin(ang), y - 2 * math.cos(ang)),
+                (cx + 15 * math.cos(ang), cy + 12 * math.sin(ang)), (x - 3 * math.sin(ang), y + 2 * math.cos(ang))], L)
+    a.ellipse((cx - 3, cy - 3, cx + 3, cy + 3), EV_SILVER, EV_SILVER_D)
+@shape('BOOK STAND', 'BOOK STAND', 'ORNAMENT', 1, 1, 'FURN', up=12, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; pg, pl = (248, 244, 228), (170, 160, 140)
+    a.box(10, yb - 22, 4, 21); a.rect(11, yb - 21, 1, 19, L)
+    a.ellipse((5, yb - 3, 18, yb + 1), O); a.ellipse((6, yb - 2, 17, yb), B)
+    a.poly([(2, yb - 26), (21, yb - 26), (19, yb - 20), (4, yb - 20)], B, O)
+    a.poly([(3, yb - 31), (11, yb - 29), (11, yb - 23), (4, yb - 25)], pg, pl)
+    a.poly([(20, yb - 31), (12, yb - 29), (12, yb - 23), (19, yb - 25)], pg, pl)
+    for k in range(3): a.line([(5, yb - 29 + k * 2), (9, yb - 28 + k * 2)], pl); a.line([(14, yb - 28 + k * 2), (18, yb - 29 + k * 2)], pl)
+    a.line([(12, yb - 23), (13, yb - 18)], (200, 60, 70))   # the ribbon
+
+# ---------------------------------------------------------------- the ASHEN fortress
+LAVA_D, LAVA, LAVA_L, LAVA_C = (150, 40, 30), (232, 92, 40), (250, 160, 60), (255, 230, 140)
+@paper('BLOCK WALL', 'BLOCK WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, S)
+    blocks = [(0, 0, 10, 7), (11, 0, 13, 7), (0, 8, 6, 8), (7, 8, 11, 8), (19, 8, 5, 8), (0, 17, 13, 7), (14, 17, 10, 7)]
+    for (x, y, w, h) in blocks:
+        a.poly([(x + 1, y), (x + w - 1, y), (x + w - 1, y + h - 1), (x, y + h - 1), (x, y + 1)], B)
+        a.rect(x + 1, y, w - 2, 1, L)
+    a.line([(15, 7), (13, 10), (14, 13), (12, 16)], LAVA_D); a.line([(15, 8), (13, 11), (14, 14)], LAVA)
+    a.px(14, 11, LAVA_L)
+    a.px(4, 20, LAVA_D); a.px(21, 3, H)
+@trim('SPIKE TRIM', 'SPIKE TRIM')
+def _(a):
+    for x in (0, 8, 16):
+        a.poly([(x + 1, 8), (x + 4, 0), (x + 7, 8)], O); a.poly([(x + 2, 8), (x + 4, 2), (x + 6, 8)], L)
+        a.px(x + 4, 2, H)
+    a.rect(0, 8, 24, 1, O); a.rect(0, 9, 24, 10, B); a.rect(0, 9, 24, 1, L)
+    for x in (2, 10, 18): a.rect(x, 12, 2, 2, L); a.px(x + 1, 13, O)
+    a.rect(0, 16, 24, 1, S)
+    a.rect(0, 19, 24, 4, O); a.rect(0, 19, 24, 1, LAVA_D)
+@ground('LAVA FLOOR', 'LAVA FLOOR')
+def _(a):
+    a.rect(0, 0, 48, 48, O)
+    slabs = [(1, 1, 22, 15), (24, 1, 23, 12), (1, 17, 14, 14), (16, 14, 18, 17), (35, 14, 12, 17), (1, 32, 19, 15), (21, 32, 26, 15)]
+    for (x, y, w, h) in slabs:
+        a.rect(x, y, w, h, S); a.rect(x + 1, y + 1, w - 2, 1, B); a.px(x + w // 3, y + h // 2, B)
+    a.line([(15, 16), (16, 22), (15, 31)], LAVA); a.line([(23, 1), (24, 7), (23, 14)], LAVA)
+    a.line([(20, 31), (28, 32), (34, 31)], LAVA); a.line([(35, 14), (40, 13), (47, 14)], LAVA_D)
+    for (x, y) in ((16, 22), (24, 7), (28, 32)): a.px(x, y, LAVA_C)
+    a.ellipse((38, 37, 43, 41), LAVA_D); a.ellipse((39, 38, 42, 40), LAVA_L)   # a vent
+@shape('BRAZIER', 'BRAZIER', 'ORNAMENT', 1, 1, 'FURN', up=16, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    for (x0, x1) in ((6, 3), (17, 20), (12, 12)):
+        a.line([(x0, yb - 16), (x1, yb)], O); a.line([(x0 + 1, yb - 16), (x1 + 1, yb)], B)
+    a.rect(6, yb - 9, 12, 2, S)
+    a.poly([(2, yb - 23), (21, yb - 23), (18, yb - 15), (5, yb - 15)], B, O); a.rect(4, yb - 22, 16, 1, L)
+    for x in (5, 9, 13, 17): a.px(x, yb - 19, H)
+    a.poly([(12, yb - 39), (18, yb - 28), (17, yb - 23), (6, yb - 23), (5, yb - 29)], FLAME)
+    a.poly([(12, yb - 33), (16, yb - 27), (15, yb - 23), (8, yb - 23), (8, yb - 27)], FLAME_L)
+    a.rect(11, yb - 27, 3, 4, FLAME_C); a.px(7, yb - 35, FLAME_L); a.px(17, yb - 37, FLAME)
+@shape('ANVIL', 'ANVIL', 'ORNAMENT', 1, 1, 'FURN', up=2, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; wd, wl = (110, 72, 46), (150, 102, 66)
+    a.ellipse((4, yb - 4, 19, yb + 1), wd); a.rect(4, yb - 12, 16, 10, wd); a.rect(5, yb - 12, 14, 9, wl)
+    a.ellipse((4, yb - 14, 19, yb - 9), wd); a.ellipse((5, yb - 13, 18, yb - 10), (196, 150, 100))
+    a.poly([(1, yb - 22), (19, yb - 22), (22, yb - 19), (16, yb - 18), (14, yb - 15), (8, yb - 15), (6, yb - 18), (3, yb - 19)], B, O)
+    a.rect(3, yb - 21, 15, 1, L); a.px(4, yb - 21, H)
+    a.rect(9, yb - 24, 6, 2, LAVA); a.rect(10, yb - 24, 3, 1, LAVA_C)   # a glowing ingot
+    a.line([(20, yb - 2), (22, yb - 12)], wd); a.rect(20, yb - 15, 4, 3, O)   # the hammer
+@shape('SPIKED THRONE', 'SPIKED THRONE', 'CHAIR', 1, 1, 'FURN', up=18, flags=FLAG_SHADOW, seat=(SEAT_SIT, 32, 12))
+def _(a):
+    yb = a.h - 1; seat = (120, 30, 40)
+    a.poly([(3, 12), (4, 2), (7, 9), (9, 0), (12, 8), (15, 0), (17, 9), (20, 2), (21, 12)], O)
+    a.poly([(4, 12), (5, 5), (7, 11), (9, 3), (12, 10), (15, 3), (17, 11), (19, 5), (20, 12)], B)
+    a.box(3, 11, 18, yb - 22, B); a.rect(5, 13, 14, yb - 26, S)
+    a.poly([(12, 15), (15, 19), (12, 23), (9, 19)], LAVA, LAVA_D); a.px(12, 18, LAVA_C)
+    a.box(2, yb - 16, 20, 6, seat, O); a.rect(3, yb - 15, 18, 1, (170, 60, 70))
+    a.poly([(0, yb - 22), (4, yb - 17), (4, yb - 6), (0, yb - 6)], B, O); a.poly([(24, yb - 22), (20, yb - 17), (20, yb - 6), (23, yb - 6)], B, O)
+    a.box(2, yb - 10, 20, 8, S)
+    a.rect(2, yb - 2, 4, 3, O); a.rect(18, yb - 2, 4, 3, O)
+@shape('LAVA POOL', 'LAVA POOL', 'MAT', 2, 2, 'MAT')
+def _(a):
+    rock, rock_l = (60, 52, 60), (96, 86, 96)
+    a.poly([(4, 14), (14, 5), (30, 4), (43, 10), (45, 26), (40, 40), (24, 45), (8, 41), (2, 28)], rock)
+    a.poly([(7, 15), (15, 8), (29, 7), (40, 12), (42, 26), (37, 37), (24, 42), (10, 38), (5, 28)], B)
+    a.poly([(12, 18), (20, 12), (30, 13), (36, 20), (34, 31), (24, 36), (14, 32)], L)
+    a.ellipse((19, 19, 29, 27), H)
+    a.line([(9, 24), (16, 27), (18, 34)], S); a.line([(31, 9), (33, 16)], S); a.line([(38, 28), (32, 34)], S)
+    for (x, y) in ((6, 12), (16, 6), (42, 12), (44, 27), (25, 44)): a.px(x, y, rock_l)
+@shape('OBSIDIAN SPIRE', 'OBSIDIAN SPIRE', 'ORNAMENT', 1, 1, 'FURN', up=20, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    for (pts, f) in (([(4, yb), (6, yb - 18), (9, yb - 26), (11, yb)], S), ([(14, yb), (15, yb - 22), (18, yb - 30), (21, yb)], S),
+                     ([(7, yb), (10, yb - 30), (12, yb - 42), (15, yb - 30), (17, yb)], B)):
+        a.poly(pts, f, O)
+    a.line([(12, yb - 40), (11, yb - 20)], L); a.line([(12, yb - 38), (12, yb - 30)], H)
+    a.line([(18, yb - 28), (17, yb - 16)], L); a.line([(8, yb - 24), (7, yb - 14)], L)
+    a.rect(2, yb - 1, 20, 2, LAVA_D); a.rect(6, yb - 1, 12, 1, LAVA); a.px(12, yb - 1, LAVA_C)
+@shape('WAR BANNER', 'WAR BANNER', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    a.rect(3, 9, 18, 2, IRON); a.px(2, 9, IRON_L); a.px(21, 9, IRON_L)
+    a.poly([(5, 11), (18, 11), (18, 36), (16, 40), (14, 35), (12, 42), (10, 36), (8, 41), (5, 35)], B, O)
+    a.rect(6, 12, 12, 1, L)
+    a.poly([(11, 17), (15, 22), (14, 30), (11, 27), (8, 30), (7, 22)], LAVA, LAVA_D)   # a flame sigil
+    a.poly([(11, 21), (13, 24), (11, 26), (9, 24)], LAVA_C)
+@shape('CHAINS', 'CHAINS', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    for x0, n in ((6, 6), (17, 4)):
+        a.rect(x0 - 2, 6, 5, 3, O); a.rect(x0 - 1, 7, 3, 1, L)
+        for k in range(n):
+            y = 10 + k * 5
+            if k % 2 == 0: a.ellipse((x0 - 2, y, x0 + 2, y + 5), None, B); a.px(x0 - 1, y + 1, H)
+            else: a.rect(x0, y, 1, 5, B); a.px(x0, y + 1, H)
+    a.ellipse((13, 31, 21, 39), None, B); a.ellipse((14, 32, 20, 38), None, S)   # a ring
+@shape('WATCHTOWER', 'WATCHTOWER', 'ORNAMENT', 1, 1, 'FURN', up=26, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    a.box(2, yb - 5, 20, 6, S)
+    a.poly([(4, yb - 5), (20, yb - 5), (16, yb - 34), (8, yb - 34)], B, O)
+    a.line([(9, yb - 32), (6, yb - 6)], L)
+    for x in (3, 17): a.poly([(x, yb - 5), (x + 4, yb - 5), (x + 2, yb - 16)], S, O)   # buttresses
+    a.poly([(6, yb - 34), (18, yb - 34), (20, yb - 41), (16, yb - 37), (12, yb - 47), (8, yb - 37), (4, yb - 41)], B, O)
+    a.rect(11, yb - 38, 2, 3, LAVA_C); a.px(10, yb - 37, LAVA); a.px(13, yb - 37, LAVA)
+    for y in (yb - 26, yb - 17): a.rect(11, y, 2, 3, LAVA_D); a.px(11, y, LAVA)
+@shape('CAGE LANTERN', 'CAGE LANTERN', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    a.rect(8, 10, 8, 2, O); a.line([(12, 12), (12, 15)], B)
+    a.ellipse((6, 15, 17, 21), None, O); a.rect(6, 18, 12, 15, LAVA_D)
+    a.ellipse((8, 20, 15, 31), LAVA); a.ellipse((10, 23, 13, 29), LAVA_L); a.px(11, 25, LAVA_C)
+    for x in (6, 9, 14, 17): a.line([(x, 18), (x, 33)], B)
+    a.rect(5, 17, 14, 2, B); a.rect(5, 33, 14, 2, B); a.rect(5, 17, 14, 1, L)
+    a.rect(11, 35, 2, 3, O)
+
 # ---------------------------------------------------------------- catalogue
 # (shape, colour). The first time a room is set up it gets the STARTER pieces,
 # placed (room.cpp's default room); everything else is won (ROOM_REWARD).
@@ -1465,6 +1877,17 @@ GROUPS = {
              ('APRICORN TREE', 'YELLOW'), ('ULTRA BALL CUSHION', 'BLACK'), ('BERRY PLANT', 'YELLOW'), ('ULTRA BALL RUG', 'BLACK'),
              ('REGION MAP', 'OAK'), ('APRICORN TREE', 'BLUE'), ('GYM STATUE', 'STONE'), ('MASTER BALL CUSHION', 'PURPLE'),
              ('MASTER BALL RUG', 'PURPLE'), ('BICYCLE', 'BLUE'), ('GYM STATUE', 'GOLD')],
+    # the themed sets (fork): found on Adventure trips, not won (room.cpp roomTripPool)
+    'burrow': [('BURROW WALL', 'HONEY'), ('ARCH TRIM', 'WALNUT'), ('FLAGSTONE FLOOR', 'TERRA'), ('ROUND DOOR', 'MOSS'),
+               ('HEARTH', 'STONE'), ('PANTRY SHELF', 'OAK'), ('PATCHWORK CHAIR', 'HONEY'), ('TEAPOT', 'ROSE'),
+               ('GARDEN WINDOW', 'MOSS'), ('PATCHWORK RUG', 'HONEY'), ('BARREL', 'OAK'), ('MUSHROOM BASKET', 'WALNUT'),
+               ('HANGING PANS', 'COPPER')],
+    'elven': [('ARCH WALL', 'PEARL'), ('LEAF TRIM', 'SILVER'), ('MOONSTONE FLOOR', 'PEARL'), ('ARCH WINDOW', 'SILVER'),
+              ('LEAF LANTERN', 'SILVER'), ('HARP', 'GOLD'), ('MOON TREE', 'PEARL'), ('HIGHBACK CHAIR', 'SAGE'),
+              ('FOUNTAIN', 'PEARL'), ('LEAF BANNER', 'SAGE'), ('LEAF RUG', 'SAGE'), ('BOOK STAND', 'WALNUT')],
+    'ashen': [('BLOCK WALL', 'BASALT'), ('SPIKE TRIM', 'IRON'), ('LAVA FLOOR', 'BASALT'), ('BRAZIER', 'IRON'),
+              ('ANVIL', 'IRON'), ('SPIKED THRONE', 'BASALT'), ('LAVA POOL', 'EMBER'), ('OBSIDIAN SPIRE', 'BASALT'),
+              ('WAR BANNER', 'BASALT'), ('CHAINS', 'IRON'), ('WATCHTOWER', 'BASALT'), ('CAGE LANTERN', 'IRON')],
 }
 GROUP_IDX = {}
 for g, items in GROUPS.items():

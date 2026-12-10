@@ -123,7 +123,8 @@ uint8_t roomCheckRewards(uint16_t *last = nullptr);
 // collection: a piece you do not have yet says how to get it. False if no row
 // is left to pay it (you have it, or a doll).
 enum RoomRewardSrc : uint8_t { RW_START, RW_BADGES, RW_CHAMP, RW_STREAK, RW_TOWER, RW_WEEKLY,
-                               RW_REMATCH, RW_MEDALS, RW_DEX, RW_TRIPS, RW_HATCHED };
+                               RW_REMATCH, RW_MEDALS, RW_DEX, RW_TRIPS, RW_HATCHED,
+                               RW_FOUND };   // fork: a themed set's piece, only found on trips (region = the site)
 struct RoomHow { uint8_t src, region; bool hard; uint16_t need, have; };
 bool roomHow(uint16_t entry, RoomHow *how);
 uint8_t roomRewardCount();          // the table's size, for the tests
@@ -139,6 +140,7 @@ uint16_t roomRewardEntry(uint8_t i);
 // them. The same pieces are still won the usual way; one found early is
 // simply yours sooner, and the reward pays a second.
 uint8_t roomTripPool(uint8_t site, const uint16_t **out);   // a destination's pieces
+uint8_t roomTripTheme(uint8_t site, const uint16_t **out);  // its themed set (0 pieces: none)
 uint16_t roomTripPiece(uint8_t site, uint32_t roll);          // FURN_NONE for a bad site
 
 // ---- the party in the room

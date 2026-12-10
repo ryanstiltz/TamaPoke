@@ -262,6 +262,26 @@ int main(){
       }
     }
     ck(real, "each destination has ten or more pieces, none of them a trophy or the badge case");
+    // the themed sets: forest, volcano and mountain have one, a whole room's worth each
+    bool sets = true, whole = true, unrewarded = true;
+    for (uint8_t s = 0; s < ADV_SITE_COUNT; s++) {
+      const uint16_t *t;
+      const uint8_t tn = roomTripTheme(s, &t);
+      const bool want = s == ADV_SITE_FOREST || s == ADV_SITE_VOLCANO || s == ADV_SITE_MOUNTAIN;
+      if ((tn > 0) != want) sets = false;
+      bool paper = false, trim = false, ground = false, sit = false;
+      for (uint8_t i = 0; i < tn; i++) {
+        if (!furnValid(t[i])) sets = false;
+        if (!all.insert(t[i]).second) disjoint = false;
+        for (uint8_t r = 0; r < roomRewardCount(); r++) if (roomRewardEntry(r) == t[i]) unrewarded = false;
+        const uint8_t c = furnCat(t[i]);
+        paper |= c == FC_WALLPAPER; trim |= c == FC_TRIM; ground |= c == FC_FLOOR; sit |= c == FC_CHAIR;
+      }
+      if (tn && !(paper && trim && ground && sit && tn >= 10)) whole = false;
+    }
+    ck(sets, "a themed set at the forest, the volcano and the mountain, and none elsewhere");
+    ck(whole, "each set is a whole look: its own wallpaper, trim, floor, a seat, ten pieces or more");
+    ck(unrewarded, "and its pieces are found on trips, never won");
     ck(disjoint, "and no piece is in two places");
     ck(roomTripPiece(ADV_SITE_COUNT, 1) == FURN_NONE, "a bad destination: nothing");
     roomClearAll();
@@ -281,6 +301,34 @@ int main(){
     }
     ck(any, "then another of the place's own");
     roomClearAll();
+    {   // a place with a set: mostly the set while it is not complete
+      const uint16_t *fp, *ft;
+      const uint8_t fn = roomTripPool(ADV_SITE_FOREST, &fp), tn = roomTripTheme(ADV_SITE_FOREST, &ft);
+      auto inSet = [&](uint16_t k) { for (uint8_t i = 0; i < tn; i++) if (ft[i] == k) return true; return false; };
+      auto inPool = [&](uint16_t k) { for (uint8_t i = 0; i < fn; i++) if (fp[i] == k) return true; return false; };
+      int set = 0, other = 0, bad2 = 0;
+      for (uint32_t r = 0; r < 3000; r++) {
+        const uint16_t k = roomTripPiece(ADV_SITE_FOREST, r * 2654435761u);
+        if (inSet(k)) set++; else if (inPool(k)) other++; else bad2++;
+      }
+      ck(!bad2 && set > other * 3 / 2 && other > 0, "a place with a set: its set two times in three, its other pieces still");
+      for (uint8_t i = 0; i < fn; i++) furnGive(fp[i]);
+      bool onlySet = true;
+      for (uint32_t r = 0; r < 60; r++) if (!inSet(roomTripPiece(ADV_SITE_FOREST, r * 7919u))) onlySet = false;
+      ck(onlySet, "all the rest owned: the set every time");
+      for (uint8_t i = 1; i < tn; i++) furnGive(ft[i]);
+      bool last = true;
+      for (uint32_t r = 0; r < 60; r++) if (roomTripPiece(ADV_SITE_FOREST, r * 7919u) != ft[0]) last = false;
+      ck(last, "and the set's last piece, while it is missing");
+      furnGive(ft[0]);
+      bool setSeen = false, poolSeen = false;
+      for (uint32_t r = 0; r < 300; r++) {
+        const uint16_t k = roomTripPiece(ADV_SITE_FOREST, r * 2654435761u);
+        setSeen |= inSet(k); poolSeen |= inPool(k);
+      }
+      ck(setSeen && poolSeen, "everything owned: a copy of anything the place has, the set's pieces too");
+      roomClearAll();
+    }
   }
 
   printf(bad ? "FAILURES: %d\n" : "all good\n", bad);

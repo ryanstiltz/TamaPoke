@@ -141,7 +141,31 @@ static const uint16_t TRIP_SNOW[] = {
   FURN_WHITE_TALL_PLANT, FURN_SILVER_ROUND_METAL_SIGN, FURN_SKY_TILE_TRIM, FURN_WHITE_BEAD_TRIM, FURN_RED_WREATH,
   FURN_PINK_BUNTING, FURN_SKY_CHEVRON_WALL,
 };
+// The themed sets (fork): a whole look each, wallpaper, trim and floor included,
+// found nowhere else. The forest's hill BURROW, the mountain's ELVEN valley,
+// the volcano's ASHEN fortress. Coast and snowfield have none yet.
+static const uint16_t THEME_BURROW[] = {
+  FURN_HONEY_BURROW_WALL, FURN_WALNUT_ARCH_TRIM, FURN_TERRA_FLAGSTONE_FLOOR, FURN_MOSS_ROUND_DOOR,
+  FURN_STONE_HEARTH, FURN_OAK_PANTRY_SHELF, FURN_HONEY_PATCHWORK_CHAIR, FURN_ROSE_TEAPOT, FURN_MOSS_GARDEN_WINDOW,
+  FURN_HONEY_PATCHWORK_RUG, FURN_OAK_BARREL, FURN_WALNUT_MUSHROOM_BASKET, FURN_COPPER_HANGING_PANS,
+};
+static const uint16_t THEME_ELVEN[] = {
+  FURN_PEARL_ARCH_WALL, FURN_SILVER_LEAF_TRIM, FURN_PEARL_MOONSTONE_FLOOR, FURN_SILVER_ARCH_WINDOW,
+  FURN_SILVER_LEAF_LANTERN, FURN_GOLD_HARP, FURN_PEARL_MOON_TREE, FURN_SAGE_HIGHBACK_CHAIR, FURN_PEARL_FOUNTAIN,
+  FURN_SAGE_LEAF_BANNER, FURN_SAGE_LEAF_RUG, FURN_WALNUT_BOOK_STAND,
+};
+static const uint16_t THEME_ASHEN[] = {
+  FURN_BASALT_BLOCK_WALL, FURN_IRON_SPIKE_TRIM, FURN_BASALT_LAVA_FLOOR, FURN_IRON_BRAZIER, FURN_IRON_ANVIL,
+  FURN_BASALT_SPIKED_THRONE, FURN_EMBER_LAVA_POOL, FURN_BASALT_OBSIDIAN_SPIRE, FURN_BASALT_WAR_BANNER,
+  FURN_IRON_CHAINS, FURN_BASALT_WATCHTOWER, FURN_IRON_CAGE_LANTERN,
+};
 #define TRIP_N(a) (uint8_t)(sizeof(a) / sizeof(a[0]))
+uint8_t roomTripTheme(uint8_t site, const uint16_t **out) {
+  static const uint16_t *const POOL[5] = { nullptr, THEME_BURROW, THEME_ASHEN, THEME_ELVEN, nullptr };
+  static const uint8_t N[5] = { 0, TRIP_N(THEME_BURROW), TRIP_N(THEME_ASHEN), TRIP_N(THEME_ELVEN), 0 };
+  if (out) *out = site < 5 ? POOL[site] : nullptr;
+  return site < 5 ? N[site] : 0;
+}
 uint8_t roomTripPool(uint8_t site, const uint16_t **out) {
   static const uint16_t *const POOL[5] = { TRIP_COAST, TRIP_FOREST, TRIP_VOLCANO, TRIP_MOUNTAIN, TRIP_SNOW };
   static const uint8_t N[5] = { TRIP_N(TRIP_COAST), TRIP_N(TRIP_FOREST), TRIP_N(TRIP_VOLCANO),
@@ -151,17 +175,30 @@ uint8_t roomTripPool(uint8_t site, const uint16_t **out) {
   return N[site];
 }
 #undef TRIP_N
-uint16_t roomTripPiece(uint8_t site, uint32_t roll) {
-  const uint16_t *p;
-  const uint8_t n = roomTripPool(site, &p);
-  if (!n) return FURN_NONE;
-  uint8_t fresh = 0;
-  for (uint8_t i = 0; i < n; i++) fresh += furnOwned(p[i]) == 0;
-  if (!fresh) return p[roll % n];
+static uint8_t freshIn(const uint16_t *p, uint8_t n) {
+  uint8_t f = 0;
+  for (uint8_t i = 0; i < n; i++) f += furnOwned(p[i]) == 0;
+  return f;
+}
+static uint16_t nthFresh(const uint16_t *p, uint8_t n, uint32_t roll, uint8_t fresh) {
   uint8_t k = (uint8_t)(roll % fresh);
   for (uint8_t i = 0; i < n; i++)
     if (furnOwned(p[i]) == 0 && k-- == 0) return p[i];
   return FURN_NONE;
+}
+// Something not owned yet while there is one: two times in three from the
+// place's themed set (a set is only worth having whole). Then a copy of any of
+// the place's pieces, the set's included (two windows, a pair of chairs).
+uint16_t roomTripPiece(uint8_t site, uint32_t roll) {
+  const uint16_t *p, *t;
+  const uint8_t n = roomTripPool(site, &p);
+  if (!n) return FURN_NONE;
+  const uint8_t tn = roomTripTheme(site, &t);
+  const uint8_t fresh = freshIn(p, n), tFresh = tn ? freshIn(t, tn) : 0;
+  if (tFresh && (roll % 3 != 0 || !fresh)) return nthFresh(t, tn, roll / 3, tFresh);
+  if (fresh) return nthFresh(p, n, roll / 3, fresh);
+  const uint32_t k = roll % (uint32_t)(n + tn);
+  return k < n ? p[k] : t[k - n];
 }
 
 // ---------- the rules ----------
@@ -443,6 +480,15 @@ bool roomHow(uint16_t entry, RoomHow *how) {
       if (how->have > how->need) how->have = how->need;
     }
     return true;
+  }
+  for (uint8_t s = 0; s < 5; s++) {   // fork: a themed set's piece: found on that place's trips
+    const uint16_t *t;
+    const uint8_t tn = roomTripTheme(s, &t);
+    for (uint8_t i = 0; i < tn; i++) {
+      if (t[i] != entry) continue;
+      if (how) { how->src = RW_FOUND; how->region = s; how->hard = false; how->have = 0; how->need = 1; }
+      return true;
+    }
   }
   return false;
 }

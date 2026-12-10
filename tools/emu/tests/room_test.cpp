@@ -67,9 +67,14 @@ int main() {
     for (uint16_t k = 0; k < FURN_COUNT; k++) {
       bool paid = false;
       for (uint8_t i = 0; i < roomRewardCount(); i++) if (roomRewardEntry(i) == k) paid = true;
+      for (uint8_t s = 0; s < 5; s++) {   // or a themed set's, found on trips
+        const uint16_t *t;
+        const uint8_t tn = roomTripTheme(s, &t);
+        for (uint8_t i = 0; i < tn; i++) if (t[i] == k) paid = true;
+      }
       if (!paid) { every = false; printf("      %s is never won\n", furnName(k, buf, sizeof buf)); }
     }
-    ck(every, "every catalogue entry is some reward");
+    ck(every, "every catalogue entry is some reward, or a themed set's piece found on trips");
     ck(furnSurface(FURN_OAK_DESK) && furnLift(FURN_OAK_DESK) > 0 && !furnSurface(FURN_OAK_CHAIR), "a desk is a surface, a chair is not");
     ck(furnApplied(FURN_CREAM_STRIPE_WALL) && furnApplied(FURN_OAK_PANEL_TRIM) && furnApplied(FURN_PINE_PLANK_FLOOR)
        && !furnApplied(FURN_PINK_WINDOW) && !furnApplied(FURN_DOLL | 25), "wallpaper, trim and floor are applied; a window is placed");
@@ -285,9 +290,13 @@ int main() {
     ck(roomHow(FURN_STEEL_METAL_FLOOR, &h) && h.src == RW_DEX && h.need == 225, "the diamond plate: 225 species");
     ck(roomHow(FURN_BLUE_PENNANT, &h) && h.src == RW_REMATCH && h.region == 3 && h.have == 0 && h.need == 1,
        "a pennant: a rematch won in its region");
+    ck(roomHow(FURN_MOSS_ROUND_DOOR, &h) && h.src == RW_FOUND && h.region == 1 && h.have == 0 && h.need == 1,
+       "the round door: found on forest trips");
+    ck(roomHow(FURN_BASALT_LAVA_FLOOR, &h) && h.src == RW_FOUND && h.region == 2, "the lava floor: the volcano's");
+    ck(roomHow(FURN_PEARL_ARCH_WALL, &h) && h.src == RW_FOUND && h.region == 3, "the arch wall: the mountain's");
     bool all = true;
     for (uint16_t k = 0; k < FURN_COUNT; k++) if (!furnOwned(k) && !roomHow(k, nullptr)) all = false;
-    ck(all, "everything you do not own says how to win it");
+    ck(all, "everything you do not own says how to win it (or where it is found)");
   }
 
   // ---- the party in the room: pins, and the daily draw
