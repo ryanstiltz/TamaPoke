@@ -1,12 +1,16 @@
 // Adventure (fork): the trip rules in adventure.h and on Pet. What matters is
 // that a trip costs what the hub says, comes back with a real bag item, that
 // the walk bonus only counts steps taken while away, and that neither a reboot
-// nor a clock set backwards can reroll or stretch a trip.
+// nor a clock set backwards can reroll or stretch a trip. Fork: today's find
+// moves between the destinations day by day, and a long trip now and then
+// brings back a piece for the room, the kind of thing found there.
 #include "Arduino.h"
 #include "Preferences.h"
 #include "pet.h"
 #include "party.h"
+#include "room.h"
 #include <cstdio>
+#include <set>
 #ifndef TAMA_NATIVE_TEST
 uint32_t g_seed=11; FakeSerial Serial; FakeESP ESP; FakeWire Wire;
 volatile int g_touchX=0,g_touchY=0; volatile bool g_touchDown=false; bool wasPressed=false;
@@ -194,6 +198,89 @@ int main(){
     t.advStart(ADV_SITE_COAST, 60, LATER, 3, 4, 0);
     t.syncClock(LATER + 7200);
     ck(t.fullness < r.fullness && t.energy < er, "and the hour after it is back counts as home");
+  }
+
+  // --- today's find (fork)
+  {
+    bool distinct = true, inPool = true;
+    int same = 0, gbSites = 0;
+    bool gbAt[ADV_SITE_COUNT] = {};
+    std::set<int> seen[ADV_SITE_COUNT];
+    const uint32_t d0 = NOW / 86400;
+    for (uint32_t d = d0; d < d0 + 365; d++) {
+      for (uint8_t s = 0; s < ADV_SITE_COUNT; s++) {
+        const uint8_t i = advSpecialIdx(d, s);
+        if (i >= ADV_SPECIAL_COUNT) inPool = false;
+        for (uint8_t t = 0; t < s; t++) if (advSpecialIdx(d, t) == i) distinct = false;
+        if (d > d0 && advSpecialIdx(d - 1, s) == i) same++;
+        if (ADV_SPECIALS[i].item == IT_GREATBALL) gbAt[s] = true;
+        seen[s].insert(i);
+      }
+    }
+    for (uint8_t s = 0; s < ADV_SITE_COUNT; s++) gbSites += gbAt[s];
+    ck(inPool && distinct, "every day, each destination has its own find from the pool, no two the same");
+    ck(gbSites == ADV_SITE_COUNT, "over a year the Great Balls turn up at every destination");
+    bool varied = true;
+    for (uint8_t s = 0; s < ADV_SITE_COUNT; s++) if (seen[s].size() < ADV_SPECIAL_COUNT) varied = false;
+    ck(varied, "and every destination has every find in the pool some day");
+    printf("      the same find two days running: %d of %d\n", same, 364 * ADV_SITE_COUNT);
+    ck(same < 364 * ADV_SITE_COUNT / 8, "it changes from one day to the next");
+    bool allItems = true;
+    for (uint8_t i = 0; i < ADV_SPECIAL_COUNT; i++) if (!itemValid(ADV_SPECIALS[i].item) || !ADV_SPECIALS[i].weight) allItems = false;
+    ck(allItems, "the pool is real bag items");
+    // it is much more likely there
+    const uint8_t gi = 0;   // GREAT BALL
+    int plain = 0, today = 0;
+    for (uint32_t r = 0; r < 65536; r++) {
+      plain += advRollFind(ADV_SITE_VOLCANO, 15, (uint16_t)r) == IT_GREATBALL;
+      today += advRollFind(ADV_SITE_VOLCANO, 15, (uint16_t)r, gi) == IT_GREATBALL;
+    }
+    printf("      volcano, 15 min: a Great Ball %.1f%% usually, %.1f%% on its day\n", plain / 655.36, today / 655.36);
+    ck(plain == 0 && today > 65536 / 4, "a Volcano that never has Great Balls has them a quarter of the time on their day");
+    // a trip fixes the day it set off on
+    Pet p; p.begin(); p.dbgHatchAs(25, false); p.sleeping = false; p.energy = 90; p.advEnd = 0; p.advAway = false;
+    ck(p.advStart(ADV_SITE_MOUNTAIN, 15, NOW, 0, 0, 0) && p.advFind == advSpecialItem(NOW / 86400, ADV_SITE_MOUNTAIN),
+       "a trip rolls today's find with the rest");
+  }
+
+  // --- furniture from a long trip (fork)
+  {
+    ck(advFurnPct(15, true) == 0 && advFurnPct(30, false) == 4 && advFurnPct(60, false) == 10 && advFurnPct(60, true) == 20,
+       "a piece: never on a short trip, rarely on a long one, twice as often for walking it");
+    ck(advFurnPct(20, false) == 0, "and not on a trip of no length");
+    bool real = true, disjoint = true;
+    std::set<uint16_t> all;
+    for (uint8_t s = 0; s < ADV_SITE_COUNT; s++) {
+      const uint16_t *pool;
+      const uint8_t n = roomTripPool(s, &pool);
+      if (n < 10) real = false;
+      for (uint8_t i = 0; i < n; i++) {
+        if (!furnValid(pool[i]) || furnIsDoll(pool[i]) || pool[i] == FURN_GOLD_TROPHY || pool[i] == FURN_SILVER_TROPHY ||
+            pool[i] == FURN_WALNUT_BADGE_CASE)
+          real = false;
+        if (!all.insert(pool[i]).second) disjoint = false;
+      }
+    }
+    ck(real, "each destination has ten or more pieces, none of them a trophy or the badge case");
+    ck(disjoint, "and no piece is in two places");
+    ck(roomTripPiece(ADV_SITE_COUNT, 1) == FURN_NONE, "a bad destination: nothing");
+    roomClearAll();
+    const uint16_t *pool;
+    const uint8_t n = roomTripPool(ADV_SITE_SNOW, &pool);
+    for (uint8_t i = 0; i < n; i++) if (i != 3) furnGive(pool[i]);
+    bool fresh1 = true;
+    for (uint32_t r = 0; r < 50; r++) if (roomTripPiece(ADV_SITE_SNOW, r * 7919u) != pool[3]) fresh1 = false;
+    ck(fresh1, "the one piece you do not have yet, while there is one");
+    furnGive(pool[3]);
+    bool any = true;
+    for (uint32_t r = 0; r < 50; r++) {
+      const uint16_t k = roomTripPiece(ADV_SITE_SNOW, r * 7919u);
+      bool in = false;
+      for (uint8_t i = 0; i < n; i++) in |= pool[i] == k;
+      if (!in) any = false;
+    }
+    ck(any, "then another of the place's own");
+    roomClearAll();
   }
 
   printf(bad ? "FAILURES: %d\n" : "all good\n", bad);

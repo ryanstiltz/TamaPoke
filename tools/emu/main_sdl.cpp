@@ -565,7 +565,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     else { pet.advEnd = advNow() + 14 * 60 + 58; pet.advSteps = 180; }
     advOpen = true;
   }
-  else if (!strcmp(screen, "advgot")) {   // the chest opened: a find, two extras, the walk bonus
+  else if (!strcmp(screen, "advgot") || !strcmp(screen, "advgotfurn")) {   // the chest opened: a find, two extras, the walk bonus (and a piece for the room)
     pet.energy = 90;
     pet.advStart(ADV_SITE_FOREST, 60, advNow(), 1234, 77, 0x2468ACEu);
     pet.advExtra[0] = IT_ULTRABALL; pet.advExtra[1] = IT_JUDGELENS;
@@ -574,6 +574,11 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     advGotN = pet.advClaim(advNow(), advGot);
     advGotUntil = deadlineIn(60000);
     advOpen = true;
+    if (!strcmp(screen, "advgotfurn")) {
+      extern uint16_t advGotFurn;
+      advGotFurn = roomTripPiece(ADV_SITE_FOREST, 3);
+      furnGive(advGotFurn);
+    }
   }
   else if (!strcmp(screen, "advjournal")) {
     pet.setStepsToday(3120); pet.advTrips = 4; advOpen = true; advPage = 1;

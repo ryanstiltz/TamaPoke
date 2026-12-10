@@ -1027,6 +1027,7 @@ ItemKey advGot[ADV_GOT_MAX] = {};
 uint8_t advGotN = 0;
 bool advGotBonus = false;   // the last of advGot is the walk bonus
 uint64_t advGotUntil = 0;
+uint16_t advGotFurn = 0xFFFF;   // fork: a piece for the room the trip brought back (FURN_NONE: none)
 bool exploreHard = false;
 uint8_t exploreRegion = 0xFF;
 #define EXPLORE_REGION_X 78
@@ -6078,11 +6079,15 @@ static void advText(const char *s, int cx, int y, int size, uint16_t col) {
 void drawTitlePill(const char *t);
 static void advTitle(const char *s) { drawTitlePill(s); }   // fork: the unclipped pill
 
+void roomThumb(uint16_t kind, int x, int y, int box);   // fork: the room's own picture of a piece
 static void advOverlays() {
   if (deadlinePending(advGotUntil) && advGotN) {
-    // up to four rows: the find, any extra finds, and the walk bonus last
-    const int rowH = advGotN > 2 ? 40 : 48;
-    int h = 62 + advGotN * rowH + (advGotBonus ? 22 : 8);
+    // up to four rows: the find, any extra finds, and the walk bonus last;
+    // then (fork) a piece for the room, if one came
+    const bool furn = advGotFurn != FURN_NONE;
+    const int rows = advGotN + (furn ? 1 : 0);
+    const int rowH = rows > 2 ? 40 : 48;
+    int h = 62 + rows * rowH + (advGotBonus ? 22 : 8);
     int y = CY - h / 2;
     advCard(66, y, 334, h, UI_WHITE, UI_INK);
     advText(T(S_ADV_BACK), CX, y + 18, 2, UI_INK);
@@ -6099,6 +6104,14 @@ static void advOverlays() {
         gfx->setCursor(144, ry + 28 - (rowH < 48 ? 4 : 0));
         gfx->print(T(S_ADV_BONUS_OK));
       }
+    }
+    if (furn) {
+      const int ry = y + 50 + advGotN * rowH + (advGotBonus ? 14 : 0) - (rowH < 48 ? 4 : 0);
+      roomThumb(advGotFurn, 96, ry - 2, 40);
+      char name[32];
+      furnName(advGotFurn, name, sizeof(name));
+      uiDrawTextLeft(144, ry, 22, 246, UIT_SMALL, UIT_MICRO, name, UI_INK);
+      uiDrawTextLeft(144, ry + 22, 14, 246, UIT_MICRO, UIT_MICRO, T(S_ROOM_NEW), UI_BAR_OK);
     }
   } else if (deadlinePending(advMsgUntil)) {
     advCard(66, CY - 26, 334, 52, UI_WHITE, UI_INK);
@@ -6120,12 +6133,32 @@ static void renderAdvPlan(uint32_t now) {
   gfx->print(">");
   advText(T(ADV_NAME[advPickSite]), CX, ADV_DEST_Y + 21, 3, UI_INK);
 
-  advCard(113, ADV_FIND_Y, 240, ADV_FIND_H, UI_BG_DAY, UI_INK);
+  // MAY FIND: today's find first (fork), on gold under a TODAY tag, then the
+  // place's usual ones
+  advCard(93, ADV_FIND_Y, 280, ADV_FIND_H, UI_BG_DAY, UI_INK);
   gfx->setTextSize(1);
   gfx->setTextColor(UI_INK_SOFT);
-  gfx->setCursor(126, ADV_FIND_Y + 19);
+  gfx->setCursor(106, ADV_FIND_Y + 19);
   gfx->print(T(S_ADV_MAY_FIND));
-  for (int i = 0; i < 3 && site.icon[i] != ITEM_NONE; i++) advItemIcon(site.icon[i], 200 + i * 42, ADV_FIND_Y + 7, 2);
+  {
+    const ItemKey today = now ? advSpecialItem(now / 86400UL, advPickSite) : ITEM_NONE;
+    int x = 172;
+    if (today != ITEM_NONE) {
+      gfx->fillRoundRect(x - 3, ADV_FIND_Y + 4, 38, 38, 10, UI_BAR_WARN);
+      gfx->drawRoundRect(x - 3, ADV_FIND_Y + 4, 38, 38, 10, UI_INK);
+      advItemIcon(today, x, ADV_FIND_Y + 7, 2);
+      const char *tg = T(S_ROOM_TODAY);
+      const int tw = uiTextWidth(UIT_MICRO, tg) + 12;
+      gfx->fillRoundRect(x + 16 - tw / 2, ADV_FIND_Y - 9, tw, 14, 7, UI_INK);
+      uiDrawTextCenter(x + 16, ADV_FIND_Y - 9, 14, tw - 4, UIT_MICRO, UIT_MICRO, tg, UI_WHITE);
+      x += 48;
+    }
+    for (int i = 0; i < 3 && site.icon[i] != ITEM_NONE; i++) {
+      if (site.icon[i] == today) continue;
+      advItemIcon(site.icon[i], x, ADV_FIND_Y + 7, 2);
+      x += 42;
+    }
+  }
 
   for (int i = 0; i < ADV_DUR_COUNT; i++) {
     int x = ADV_DUR_X0 + i * (ADV_DUR_W + ADV_DUR_GAP);
@@ -6300,10 +6333,18 @@ void advTap(int x, int y) {
     if (pet.advReady(now) && advIn(x, y, ADV_CARD_X, ADV_GO_Y, ADV_CARD_W, ADV_GO_H)) {
       ItemKey got[ADV_GOT_MAX];
       advGotBonus = pet.advBonusEarned() && itemValid(pet.advBonus);
+      const uint8_t site = pet.advSite, minutes = pet.advMinutes;
+      const bool walked = pet.advBonusEarned();
       advGotN = pet.advClaim(now, got);
       if (!advGotN) advGotBonus = false;
       for (uint8_t i = 0; i < advGotN; i++) { advGot[i] = got[i]; bag.add(got[i]); }
-      advGotUntil = deadlineIn(4000);
+      // fork: now and then, a piece for the room from a long trip
+      advGotFurn = FURN_NONE;
+      if (advGotN && (uint32_t)random(0, 100) < advFurnPct(minutes, walked)) {
+        advGotFurn = roomTripPiece(site, (uint32_t)random(0, 0x7fffffff));
+        if (advGotFurn != FURN_NONE) furnGive(advGotFurn);
+      }
+      advGotUntil = deadlineIn(advGotFurn != FURN_NONE ? 6000 : 4000);
       sfxPlay(SFX_MEDAL);
     }
     return;
@@ -7370,6 +7411,29 @@ static int roomPickList(uint8_t cat, int skip, uint16_t *out, int max) {
   return seen;
 }
 
+// A piece's picture in a box (x, y, box x box), as the picker draws it: a
+// patch of a wallpaper, trim or floor, or the piece itself at 2x if it fits,
+// else 1x. For screens other than the room's (the Adventure's results).
+void roomThumb(uint16_t kind, int x, int y, int box) {
+  if (kind >= FURN_COUNT) return;
+  uint16_t *fb = gfx->getFramebuffer();
+  if (!fb) return;
+  if (furnApplied(kind)) {
+    RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, 2, x + 2, y + 2);
+    d.cx0 = x + 2; d.cy0 = y + 2; d.cx1 = x + box - 2; d.cy1 = y + box - 2;
+    tileShape(d, kind, 0, 0, (box - 4) / 2, (box - 4) / 2);
+    gfx->drawRoundRect(x + 1, y + 1, box - 2, box - 2, 6, UI_INK);
+    return;
+  }
+  const FurnEntry &e = FURN_ENTRY[kind];
+  const FurnShape &sh = FURN_SHAPE[e.shape];
+  const int s = sh.aw * 2 <= box && sh.ah * 2 <= box ? 2 : 1;
+  uint16_t pal[16];
+  furnPalette(sh, e.colour, pal);
+  RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, s, x + (box - sh.aw * s) / 2, y + (box - sh.ah * s) / 2);
+  d.cx0 = x - 4; d.cy0 = y - 4; d.cx1 = x + box + 4; d.cy1 = y + box + 4;
+  blitShape(d, sh, pal, 0, 0);
+}
 static void renderRoomPicker() {
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);

@@ -139,6 +139,25 @@ eperdeme; features live on their own branches and are merged in from there.
   effects wait for it to come home, and it does not fall asleep out there.
   The same with the device switched off for the trip. `adventure_test`
   pins it.
+  Fork: **today's find**. Each day every destination has one featured item
+  from a pool of 14 (Great Ball, Ultra Ball, the three vitamins, Super and
+  Hyper Potion, Full Heal, Sweet Apple, Oran, Lum and Sitrus Berry, Sweet
+  Heart, JUDGE LENS), no two destinations the same, as an extra heavy row in
+  its table from the shortest trip (a Great Ball is about 39% of a Volcano
+  15-minute trip's finds on its day, where it is otherwise never found there).
+  It is worked out from the day (`advSpecialIdx`), so there is no save, and a
+  trip keeps the day it set off on. MAY FIND shows it first, on gold under a
+  TODAY tag.
+  Fork: **furniture from a long trip**. Coming home, a 30-minute trip brings a
+  piece for the room 4% of the time and an hour's 10%, twice that if the walk
+  bonus was earned too. Each destination has its own 13-24 pieces
+  (`roomTripPool`: the coast's wicker, pouf and wave walls, the forest's plants,
+  berry trees and mushrooms, the volcano's torches, crystals and flame
+  posters, the mountain's maps, stone and bikes, the snowfield's navy and
+  white); it brings one you do not have yet while there is one, else another
+  of them. Those pieces are still won the usual way too: one found early is
+  just yours sooner, and its reward pays a second. The chest's card shows it
+  last, with NEW FURNITURE!.
   The second rim page is a journal: today's steps, the daily step goals and
   trips taken. The idea and the numbers follow johanvanhelden/TamaPoke (MIT);
   the code, destinations and finds are this fork's. The trip lives in a v8

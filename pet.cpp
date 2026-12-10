@@ -2920,16 +2920,17 @@ uint8_t Pet::advCanStart(uint8_t minutes, uint32_t now) const {
 
 bool Pet::advStart(uint8_t site, uint8_t minutes, uint32_t now, uint16_t roll, uint16_t bonusRoll, uint32_t extraRoll) {
   if (site >= ADV_SITE_COUNT || advCanStart(minutes, now) != ADV_OK) return false;
-  ItemKey find = advRollFind(site, minutes, roll);
+  const uint8_t special = advSpecialIdx(now / 86400UL, site);   // fork: today's find, fixed as it sets off
+  ItemKey find = advRollFind(site, minutes, roll, special);
   if (find == ITEM_NONE) return false;
   energy -= advEnergyCost(minutes);
   advEnd = now + (uint32_t)minutes * 60UL;
   advSite = site;
   advMinutes = minutes;
   advFind = find;
-  advBonus = advRollFind(site, minutes, bonusRoll);
+  advBonus = advRollFind(site, minutes, bonusRoll, special);
   advExtra[0] = advExtra[1] = ITEM_NONE;
-  advRollExtras(site, minutes, extraRoll, advExtra, lunchMin > 0);   // fork: a packed lunch
+  advRollExtras(site, minutes, extraRoll, advExtra, lunchMin > 0, special);   // fork: a packed lunch
   lunchMin = 0;
   if (spongeMin) careFlags |= CF_TRIP_SPONGE; else careFlags &= (uint8_t)~CF_TRIP_SPONGE;
   spongeMin = 0;

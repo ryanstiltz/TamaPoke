@@ -90,15 +90,52 @@ static const AdvSite ADV_SITES[ADV_SITE_COUNT] = {
     { IT_CARBOS, IT_POTION, IT_SWEETHEART, ITEM_NONE } },
 };
 
-// The find for a roll (any 16-bit random number) on a trip of these minutes.
-inline ItemKey advRollFind(uint8_t site, uint8_t minutes, uint16_t roll) {
+// Fork: TODAY'S FIND. Every day each destination has one item from this pool
+// that it turns up far more often than usual (an extra row in its table, from
+// the shortest trip), and no two destinations share it that day -- so the Great
+// Balls, the vitamins, an Ultra Ball or a JUDGE LENS move around, and a
+// different place is the one to go to. It is worked out from the day, so it
+// needs no save, and a trip keeps the day it set off on.
+struct AdvSpecial { ItemKey item; uint8_t weight; };
+static const AdvSpecial ADV_SPECIALS[] = {
+  { IT_GREATBALL, 60 }, { IT_ULTRABALL, 30 }, { IT_PROTEIN, 50 }, { IT_IRON, 50 }, { IT_CARBOS, 50 },
+  { IT_SUPERPOTION, 50 }, { IT_HYPERPOTION, 30 }, { IT_FULLHEAL, 50 }, { IT_SWEETAPPLE, 50 },
+  { IT_ORANBERRY, 50 }, { IT_LUMBERRY, 50 }, { IT_SWEETHEART, 50 }, { IT_SITRUSBERRY, 30 },
+  { IT_JUDGELENS, 20 },
+};
+#define ADV_SPECIAL_COUNT (sizeof(ADV_SPECIALS) / sizeof(ADV_SPECIALS[0]))
+#define ADV_SPECIAL_NONE 0xFF
+static_assert(ADV_SPECIAL_COUNT == 14, "advSpecialIdx's strides are coprime to 14");
+// Which of ADV_SPECIALS a destination has on a day (days since 1970). A
+// day-seeded start and a stride coprime to the pool's size: five different ones.
+inline uint8_t advSpecialIdx(uint32_t day, uint8_t site) {
+  static const uint8_t STRIDE[6] = { 1, 3, 5, 9, 11, 13 };
+  if (site >= ADV_SITE_COUNT) return ADV_SPECIAL_NONE;
+  uint32_t h = (day + 1) * 2654435761u;
+  h ^= h >> 15;
+  h *= 2246822519u;
+  h ^= h >> 13;
+  const uint32_t start = h % ADV_SPECIAL_COUNT, stride = STRIDE[(h >> 8) % 6];
+  return (uint8_t)((start + site * stride) % ADV_SPECIAL_COUNT);
+}
+inline ItemKey advSpecialItem(uint32_t day, uint8_t site) {
+  const uint8_t i = advSpecialIdx(day, site);
+  return i < ADV_SPECIAL_COUNT ? ADV_SPECIALS[i].item : ITEM_NONE;
+}
+
+// The find for a roll (any 16-bit random number) on a trip of these minutes,
+// with today's find (an ADV_SPECIALS index; ADV_SPECIAL_NONE: none) added.
+inline ItemKey advRollFind(uint8_t site, uint8_t minutes, uint16_t roll, uint8_t special = ADV_SPECIAL_NONE) {
   if (site >= ADV_SITE_COUNT || advDurIndex(minutes) < 0) return ITEM_NONE;
   const AdvSite &s = ADV_SITES[site];
-  uint16_t total = 0;
+  const uint8_t sw = special < ADV_SPECIAL_COUNT ? ADV_SPECIALS[special].weight : 0;
+  uint16_t total = sw;
   for (uint8_t i = 0; i < s.findCount; i++)
     if (s.finds[i].minMinutes <= minutes) total += s.finds[i].weight;
   if (!total) return ITEM_NONE;
   uint16_t r = roll % total;
+  if (r < sw) return ADV_SPECIALS[special].item;
+  r -= sw;
   for (uint8_t i = 0; i < s.findCount; i++) {
     if (s.finds[i].minMinutes > minutes) continue;
     if (r < s.finds[i].weight) return s.finds[i].item;
@@ -122,7 +159,8 @@ inline uint8_t advExtraMin(uint8_t d) { return ADV_EXTRA_PCT[d][0] >= 100 ? 1 : 
 inline uint8_t advExtraMax(uint8_t d) { return ADV_EXTRA_PCT[d][1] ? 2 : ADV_EXTRA_PCT[d][0] ? 1 : 0; }
 
 // The extra finds for a roll (any 32-bit random number); returns how many.
-inline uint8_t advRollExtras(uint8_t site, uint8_t minutes, uint32_t roll, ItemKey out[ADV_EXTRA_MAX], bool lunch = false) {
+inline uint8_t advRollExtras(uint8_t site, uint8_t minutes, uint32_t roll, ItemKey out[ADV_EXTRA_MAX], bool lunch = false,
+                             uint8_t special = ADV_SPECIAL_NONE) {
   const int8_t d = advDurIndex(minutes);
   uint8_t n = 0;
   if (d < 0 || site >= ADV_SITE_COUNT) return 0;
@@ -132,11 +170,21 @@ inline uint8_t advRollExtras(uint8_t site, uint8_t minutes, uint32_t roll, ItemK
     const uint16_t pct = (uint16_t)ADV_EXTRA_PCT[d][i] + (lunch ? ADV_LUNCH_PCT[i] : 0);
     if ((x >> 16) % 100 >= pct) break;
     x = x * 1103515245u + 12345u;
-    const ItemKey k = advRollFind(site, minutes, (uint16_t)(x >> 16));
+    const ItemKey k = advRollFind(site, minutes, (uint16_t)(x >> 16), special);
     if (k == ITEM_NONE) break;
     out[n++] = k;
   }
   return n;
+}
+
+// Fork: a piece of furniture for the room, now and then, from a long trip: the
+// chance in percent, by the trip's length, doubled when the walk bonus was
+// earned too (you walked with it). What piece is the room's (roomTripPiece).
+static const uint8_t ADV_FURN_PCT[ADV_DUR_COUNT] = { 0, 4, 10 };
+inline uint8_t advFurnPct(uint8_t minutes, bool walked) {
+  const int8_t d = advDurIndex(minutes);
+  if (d < 0) return 0;
+  return (uint8_t)(ADV_FURN_PCT[d] * (walked ? 2 : 1));
 }
 
 // Why a trip cannot start (ADV_OK when it can).

@@ -130,6 +130,17 @@ uint8_t roomRewardCount();          // the table's size, for the tests
 bool roomRewardPaid(uint8_t i);
 uint16_t roomRewardEntry(uint8_t i);
 
+// ---- found on an Adventure (fork)
+// A long trip now and then brings back a piece (adventure.h: advFurnPct). Each
+// destination has its own pieces, the kind of thing found there (the coast's
+// wicker and waves, the forest's plants and mushrooms, the volcano's torches
+// and crystals, the mountain's maps and stone, the snowfield's navy and
+// white): one you do not have yet if there is one left, else another of
+// them. The same pieces are still won the usual way; one found early is
+// simply yours sooner, and the reward pays a second.
+uint8_t roomTripPool(uint8_t site, const uint16_t **out);   // a destination's pieces
+uint16_t roomTripPiece(uint8_t site, uint32_t roll);          // FURN_NONE for a bad site
+
 // ---- the party in the room
 // Besides the creature you look after, up to ROOM_GUESTS of the party spend the
 // day in the room. A pinned one is always there; any place left is filled each
