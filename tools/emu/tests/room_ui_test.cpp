@@ -1,8 +1,8 @@
 // The trainer's room on screen (fork): real taps through the real sketch. It is
 // its own stop, right of the pet, and fills the round screen. The creature and
 // two of the party live in it (walking, sitting, sleeping; out on a trip, the
-// creature is away); FRIENDS pins who stays. A tap on a creature is a pose, a
-// tap on the room starts decorating; then a tap on a bare
+// creature is away); FRIENDS pins who stays. A tap on a creature is a pose,
+// holding the room starts decorating; then a tap on a bare
 // tile opens the picker, a pick places the piece (selected), a tap elsewhere
 // moves it, a tap on a piece selects what is drawn there, PUT AWAY boxes it,
 // wallpaper / trim / floor change from the picker, DONE (or a swipe down)
@@ -15,14 +15,17 @@
 #include "party.h"
 #include "room.h"
 #include <cstdio>
+#include <chrono>
+#include <thread>
 uint32_t g_seed = 12; FakeSerial Serial; FakeESP ESP; FakeWire Wire;
 volatile int g_touchX = 0, g_touchY = 0; volatile bool g_touchDown = false;
 void FakeESP::restart() { exit(0); }
 int FakeSerial::available() { return 0; }
 String FakeSerial::readStringUntil(char) { return String(""); }
 
-void setup(); void render();
+void setup(); void loop(); void render();
 void onTap(int16_t x, int16_t y);
+bool roomHold(int16_t x, int16_t y);
 void onSwipeV(int dir);
 int uiGroupSections(); int uiGroupSection(); int uiTileIndex(); void uiTileGo(int i); void onSwipe(int dir);
 int roomPieceAt(int16_t x, int16_t y);
@@ -38,6 +41,13 @@ extern int8_t roomSel;
 extern uint8_t roomPickCat;
 extern const char *const SCREEN_NAME[];
 uint8_t uiCurrentScreen();
+// A real finger through loop(): down at (x, y) for ms, then up.
+static void touchAt(int x, int y, int ms) {
+  g_touchX = x; g_touchY = y; g_touchDown = true; emuFireInterrupt();
+  for (int t = 0; t < ms; t += 20) { std::this_thread::sleep_for(std::chrono::milliseconds(20)); loop(); }
+  g_touchDown = false; emuFireInterrupt();
+  for (int i = 0; i < 3; i++) { std::this_thread::sleep_for(std::chrono::milliseconds(20)); loop(); }
+}
 extern Arduino_Canvas *gfx;
 
 static int bad = 0;
@@ -81,17 +91,22 @@ int main() {
     ck(!roomEdit, "a tap on the creature is not a tap on the room");
   }
   onTap(tileX(7), tileY(5));
-  ck(roomEdit && !roomPick, "a tap on the room starts decorating");
+  ck(!roomEdit, "a tap on the room does not start decorating (it only says how)");
+  touchAt(tileX(7), tileY(5), 150);
+  ck(!roomEdit, "nor does a short press");
+  touchAt(tileX(7), tileY(5), 700);
+  ck(roomEdit && !roomPick, "holding the room starts decorating");
+  ck(!roomPick && roomSel < 0, "and the lift after the hold does nothing more");
   render();
 
   // DONE: its whole height answers, then the room again
   onTap(233, BTN_Y + BTN_H - 2);
   ck(!roomEdit, "DONE, tapped at its bottom edge");
-  onTap(tileX(7), tileY(5));
+  roomHold(tileX(7), tileY(5));
   ck(roomEdit, "decorating again");
   onTap(233, BTN_Y + 2);
   ck(!roomEdit, "DONE, tapped at its top edge");
-  onTap(tileX(7), tileY(5));
+  roomHold(tileX(7), tileY(5));
 
   // a bare floor tile opens the picker; a tile behind the curve does nothing
   onTap(tileX(0), tileY(1));
@@ -231,7 +246,7 @@ int main() {
     ck(asleep == 0, "and gets up in the morning");
 
     // the friends sheet: from decorating, with nothing selected
-    onTap(tileX(7), tileY(5));
+    roomHold(tileX(7), tileY(5));
     roomSel = -1;
     ck(roomEdit, "decorating");
     onTap(233 - 70, BTN_Y + 22);
@@ -271,7 +286,7 @@ int main() {
 
   // the collection: what you have not won yet, greyed, says how
   {
-    onTap(tileX(7), tileY(5));
+    roomHold(tileX(7), tileY(5));
     roomSel = -1;
     onTap(tileX(4), tileY(5));
     ck(roomPick, "picker open");

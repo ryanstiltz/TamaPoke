@@ -292,7 +292,8 @@ eperdeme; features live on their own branches and are merged in from there.
   bedroom that fills the round screen like the home screen's scene, drawn at
   2x (the creature's own pixel size), where your creature lives with two of
   your party. Tap one of them for a little pose (a party member also says
-  its name and level); tap anywhere else to decorate. Then a tap
+  its name and level); hold anywhere else for half a second to decorate (a
+  plain tap there only says so, so watching them never starts it). Then a tap
   on a bare tile opens the picker (twelve categories: desks, chairs, plants,
   ornaments, rugs, cushions, dolls, wall art, windows, wallpaper, wall trim,
   floors); a pick places the piece as near the tap as it fits and selects it

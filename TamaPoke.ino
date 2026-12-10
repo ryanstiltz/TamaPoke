@@ -579,6 +579,7 @@ void renderChallenge();
 void chalTap(int16_t x, int16_t y);
 void renderRoom();                  // fork: the trainer's room
 void roomTap(int16_t x, int16_t y);
+bool roomHold(int16_t x, int16_t y);
 void roomRewardTick();
 bool roomBannerUp();
 void roomBannerText(char *out, size_t n);
@@ -2675,6 +2676,9 @@ void handleTouch() {
     if (!holdFired && !swallowGesture && !rimActive && millis() - tStart >= CARE_HOLD_MS &&
         abs(tXl - tX0) < 30 && abs(tYl - tY0) < 30 && careMenuHold(tX0, tY0))
       holdFired = true;
+    if (!holdFired && !swallowGesture && !rimActive && millis() - tStart >= CARE_HOLD_MS &&
+        abs(tXl - tX0) < 30 && abs(tYl - tY0) < 30 && roomHold(tX0, tY0))
+      holdFired = true;   // fork: holding the room starts decorating
     if (!holdFired && !swallowGesture && !rimActive && millis() - tStart >= 900 &&
         abs(tXl - tX0) < 30 && abs(tYl - tY0) < 30 && mainPetHold(tX0, tY0))
       holdFired = true;
@@ -6601,7 +6605,7 @@ void chalTap(int16_t x, int16_t y) {
 // ROOM_ART canvas, and the creature you look after lives in it with up to two
 // of the party: they walk about, sit on the chairs and cushions, and sleep in
 // the bed (or the tent) at night. A tap on one of them is a little pose, and
-// a party member says who it is; a tap on the room starts decorating: a tap on
+// a party member says who it is; HOLDING the room starts decorating: a tap on
 // a bare tile opens the picker, a tap on a piece selects it, and with one
 // selected a tap elsewhere moves it there. FRIENDS (who stays: pinned, or a
 // daily draw) or PUT AWAY, and DONE, float along the bottom while decorating.
@@ -7682,6 +7686,19 @@ static void roomFriendsTap(int16_t x, int16_t y) {
   else { roomSay(T(S_ROOM_PIN_FULL)); sfxPlay(SFX_DENY); }
 }
 
+// Holding the room (not one of its creatures, not the bottom pill) for
+// CARE_HOLD_MS starts decorating, so a stray tap while watching them never
+// does. Called from the touch loop while the finger is still down.
+bool roomHold(int16_t x, int16_t y) {
+  if (uiCurrentScreen() != SCR_ROOM || roomEdit || roomPick || roomFriends) return false;
+  if (y >= RM_BACK_Y - 2 || roomActorAt(x, y) >= 0) return false;
+  roomEdit = true;
+  roomSel = -1;
+  roomSay(T(S_ROOM_TAP_ADD));
+  sfxPlay(SFX_TAP);
+  lastRender = 0;
+  return true;
+}
 void roomTap(int16_t x, int16_t y) {
   if (roomFriends) { roomFriendsTap(x, y); return; }
   if (roomPick) { roomPickTap(x, y); return; }
@@ -7700,10 +7717,7 @@ void roomTap(int16_t x, int16_t y) {
       sfxPlay(SFX_TAP);
       return;
     }
-    roomEdit = true;
-    roomSel = -1;
-    roomSay(T(S_ROOM_TAP_ADD));
-    sfxPlay(SFX_TAP);
+    roomSay(T(S_ROOM_TAP_EDIT));   // a tap on the room only reminds: decorating is a hold
     return;
   }
   if (y >= RM_BTN_Y - 4) {
