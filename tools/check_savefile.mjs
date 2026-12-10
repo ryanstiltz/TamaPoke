@@ -293,9 +293,11 @@ const fullEntries = [
   const clockSettings = [   // fork: Settings > CLOCK
     { space: 0, key: 'clk24', kind: 1, value: new Uint8Array([0]) },
     { space: 0, key: 'sbclk', kind: 1, value: new Uint8Array([1]) },
+    { space: 0, key: 'sbface', kind: 1, value: new Uint8Array([2]) },
+    { space: 0, key: 'sbink', kind: 1, value: new Uint8Array([1]) },
   ];
-  ck(verifyBackup(backupText(backupBlob([...fullEntries, ...clockSettings], 3))).fields === fullEntries.length + 2,
-     'v3 accepts the CLOCK settings keys (clk24, sbclk)');
+  ck(verifyBackup(backupText(backupBlob([...fullEntries, ...clockSettings], 3))).fields === fullEntries.length + 4,
+     'v3 accepts the CLOCK settings keys (clk24, sbclk, sbface, sbink)');
 }
 
 // ---- truncation: the case that used to pass

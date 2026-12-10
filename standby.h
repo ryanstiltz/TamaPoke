@@ -89,3 +89,50 @@ inline int standbyTextCells(const char *t) {
   for (; *t; t++, n++) w += (*t == ':') ? 1 : STANDBY_GLYPH_W;
   return n ? w + n - 1 : 0;
 }
+
+// ---------- the faces (Settings > CLOCK > STYLE) ----------
+// Six ways to show the time, each with the creature in it, and six inks to
+// draw them in. Both are append-only: they are saved by number (sbface,
+// sbink).
+//   DOTS      the first face: dot-matrix digits, the date, the creature under
+//   DIAL      hands on a round dial (the round screen is the dial), creature in the middle
+//   ORBIT     the creature walks the rim, one step a minute: it IS the minute hand
+//   SKY       the sun (or the moon) crosses an arc over the creature's horizon
+//   LCD       seven-segment digits over their own unlit ghosts, the weekday lit in a row
+//   PORTRAIT  the creature, big, the time small above it
+enum : uint8_t { SB_FACE_DOTS = 0, SB_FACE_DIAL, SB_FACE_ORBIT, SB_FACE_SKY, SB_FACE_LCD, SB_FACE_PORTRAIT };
+#define SB_FACE_COUNT 6
+// TYPE is the creature's first type's colour (white for an egg).
+enum : uint8_t { SB_INK_WHITE = 0, SB_INK_TYPE, SB_INK_AMBER, SB_INK_MINT, SB_INK_BLUE, SB_INK_ROSE };
+#define SB_INK_COUNT 6
+
+// DIAL: the hands, in degrees clockwise from 12. The hour hand creeps with the minutes.
+inline void standbyHandsDeg(int hour, int minute, int *hDeg, int *mDeg) {
+  minute %= 60;
+  *mDeg = minute * 6;
+  *hDeg = ((hour % 12) * 60 + minute) / 2;
+}
+
+// SKY: true by day (6:00 to 18:00, the sun), false by night (the moon); *permille
+// is how far along its arc it is: 0 rising on the left, 1000 setting on the right.
+inline bool standbySkyPos(int hour, int minute, int *permille) {
+  const int m = (hour % 24) * 60 + minute % 60;
+  const bool day = m >= 360 && m < 1080;
+  const int t = day ? m - 360 : (m >= 1080 ? m - 1080 : m + 360);
+  *permille = t * 1000 / 720;
+  return day;
+}
+
+// LCD: segments a (top), b (top right), c (bottom right), d (bottom), e (bottom
+// left), f (top left), g (middle) in bits 0..6.
+static const uint8_t STANDBY_SEG7[10] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };
+
+// One frame's worth of what every face needs: the time, the burn-in shift, and
+// the ink in three strengths (full, dim for the date, faint for the unlit).
+// Here and not in the sketch, so Arduino's generated prototypes can see it.
+struct SbFrame {
+  uint32_t e, now, day;
+  int dx, dy, hour, minute;
+  bool have;   // the clock is set
+  uint16_t ink, dim, faint;
+};

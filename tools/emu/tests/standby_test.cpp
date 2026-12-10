@@ -7,7 +7,9 @@
 // both dim stages -- and not on battery, not with the setting off, not with
 // another screen open, not mid-ceremony. A touch brings the pet back and does
 // nothing else. The two settings flip from their page, are saved, and the
-// time page follows the format.
+// time page follows the format. Then the faces (STYLE): six, each its own
+// picture and each drawn in any ink, chosen in a full-screen picker (< >, a
+// swipe, COLOUR, DONE, down) that never pages Settings under it; both saved.
 #include "Arduino.h"
 #include "Arduino_GFX_Library.h"
 #include "TouchDrvCSTXXX.hpp"
@@ -40,6 +42,24 @@ extern uint8_t dimStage;
 extern bool gStandbyOn, gClock24, gStandbyClock, g_emuUsb;
 extern bool clockOpen, menuOpen;
 extern uint8_t clockPage;
+extern uint8_t gStandbyFace, gStandbyInk;
+extern bool faceEdit;
+void standbyFaceSet(uint8_t f); void standbyInkSet(uint8_t i);
+int uiFacePickArrowX(int dir); int uiFacePickBtnX(int which); int uiFacePickBtnY();
+void onSwipe(int dir); void onSwipeV(int dir); void openClock();
+uint8_t uiRimPages();
+static uint32_t fbHash() {
+  uint32_t h = 2166136261u;
+  const uint16_t *fb = gfx->getFramebuffer();
+  for (size_t i = 0; i < (size_t)466 * 466; i++) h = (h ^ fb[i]) * 16777619u;
+  return h;
+}
+static int litCount() {
+  int n = 0;
+  const uint16_t *fb = gfx->getFramebuffer();
+  for (size_t i = 0; i < (size_t)466 * 466; i++) n += fb[i] != 0;
+  return n;
+}
 
 static int bad = 0;
 static void ck(bool ok, const char *w) { printf("%s  %s\n", ok ? "PASS" : "FAIL", w); if (!ok) bad++; }
@@ -89,6 +109,21 @@ int main() {
     }
     ck(moved && inside, "the picture moves every minute, never more than a few px");
     ck(standbyTextCells("12:34") == 25 && standbyTextCells("1:05") == 19, "the digits' width in cells");
+    int hd, md;
+    standbyHandsDeg(3, 0, &hd, &md);
+    ck(hd == 90 && md == 0, "DIAL: 3:00, the hour hand at 90 degrees");
+    standbyHandsDeg(12, 30, &hd, &md);
+    ck(hd == 15 && md == 180, "DIAL: 12:30, the hour hand halfway to 1");
+    standbyHandsDeg(23, 59, &hd, &md);
+    ck(hd == 359 && md == 354, "DIAL: 23:59, both nearly round");
+    int pmil;
+    ck(standbySkyPos(6, 0, &pmil) && pmil == 0, "SKY: the sun rises at 6:00 on the left");
+    ck(standbySkyPos(12, 0, &pmil) && pmil == 500, "SKY: at noon it is at the top");
+    ck(standbySkyPos(17, 59, &pmil) && pmil > 990, "SKY: and sets at 18:00 on the right");
+    ck(!standbySkyPos(18, 0, &pmil) && pmil == 0, "SKY: then the moon rises");
+    ck(!standbySkyPos(0, 0, &pmil) && pmil == 500, "SKY: the moon is at the top at midnight");
+    ck(!standbySkyPos(5, 59, &pmil) && pmil > 990, "SKY: and sets by 6:00");
+    ck(STANDBY_SEG7[8] == 0x7F && STANDBY_SEG7[1] == 0x06 && STANDBY_SEG7[0] == 0x3F, "LCD: 8 lights all seven, 1 the right two, 0 all but the middle");
   }
 
   // ---- the screen
@@ -178,6 +213,89 @@ int main() {
   pet.newEgg();
   render();
   ck(gStandbyOn, "an egg waiting: the clock too");
+
+  // ---- the faces
+  pet.dbgHatchAs(6, false);
+  while (pet.hasLearnOffer()) pet.declineLearn();
+  pet.sleeping = false;
+  ck(gStandbyFace == SB_FACE_DOTS && gStandbyInk == SB_INK_WHITE, "a fresh save: the DOTS face in white");
+  {
+    uint32_t hs[SB_FACE_COUNT];
+    bool allUp = true, allDrawn = true, allDiffer = true, inks = true;
+    for (uint8_t f = 0; f < SB_FACE_COUNT; f++) {
+      standbyFaceSet(f);
+      standbyInkSet(SB_INK_WHITE);
+      idle(120000);
+      render();
+      if (!gStandbyOn) allUp = false;
+      if (litCount() < 1500) allDrawn = false;
+      hs[f] = fbHash();
+      for (uint8_t g = 0; g < f; g++) if (hs[g] == hs[f]) allDiffer = false;
+      standbyInkSet(SB_INK_AMBER);
+      render();
+      if (fbHash() == hs[f]) inks = false;
+    }
+    ck(allUp, "every face is the standby clock");
+    ck(allDrawn, "every face draws something");
+    ck(allDiffer, "and each is its own picture");
+    ck(inks, "and the ink changes each");
+    standbyFaceSet(SB_FACE_DOTS);
+    standbyInkSet(SB_INK_TYPE);
+    render();
+    const uint32_t typed = fbHash();
+    standbyInkSet(SB_INK_WHITE);
+    render();
+    ck(typed != fbHash(), "TYPE: a creature's type colour is not plain white");
+    pet.newEgg();
+    for (uint8_t f = 0; f < SB_FACE_COUNT; f++) { standbyFaceSet(f); render(); if (!gStandbyOn || litCount() < 800) allDrawn = false; }
+    ck(allDrawn, "an egg: every face still draws, the egg in it");
+    pet.dbgHatchAs(6, false);
+    while (pet.hasLearnOffer()) pet.declineLearn();
+    pet.sleeping = false;
+  }
+  standbyFaceSet(SB_FACE_SKY);
+  standbyInkSet(SB_INK_MINT);
+  gStandbyFace = 0; gStandbyInk = 0;
+  clockPrefsLoad();
+  ck(gStandbyFace == SB_FACE_SKY && gStandbyInk == SB_INK_MINT, "the face and the ink are saved");
+  {
+    Preferences p; p.begin("tamapoke", false); p.putUChar("sbface", 99); p.putUChar("sbink", 77); p.end();
+    clockPrefsLoad();
+    ck(gStandbyFace == SB_FACE_DOTS && gStandbyInk == SB_INK_WHITE, "a value from a newer build reads as DOTS in white");
+  }
+
+  // the picker
+  lastInteract = millis();
+  openClock(); clockPage = 4;
+  render();
+  onTap(233, uiClockSetRowY(2));
+  ck(faceEdit && clockOpen, "STYLE opens the face picker");
+  render();
+  ck(!gStandbyOn && !strcmp(SCREEN_NAME[uiCurrentScreen()], "clock"), "over Settings, not the standby clock itself");
+  ck(uiRimPages() == 1, "the rim does not page Settings under it");
+  onTap(uiFacePickArrowX(1), 233);
+  ck(gStandbyFace == SB_FACE_DIAL, "> : the next face");
+  onTap(uiFacePickArrowX(-1), 233);
+  onTap(uiFacePickArrowX(-1), 233);
+  ck(gStandbyFace == SB_FACE_PORTRAIT, "< twice: round to the last");
+  onSwipe(-1);
+  ck(gStandbyFace == SB_FACE_DOTS && clockPage == 4 && faceEdit, "a swipe changes the face, not the Settings page");
+  onTap(uiFacePickBtnX(0), uiFacePickBtnY());
+  ck(gStandbyInk == SB_INK_TYPE, "COLOUR: the next ink");
+  onTap(233, 233);
+  ck(faceEdit && gStandbyFace == SB_FACE_DOTS && gStandbyInk == SB_INK_TYPE, "a tap on the face itself changes nothing");
+  render();
+  onTap(uiFacePickBtnX(1), uiFacePickBtnY());
+  ck(!faceEdit && clockOpen && clockPage == 4, "DONE: back to Settings > CLOCK");
+  onTap(233, uiClockSetRowY(2));
+  onSwipeV(1);
+  ck(!faceEdit && clockOpen, "down: the picker closes first");
+  faceEdit = true;
+  openClock();
+  ck(!faceEdit, "and Settings opens without it");
+  clockOpen = false;
+  standbyFaceSet(SB_FACE_DOTS);
+  standbyInkSet(SB_INK_WHITE);
 
   printf("%s\n", bad ? "FAILURES" : "standby_test: all passed");
   return bad ? 1 : 0;

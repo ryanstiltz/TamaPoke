@@ -463,10 +463,22 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   else if (!strncmp(screen, "standby", 7)) {
     extern uint32_t lastInteract; void clock24Set(bool);
     clock24Set(strcmp(screen, "standby12") != 0 && strcmp(screen, "standbynight") != 0);
+    void standbyFaceSet(uint8_t); void standbyInkSet(uint8_t);   // TP_FACE / TP_INK: which face, which ink
+    if (getenv("TP_FACE")) standbyFaceSet((uint8_t)atoi(getenv("TP_FACE")));
+    if (getenv("TP_INK")) standbyInkSet((uint8_t)atoi(getenv("TP_INK")));
     if (getenv("TP_EPOCH")) pet.lastSeenEpoch = (uint32_t)strtoul(getenv("TP_EPOCH"), nullptr, 10);
     if (!strcmp(screen, "standbynight")) { pet.lastSeenEpoch = 1767225600 + 23 * 3600 + 47 * 60; pet.sleeping = true; }
     if (!strcmp(screen, "standbyegg")) pet.newEgg();
     lastInteract = millis() - 120000;
+  }
+  // fork: the face picker over Settings > CLOCK
+  else if (!strcmp(screen, "facepick")) {
+    extern uint8_t clockPage; extern bool faceEdit;
+    if (getenv("TP_EPOCH")) pet.lastSeenEpoch = (uint32_t)strtoul(getenv("TP_EPOCH"), nullptr, 10);
+    clockOpen = true; clockPage = 4; faceEdit = true;
+    void standbyFaceSet(uint8_t); void standbyInkSet(uint8_t);
+    if (getenv("TP_FACE")) standbyFaceSet((uint8_t)atoi(getenv("TP_FACE")));
+    if (getenv("TP_INK")) standbyInkSet((uint8_t)atoi(getenv("TP_INK")));
   }
   else if (!strcmp(screen, "menu"))    menuOpen = true;
   else if (!strcmp(screen, "jukebox")) {

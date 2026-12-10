@@ -580,6 +580,7 @@ void chalTap(int16_t x, int16_t y);
 void renderRoom();                  // fork: the trainer's room
 void roomTap(int16_t x, int16_t y);
 bool roomHold(int16_t x, int16_t y);
+void faceStep(int dir);   // fork: the standby clock's face picker
 void roomRewardTick();
 bool roomBannerUp();
 void roomBannerText(char *out, size_t n);
@@ -1624,11 +1625,18 @@ void brightSetLevel(uint8_t level) {
 // key is missing (an older save), so the clock looks as it always did.
 bool gClock24 = true;
 bool gStandbyClock = true;
+uint8_t gStandbyFace = SB_FACE_DOTS;   // fork: Settings > CLOCK > STYLE (standby.h)
+uint8_t gStandbyInk = SB_INK_WHITE;
+bool faceEdit = false;   // fork: the face picker, full screen over Settings > CLOCK
 void clockPrefsLoad() {
   Preferences p;
   if (!p.begin("tamapoke", true)) return;
   gClock24 = p.getUChar("clk24", 1) != 0;
   gStandbyClock = p.getUChar("sbclk", 1) != 0;
+  gStandbyFace = p.getUChar("sbface", SB_FACE_DOTS);
+  if (gStandbyFace >= SB_FACE_COUNT) gStandbyFace = SB_FACE_DOTS;
+  gStandbyInk = p.getUChar("sbink", SB_INK_WHITE);
+  if (gStandbyInk >= SB_INK_COUNT) gStandbyInk = SB_INK_WHITE;
   p.end();
 }
 static void clockPrefPut(const char *key, bool on) {
@@ -1639,6 +1647,14 @@ static void clockPrefPut(const char *key, bool on) {
 }
 void clock24Set(bool on) { gClock24 = on; clockPrefPut("clk24", on); }
 void standbyClockSet(bool on) { gStandbyClock = on; clockPrefPut("sbclk", on); }
+static void clockPrefPutU8(const char *key, uint8_t v) {
+  Preferences p;
+  if (!p.begin("tamapoke", false)) return;
+  p.putUChar(key, v);
+  p.end();
+}
+void standbyFaceSet(uint8_t f) { gStandbyFace = f % SB_FACE_COUNT; clockPrefPutU8("sbface", gStandbyFace); }
+void standbyInkSet(uint8_t i) { gStandbyInk = i % SB_INK_COUNT; clockPrefPutU8("sbink", gStandbyInk); }
 bool swallowGesture = false; // el toque que despierta no acciona nada
 uint32_t holdStart = 0;     // pulsacion larga sobre el bicho
 uint64_t confirmUntil = 0;  // dialogo "soltar?" activo hasta este millis
@@ -2749,6 +2765,7 @@ void onSwipeV(int dir) {
     // screen out from under it. A swipe must never be able to CONFIRM a wipe,
     // only decline one.
     if (resetConfirm) { if (back) resetConfirm = false; return; }
+    if (faceEdit) { if (back) { faceEdit = false; sfxPlay(SFX_TAP); } return; }   // fork
     if (back) clockOpen = false;
     return;
   }
@@ -3256,6 +3273,7 @@ void onSwipe(int dir) {
   if (kbOpen) return;
   if (clockOpen) {
     if (resetConfirm) return;
+    if (faceEdit) { faceStep(dir < 0 ? 1 : -1); return; }   // fork: sideways changes the face
     if (dir < 0 && clockPage + 1 < CLOCK_PAGES) { clockPage++; sfxPlay(SFX_TAP); }
     else if (dir > 0 && clockPage > 0) { clockPage--; sfxPlay(SFX_TAP); }
     else sfxPlay(SFX_DENY);
@@ -5602,7 +5620,7 @@ static uint8_t *uiRimTarget(uint8_t *pages) {
     // Settings became two pages when brightness and the reset arrived; the rim
     // is how every other paged screen here works, and uiDrawRimBar() reads the
     // same table, so the second page advertises itself with no new control.
-    case SCR_CLOCK:   p = &clockPage;   n = CLOCK_PAGES; break;
+    case SCR_CLOCK:   if (!faceEdit) { p = &clockPage; n = CLOCK_PAGES; } break;   // fork: not under the face picker
     case SCR_JUKEBOX: p = &jukePage;    n = JUKE_PAGES;  break;
     case SCR_MOVEPICK: {
       uint8_t all[MOVE_COUNT];
@@ -7834,47 +7852,282 @@ static void standbyDigits(const char *t, int x, int y, int cell, uint16_t col) {
   }
 }
 
-#define STANDBY_DATE_Y 112
-#define STANDBY_TIME_Y 146
-#define STANDBY_CELL 12
-#define STANDBY_PET_GROUND 392
 #define STANDBY_INK C565(0xEC, 0xEF, 0xF4)
 #define STANDBY_DIM C565(0x8E, 0x95, 0xA6)
-// The whole screen while it is up: black, the weekday and date, the time, and
-// the creature (asleep if it is) at the bottom -- or its egg, or nothing while
-// it is out on an Adventure. Everything moves with standbyShift() each minute.
-void renderStandby() {
-  const uint32_t now = millis();
-  gfx->fillScreen(RGB565_BLACK);
-  const uint32_t e = pet.lastSeenEpoch ? pet.lastSeenEpoch : rtcEpoch();
-  int dx = 0, dy = 0;
-  standbyShift(e / 60, &dx, &dy);
-  if (e) {
-    const uint32_t day = e / 86400;
-    int yy, mm, dd;
-    standbyCivil(day, &yy, &mm, &dd);
-    char dl[32];
-    snprintf(dl, sizeof(dl), "%s  %d %s", T((StrId)(S_WD_SUN + standbyWeekday(day))), dd,
-             T((StrId)(S_MO_JAN + mm - 1)));
-    uiDrawTextCenter(CX + dx, STANDBY_DATE_Y + dy, 26, 320, UIT_MID, UIT_SMALL, dl, STANDBY_DIM);
-
-    char tt[8];
-    bool pm = false;
-    clockText(tt, sizeof(tt), (int)((e / 3600) % 24), (int)((e / 60) % 60), gClock24, &pm);
-    const int tw = standbyTextCells(tt) * STANDBY_CELL;
-    const int apw = gClock24 ? 0 : uiTextWidth(UIT_MID, "PM") + 12;
-    const int x0 = CX - (tw + apw) / 2 + dx;
-    standbyDigits(tt, x0, STANDBY_TIME_Y + dy, STANDBY_CELL, STANDBY_INK);
-    if (!gClock24)
-      uiDrawTextLeft(x0 + tw + 12, STANDBY_TIME_Y + dy + STANDBY_GLYPH_H * STANDBY_CELL - 26, 26, apw,
-                     UIT_MID, UIT_SMALL, pm ? "PM" : "AM", STANDBY_DIM);
+uint16_t standbyInkColor(uint8_t ink) {
+  switch (ink) {
+    case SB_INK_TYPE:
+      if (!pet.isEgg() && pet.speciesId >= 1 && pet.speciesId <= DEX_COUNT)
+        return lerp565(typeColor(DEX_TBL[pet.speciesId].type1), STANDBY_INK, 1, 3);
+      return STANDBY_INK;
+    case SB_INK_AMBER: return C565(0xFF, 0xB8, 0x4D);
+    case SB_INK_MINT:  return C565(0x7E, 0xF0, 0xC2);
+    case SB_INK_BLUE:  return C565(0x82, 0xBC, 0xFF);
+    case SB_INK_ROSE:  return C565(0xFF, 0x96, 0xB9);
+    default:           return STANDBY_INK;
   }
+}
+static void sbFrame(SbFrame &f, bool shift) {
+  f.now = millis();
+  f.e = pet.lastSeenEpoch ? pet.lastSeenEpoch : rtcEpoch();
+  f.have = f.e != 0;
+  f.dx = f.dy = 0;
+  if (shift) standbyShift(f.e / 60, &f.dx, &f.dy);
+  f.day = f.e / 86400;
+  f.hour = (int)((f.e / 3600) % 24);
+  f.minute = (int)((f.e / 60) % 60);
+  f.ink = standbyInkColor(gStandbyInk);
+  f.dim = gStandbyInk == SB_INK_WHITE ? STANDBY_DIM : lerp565(f.ink, RGB565_BLACK, 2, 5);
+  f.faint = lerp565(f.ink, RGB565_BLACK, 7, 8);
+}
+// "WED  9 DEC", in the language's own names
+static void sbDateLine(char *out, size_t n, const SbFrame &f) {
+  int yy, mm, dd;
+  standbyCivil(f.day, &yy, &mm, &dd);
+  snprintf(out, n, "%s  %d %s", T((StrId)(S_WD_SUN + standbyWeekday(f.day))), dd, T((StrId)(S_MO_JAN + mm - 1)));
+}
+// The time in dot digits, centred on cx, with AM / PM after it in 12 h.
+static void sbTimeDots(int cx, int y, int cell, const SbFrame &f) {
+  char tt[8];
+  bool pm = false;
+  clockText(tt, sizeof(tt), f.hour, f.minute, gClock24, &pm);
+  const bool big = cell >= 10;
+  const int tw = standbyTextCells(tt) * cell, ah = big ? 26 : 20;
+  const int apw = gClock24 ? 0 : uiTextWidth(big ? UIT_MID : UIT_SMALL, "PM") + cell;
+  const int x0 = cx - (tw + apw) / 2;
+  standbyDigits(tt, x0, y, cell, f.ink);
+  if (!gClock24)
+    uiDrawTextLeft(x0 + tw + cell, y + STANDBY_GLYPH_H * cell - ah, ah, apw, big ? UIT_MID : UIT_SMALL,
+                   UIT_TINY, pm ? "PM" : "AM", f.dim);
+}
+// The creature (asleep if it is), or its egg, or nobody while it is away.
+static void sbCreature(int cx, int ground, uint8_t scale, uint16_t zoom, uint16_t maxPx, uint8_t act, uint32_t now) {
   if (pet.isEgg()) {
-    drawMap(SPR_EGG, SPRITE_H, CX - 16 * 3 + dx, STANDBY_PET_GROUND - 32 * 3 + dy, 3, false);
-  } else if (pmd.loaded && !pet.advActive(advNow())) {
-    const uint8_t act = (pet.sleeping && pmd.has(PMD_SLEEP)) ? PMD_SLEEP : PMD_IDLE;
-    drawPmdActZ(pmd, act, CX + dx, STANDBY_PET_GROUND + dy, now, true, false, 3, 100, 0);
+    const int s = scale * zoom / 100;
+    drawMap(SPR_EGG, SPRITE_H, cx - 16 * s, ground - 32 * s, s, false);
+    return;
   }
+  if (!pmd.loaded || pet.advActive(advNow())) return;
+  uint8_t a = (pet.sleeping && pmd.has(PMD_SLEEP)) ? PMD_SLEEP : act;
+  if (!pmd.has(a)) a = PMD_IDLE;
+  drawPmdActZ(pmd, a, cx, ground, now, true, false, scale, zoom, maxPx);
+}
+static inline int sbPolarX(int cx, float deg, int r) { return cx + (int)lroundf(sinf(deg * 0.0174533f) * r); }
+static inline int sbPolarY(int cy, float deg, int r) { return cy - (int)lroundf(cosf(deg * 0.0174533f) * r); }
+// A hand: a thick line with round ends.
+static void sbHand(int x0, int y0, int x1, int y1, int w, uint16_t c) {
+  const float vx = (float)(x1 - x0), vy = (float)(y1 - y0), len = sqrtf(vx * vx + vy * vy);
+  if (len < 1) return;
+  const int nx = (int)lroundf(-vy / len * w / 2), ny = (int)lroundf(vx / len * w / 2);
+  gfx->fillTriangle(x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, c);
+  gfx->fillTriangle(x0 + nx, y0 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, c);
+  gfx->fillCircle(x0, y0, w / 2, c);
+  gfx->fillCircle(x1, y1, w / 2, c);
+}
+
+// DOTS: the first face.
+static void sbFaceDots(const SbFrame &f) {
+  if (f.have) {
+    char dl[32];
+    sbDateLine(dl, sizeof(dl), f);
+    uiDrawTextCenter(CX + f.dx, 112 + f.dy, 26, 320, UIT_MID, UIT_SMALL, dl, f.dim);
+    sbTimeDots(CX + f.dx, 146 + f.dy, 12, f);
+  }
+  sbCreature(CX + f.dx, 380 + f.dy, 3, 100, 0, PMD_IDLE, f.now);
+}
+
+// DIAL: the round screen is the dial. Sixty ticks round the rim (the quarters
+// biggest), the weekday and day under 12, the creature below the middle, and
+// the hands over everything so the time always reads.
+static void sbFaceDial(const SbFrame &f) {
+  const int cx = CX + f.dx, cy = CY + f.dy;
+  for (int i = 0; i < 60; i++) {
+    const int x = sbPolarX(cx, i * 6.0f, 212), y = sbPolarY(cy, i * 6.0f, 212);
+    if (i % 15 == 0) gfx->fillCircle(x, y, 6, f.ink);
+    else if (i % 5 == 0) gfx->fillCircle(x, y, 4, f.dim);
+    else gfx->fillCircle(x, y, 1, f.faint);
+  }
+  sbCreature(cx, cy + 168, 3, 100, 0, PMD_IDLE, f.now);
+  if (!f.have) return;
+  {
+    int yy, mm, dd;
+    standbyCivil(f.day, &yy, &mm, &dd);
+    char b[24];
+    snprintf(b, sizeof(b), "%s %d", T((StrId)(S_WD_SUN + standbyWeekday(f.day))), dd);
+    uiDrawTextCenter(cx, cy - 132, 24, 200, UIT_SMALL, UIT_TINY, b, f.dim);
+  }
+  int hd, md;
+  standbyHandsDeg(f.hour, f.minute, &hd, &md);
+  sbHand(sbPolarX(cx, md + 180.0f, 20), sbPolarY(cy, md + 180.0f, 20), sbPolarX(cx, md, 176), sbPolarY(cy, md, 176), 7, f.ink);
+  sbHand(cx, cy, sbPolarX(cx, hd, 112), sbPolarY(cy, hd, 112), 13, f.ink);
+  gfx->fillCircle(cx, cy, 10, f.ink);
+  gfx->fillCircle(cx, cy, 4, RGB565_BLACK);
+}
+
+// ORBIT: a ring of sixty minutes, the passed ones lit, and the creature walking
+// it -- one step a minute, so it is the minute hand (and never sits still on
+// the same pixels). The time and the date in the middle.
+static void sbFaceOrbit(const SbFrame &f) {
+  const int cx = CX + f.dx, cy = CY + f.dy, R = 176;
+  const int m = f.have ? f.minute : 0;
+  for (int i = 0; i < 60; i++) {
+    const int x = sbPolarX(cx, i * 6.0f, R), y = sbPolarY(cy, i * 6.0f, R);
+    const bool past = i <= m, major = i % 5 == 0;
+    gfx->fillCircle(x, y, major ? (past ? 4 : 2) : (past ? 2 : 1), past ? (major ? f.ink : f.dim) : f.faint);
+  }
+  if (f.have) {
+    sbTimeDots(cx, cy - 52, 10, f);
+    char dl[32];
+    sbDateLine(dl, sizeof(dl), f);
+    uiDrawTextCenter(cx, cy + 34, 24, 240, UIT_SMALL, UIT_TINY, dl, f.dim);
+  }
+  // on the ring, its middle on the line; facing the way it walks (clockwise)
+  const int px = sbPolarX(cx, m * 6.0f, R), py = sbPolarY(cy, m * 6.0f, R);
+  const uint8_t walk = (m < 15 || m >= 45) ? PMD_WALKR : PMD_WALKL;
+  sbCreature(px, py + 34, 2, 100, 0, walk, f.now);
+}
+
+// SKY: a horizon, the creature standing on it, and over it the sun by day (6:00
+// to 18:00) or the moon and a few stars by night, along a dotted arc, rising on
+// the left and setting on the right. The time under the horizon.
+static void sbFaceSky(const SbFrame &f) {
+  const int cx = CX + f.dx, hy = CY + 70 + f.dy, R = 182;
+  int pmil = 500;
+  const bool day = f.have ? standbySkyPos(f.hour, f.minute, &pmil) : true;
+  if (!day) {   // the same stars every night: a fixed little generator
+    uint32_t s = 0x2545F491u;
+    for (int i = 0; i < 30; i++) {
+      s = s * 1664525u + 1013904223u;
+      const int sx = (int)(s >> 8) % 400 - 200, sy = (int)(s >> 20) % 200 + 20;
+      if (sx * sx + (hy - sy - CY) * (hy - sy - CY) > 205 * 205) continue;
+      gfx->fillRect(cx + sx, hy - sy, (i % 4) ? 1 : 2, (i % 4) ? 1 : 2, (i % 3) ? f.faint : f.dim);
+    }
+  }
+  for (int a = 0; a <= 180; a += 12)   // the path
+    gfx->fillCircle(cx - (int)lroundf(cosf(a * 0.0174533f) * R), hy - (int)lroundf(sinf(a * 0.0174533f) * R), 1, f.faint);
+  const float th = 3.14159f * pmil / 1000.0f;
+  const int bx = cx - (int)lroundf(cosf(th) * R), by = hy - (int)lroundf(sinf(th) * R);
+  if (day) {
+    const uint16_t sun = C565(0xFF, 0xC4, 0x57), ray = C565(0x9C, 0x74, 0x30);
+    for (int k = 0; k < 8; k++)
+      gfx->drawLine(sbPolarX(bx, k * 45.0f, 23), sbPolarY(by, k * 45.0f, 23), sbPolarX(bx, k * 45.0f, 29), sbPolarY(by, k * 45.0f, 29), ray);
+    gfx->fillCircle(bx, by, 16, sun);
+  } else {
+    gfx->fillCircle(bx, by, 15, C565(0xE2, 0xE6, 0xEE));
+    gfx->fillCircle(bx + 7, by - 5, 13, RGB565_BLACK);   // a crescent
+  }
+  {
+    const int half = uiSafeHalfWidthFor(hy, hy + 1) - 6;
+    gfx->drawFastHLine(cx - half, hy, 2 * half, f.dim);
+    for (int x = cx - half + 10; x < cx + half - 10; x += 22) gfx->drawFastHLine(x, hy + 7, 8, f.faint);
+  }
+  sbCreature(cx, hy, 3, 100, 0, PMD_IDLE, f.now);
+  if (f.have) {
+    sbTimeDots(cx, hy + 22, 8, f);
+    char dl[32];
+    sbDateLine(dl, sizeof(dl), f);
+    uiDrawTextCenter(cx, hy + 88, 22, 240, UIT_SMALL, UIT_TINY, dl, f.dim);
+  }
+}
+
+// LCD: seven-segment digits over the ghosts of their unlit segments, like an
+// old handheld's screen; AM / PM as two indicators, the weekdays in a row with
+// today lit, and the creature below.
+static void sbSeg7(int x, int y, int w, int h, int t, uint8_t bits, uint16_t on, uint16_t off) {
+  const int r = t / 3, vh = h / 2 - 3 * t / 2 - 2;
+  const int rects[7][4] = {
+    { x + t, y, w - 2 * t, t },                                  // a
+    { x + w - t, y + t + 1, t, vh },                             // b
+    { x + w - t, y + h / 2 + t / 2 + 1, t, vh },                 // c
+    { x + t, y + h - t, w - 2 * t, t },                          // d
+    { x, y + h / 2 + t / 2 + 1, t, vh },                         // e
+    { x, y + t + 1, t, vh },                                     // f
+    { x + t, y + h / 2 - t / 2, w - 2 * t, t },                  // g
+  };
+  for (int s = 0; s < 7; s++)
+    gfx->fillRoundRect(rects[s][0], rects[s][1], rects[s][2], rects[s][3], r, (bits >> s) & 1 ? on : off);
+}
+static void sbFaceLcd(const SbFrame &f) {
+  const int cx = CX + f.dx, cy = CY + f.dy;
+  // the weekdays, today lit
+  {
+    const int wd = f.have ? standbyWeekday(f.day) : -1, step = 52;
+    uint8_t tier = UIT_SMALL;   // one size for all seven, the largest they all fit
+    for (int d = 0; d < 7; d++)
+      while (tier > UIT_MICRO && uiTextWidth(tier, T((StrId)(S_WD_SUN + d))) > step - 6) tier--;
+    for (int d = 0; d < 7; d++)
+      uiDrawTextCenter(cx + (d - 3) * step, cy - 136, 20, step - 4, tier, UIT_MICRO,
+                       T((StrId)(S_WD_SUN + d)), d == wd ? f.ink : f.faint);
+  }
+  char tt[8] = "88:88";
+  bool pm = false;
+  if (f.have) {
+    char raw[8];
+    clockText(raw, sizeof(raw), f.hour, f.minute, gClock24, &pm);
+    snprintf(tt, sizeof(tt), "%5s", raw);   // 12 h's "1:05" keeps the first digit's place, blank
+  }
+  const int w = 54, h = 100, t = 11, gap = 13, colW = 12;
+  const int ind = gClock24 ? 0 : 40;
+  const int tw = 4 * w + colW + 4 * gap;
+  int x = cx - (tw + ind) / 2 + ind;
+  const int y = cy - 92;
+  if (!gClock24) {
+    uiDrawTextCenter(x - ind / 2 - 4, y + 10, 20, 40, UIT_SMALL, UIT_MICRO, "AM", f.have && !pm ? f.ink : f.faint);
+    uiDrawTextCenter(x - ind / 2 - 4, y + h - 30, 20, 40, UIT_SMALL, UIT_MICRO, "PM", f.have && pm ? f.ink : f.faint);
+  }
+  for (const char *c = tt; *c; c++) {
+    if (*c == ':') {
+      const uint16_t cc = f.have ? f.ink : f.faint;
+      gfx->fillRoundRect(x, y + h / 3 - colW / 2, colW, colW, 3, cc);
+      gfx->fillRoundRect(x, y + 2 * h / 3 - colW / 2, colW, colW, 3, cc);
+      x += colW + gap;
+      continue;
+    }
+    const uint8_t bits = (*c >= '0' && *c <= '9' && f.have) ? STANDBY_SEG7[*c - '0'] : 0;
+    sbSeg7(x, y, w, h, t, bits, f.ink, f.faint);
+    x += w + gap;
+  }
+  if (f.have) {
+    int yy, mm, dd;
+    standbyCivil(f.day, &yy, &mm, &dd);
+    char b[24];
+    snprintf(b, sizeof(b), "%d %s %d", dd, T((StrId)(S_MO_JAN + mm - 1)), yy);
+    uiDrawTextCenter(cx, y + h + 16, 22, 240, UIT_SMALL, UIT_TINY, b, f.dim);
+  }
+  sbCreature(cx, cy + 160, 3, 100, 0, PMD_IDLE, f.now);
+}
+
+// PORTRAIT: the creature as big as it will go, the time small above it and the
+// date under its feet.
+static void sbFacePortrait(const SbFrame &f) {
+  const int cx = CX + f.dx;
+  if (f.have) sbTimeDots(cx, 50 + f.dy, 7, f);
+  sbCreature(cx, 358 + f.dy, pet.isEgg() ? 5 : 4, pet.isEgg() ? 100 : 200, 264, PMD_IDLE, f.now);
+  if (f.have) {
+    char dl[32];
+    sbDateLine(dl, sizeof(dl), f);
+    uiDrawTextCenter(cx, 368 + f.dy, 22, 260, UIT_SMALL, UIT_TINY, dl, f.dim);
+  }
+}
+
+// The face chosen in Settings > CLOCK > STYLE, on black. shift: the minute's
+// burn-in shift (off in the picker, so it stays still while you choose).
+void renderStandbyFace(bool shift) {
+  SbFrame f;
+  sbFrame(f, shift);
+  gfx->fillScreen(RGB565_BLACK);
+  switch (gStandbyFace) {
+    case SB_FACE_DIAL:     sbFaceDial(f); break;
+    case SB_FACE_ORBIT:    sbFaceOrbit(f); break;
+    case SB_FACE_SKY:      sbFaceSky(f); break;
+    case SB_FACE_LCD:      sbFaceLcd(f); break;
+    case SB_FACE_PORTRAIT: sbFacePortrait(f); break;
+    default:               sbFaceDots(f); break;
+  }
+}
+// The whole screen while it is up. Everything moves with standbyShift() each minute.
+void renderStandby() {
+  renderStandbyFace(true);
   gfx->flush();
 }
 
@@ -8524,6 +8777,7 @@ void renderGame() {
 // no hay que gestionar zona horaria. Preserva el dia (no rompe racha/edad).
 
 void openClock() {
+  faceEdit = false;
   uint32_t e = pet.lastSeenEpoch ? pet.lastSeenEpoch : rtcEpoch();
   clockH = (e / 3600) % 24;
   clockM = (e / 60) % 60;
@@ -8994,14 +9248,13 @@ void themeTap(int16_t x, int16_t y) {
 }
 
 // ---------- page 5: CLOCK (fork) ----------
-// The time in 24 h or 12 h, the standby clock on or off (standby.h), and a
-// preview of the standby clock's digits in the format chosen. Both rows are
-// switches: a tap flips them, at once, like everything off the time page.
+// The time in 24 h or 12 h, the standby clock on or off (standby.h), and its
+// STYLE. The first two rows are switches: a tap flips them, at once, like
+// everything off the time page. STYLE opens the face picker: the standby clock
+// itself, full screen, live, with < > for the face and a COLOUR button.
 #define CLKSET_ROW_Y(i) (96 + (i) * (UI_TAP_MIN + 18))
 #define CLKSET_ROW_H UI_TAP_MIN
-#define CLKSET_HINT_Y 214
-#define CLKSET_PREVIEW_Y 276
-#define CLKSET_PREVIEW_CELL 6
+#define CLKSET_HINT_Y 284
 int uiClockSetRowY(int i) { return CLKSET_ROW_Y(i) + CLKSET_ROW_H / 2; }
 static void clockSetRowRect(int i, int *rx, int *rw) { gameToggleRect(CLKSET_ROW_Y(i), CLKSET_ROW_H, rx, rw); }
 // A switch row: its label on the left, its value on the right, filled while on.
@@ -9019,7 +9272,6 @@ static void drawSwitchRow(int y, int rx, int rw, const char *lbl, const char *va
     uiDrawTextCenter(CX, y, CLKSET_ROW_H, rw - 16, UIT_SMALL, UIT_TINY, comb, ink);
   }
 }
-static void standbyDigits(const char *t, int x, int y, int cell, uint16_t col);
 void renderClockFormat() {
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(3);
@@ -9030,36 +9282,104 @@ void renderClockFormat() {
   drawSwitchRow(CLKSET_ROW_Y(0), rx, rw, T(S_CLK_FORMAT), gClock24 ? "24 H" : "12 H", gClock24);
   clockSetRowRect(1, &rx, &rw);
   drawSwitchRow(CLKSET_ROW_Y(1), rx, rw, T(S_STANDBY), T(gStandbyClock ? S_YES : S_NO), gStandbyClock);
+  clockSetRowRect(2, &rx, &rw);
+  {
+    char v[32];
+    snprintf(v, sizeof(v), "%s >", T((StrId)(S_SBF_DOTS + gStandbyFace)));
+    drawSwitchRow(CLKSET_ROW_Y(2), rx, rw, T(S_SB_STYLE), v, false);
+    // the ink, as a dot before the face's name
+    const int dx = rx + rw - 14 - uiTextWidth(UIT_SMALL, v) - 16;
+    if (dx > rx + uiTextWidth(UIT_SMALL, T(S_SB_STYLE)) + 30) {
+      gfx->fillCircle(dx, CLKSET_ROW_Y(2) + CLKSET_ROW_H / 2, 8, standbyInkColor(gStandbyInk));
+      gfx->drawCircle(dx, CLKSET_ROW_Y(2) + CLKSET_ROW_H / 2, 8, UI_INK);
+    }
+  }
   uiDrawTextCenter(CX, CLKSET_HINT_Y, 20, 330, UIT_SMALL, UIT_TINY, T(S_STANDBY_HINT1), UI_INK_SOFT);
   uiDrawTextCenter(CX, CLKSET_HINT_Y + 24, 20, 330, UIT_SMALL, UIT_TINY, T(S_STANDBY_HINT2), UI_INK_SOFT);
-  // the preview: now, in the standby clock's own digits, on its own black
-  const uint32_t e = pet.lastSeenEpoch ? pet.lastSeenEpoch : rtcEpoch();
-  char tt[8];
-  bool pm = false;
-  clockText(tt, sizeof(tt), (int)((e / 3600) % 24), (int)((e / 60) % 60), gClock24, &pm);
-  const int cell = CLKSET_PREVIEW_CELL, tw = standbyTextCells(tt) * cell;
-  const int apw = gClock24 ? 0 : uiTextWidth(UIT_SMALL, "PM") + 8;
-  const int bw = tw + apw + 32, bh = STANDBY_GLYPH_H * cell + 20;
-  gfx->fillRoundRect(CX - bw / 2, CLKSET_PREVIEW_Y - 10, bw, bh, 12, RGB565_BLACK);
-  const int x0 = CX - (tw + apw) / 2;
-  standbyDigits(tt, x0, CLKSET_PREVIEW_Y, cell, UI_WHITE);
-  if (!gClock24)
-    uiDrawTextLeft(x0 + tw + 8, CLKSET_PREVIEW_Y + STANDBY_GLYPH_H * cell - 18, 18, apw, UIT_SMALL, UIT_TINY,
-                   pm ? "PM" : "AM", UI_WHITE);
 }
 void clockFormatTap(int16_t x, int16_t y) {
-  for (int i = 0; i < 2; i++) {
+  for (int i = 0; i < 3; i++) {
     int rx, rw;
     clockSetRowRect(i, &rx, &rw);
     if (y < CLKSET_ROW_Y(i) || y > CLKSET_ROW_Y(i) + CLKSET_ROW_H || x < rx || x > rx + rw) continue;
     if (i == 0) clock24Set(!gClock24);
-    else standbyClockSet(!gStandbyClock);
+    else if (i == 1) standbyClockSet(!gStandbyClock);
+    else faceEdit = true;
     sfxPlay(SFX_TAP);
     return;
   }
 }
 
+// The face picker: the standby clock as it will look (held still), with the
+// face's name and n/6 at the top, < > at the sides (or swipe sideways), and
+// COLOUR and DONE at the bottom. Down backs out, like DONE.
+#define SBP_PILL_Y 24
+#define SBP_PILL_H 38
+#define SBP_ARROW_X 46
+#define SBP_ARROW_R 26
+#define SBP_BTN_Y 392
+#define SBP_BTN_H UI_TAP_MIN
+#define SBP_BTN_W 104
+#define SBP_BTN_GAP 8
+#define SBP_PANEL C565(0x22, 0x25, 0x2C)
+#define SBP_EDGE C565(0x6A, 0x70, 0x7E)
+int uiFacePickArrowX(int dir) { return dir < 0 ? SBP_ARROW_X : 2 * CX - SBP_ARROW_X; }
+int uiFacePickBtnX(int which) { return which == 0 ? CX - SBP_BTN_GAP / 2 - SBP_BTN_W / 2 : CX + SBP_BTN_GAP / 2 + SBP_BTN_W / 2; }
+int uiFacePickBtnY() { return SBP_BTN_Y + SBP_BTN_H / 2; }
+static void sbpButton(int x, int y, int w, int h, const char *label, uint16_t fill, uint16_t ink) {
+  gfx->fillRoundRect(x, y, w, h, h / 2, fill);
+  gfx->drawRoundRect(x, y, w, h, h / 2, SBP_EDGE);
+  uiDrawTextCenter(x + w / 2, y, h, w - 16, UIT_SMALL, UIT_MICRO, label, ink);
+}
+void renderFacePicker() {
+  renderStandbyFace(false);
+  {
+    char b[32];
+    snprintf(b, sizeof(b), "%s  %u/%u", T((StrId)(S_SBF_DOTS + gStandbyFace)), (unsigned)(gStandbyFace + 1),
+             (unsigned)SB_FACE_COUNT);
+    int w = uiTextWidth(UIT_SMALL, b) + 32;
+    if (w > 200) w = 200;
+    sbpButton(CX - w / 2, SBP_PILL_Y, w, SBP_PILL_H, b, SBP_PANEL, UI_WHITE);
+  }
+  for (int d = -1; d <= 1; d += 2) {
+    const int ax = uiFacePickArrowX(d);
+    gfx->fillCircle(ax, CY, SBP_ARROW_R, SBP_PANEL);
+    gfx->drawCircle(ax, CY, SBP_ARROW_R, SBP_EDGE);
+    uiDrawTextCenter(ax, CY - 12, 24, 40, UIT_MID, UIT_SMALL, d < 0 ? "<" : ">", UI_WHITE);
+  }
+  // COLOUR: its name, on a chip of the ink itself
+  {
+    const int x = CX - SBP_BTN_GAP / 2 - SBP_BTN_W;
+    const uint16_t ink = standbyInkColor(gStandbyInk);
+    sbpButton(x, SBP_BTN_Y, SBP_BTN_W, SBP_BTN_H, "", SBP_PANEL, UI_WHITE);
+    gfx->fillCircle(x + 22, SBP_BTN_Y + SBP_BTN_H / 2, 9, ink);
+    uiDrawTextCenter(x + 22 + (SBP_BTN_W - 22) / 2, SBP_BTN_Y, SBP_BTN_H, SBP_BTN_W - 40, UIT_SMALL, UIT_MICRO,
+                     T((StrId)(S_SBI_WHITE + gStandbyInk)), UI_WHITE);
+  }
+  sbpButton(CX + SBP_BTN_GAP / 2, SBP_BTN_Y, SBP_BTN_W, SBP_BTN_H, T(S_ROOM_DONE), UI_ACCENT, UI_WHITE);
+}
+void faceStep(int dir) {
+  standbyFaceSet((uint8_t)((gStandbyFace + SB_FACE_COUNT + dir) % SB_FACE_COUNT));
+  sfxPlay(SFX_TAP);
+}
+void facePickTap(int16_t x, int16_t y) {
+  for (int d = -1; d <= 1; d += 2) {
+    const int dx = x - uiFacePickArrowX(d), dy = y - CY;
+    if (dx * dx + dy * dy <= 40 * 40) { faceStep(d); return; }
+  }
+  if (y >= SBP_PILL_Y - 6 && y <= SBP_PILL_Y + SBP_PILL_H + 6 && x > CX - 110 && x < CX + 110) { faceStep(1); return; }
+  if (y >= SBP_BTN_Y - 4 && y <= SBP_BTN_Y + SBP_BTN_H + 4) {
+    if (x >= CX - SBP_BTN_GAP / 2 - SBP_BTN_W && x < CX) {
+      standbyInkSet((uint8_t)((gStandbyInk + 1) % SB_INK_COUNT));
+      sfxPlay(SFX_TAP);
+      return;
+    }
+    if (x >= CX && x <= CX + SBP_BTN_GAP / 2 + SBP_BTN_W) { faceEdit = false; sfxPlay(SFX_TAP); return; }
+  }
+}
+
 void renderClock() {
+  if (faceEdit) { renderFacePicker(); gfx->flush(); return; }   // fork: full screen
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
   if (clockPage == 0) renderClockOptions();
@@ -9122,6 +9442,7 @@ void renderClock() {
 }
 
 void clockTap(int16_t x, int16_t y) {
+  if (faceEdit) { facePickTap(x, y); return; }   // fork: the face picker is the whole screen
   // MODAL FIRST. The confirm covers the rows underneath it, and its NO button
   // sits over the reset row -- so with the rows tested first, declining the wipe
   // would re-open the very dialog it was declining.

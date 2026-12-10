@@ -274,6 +274,8 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_WD_SUN, S_WD_MON, S_WD_TUE, S_WD_WED, S_WD_THU, S_WD_FRI, S_WD_SAT,   // fork: the standby clock's date
   S_MO_JAN, S_MO_FEB, S_MO_MAR, S_MO_APR, S_MO_MAY, S_MO_JUN, S_MO_JUL, S_MO_AUG, S_MO_SEP, S_MO_OCT, S_MO_NOV, S_MO_DEC,
   S_CLK_TITLE, S_CLK_FORMAT, S_STANDBY, S_STANDBY_HINT1, S_STANDBY_HINT2,   // fork: Settings > CLOCK
+  S_SB_STYLE, S_SB_COLOUR, S_SBF_DOTS, S_SBF_DIAL, S_SBF_ORBIT, S_SBF_SKY, S_SBF_LCD, S_SBF_PORTRAIT,   // fork: the standby clock's faces
+  S_SBI_WHITE, S_SBI_TYPE, S_SBI_AMBER, S_SBI_MINT, S_SBI_BLUE, S_SBI_ROSE,   // and inks
   STR_COUNT
 };
 

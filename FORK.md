@@ -382,10 +382,32 @@ eperdeme; features live on their own branches and are merged in from there.
     else. Never on battery, never over another screen, a ceremony, an
     evolution or an open dialog.
   - **Settings > CLOCK** (page 5): TIME FORMAT (24 H or 12 H, for the standby
-    clock and the SET TIME page) and STANDBY CLOCK (on or off), with a preview
-    of the digits. Both start on (24 H), saved as `clk24` and `sbclk`.
-    `standby_test` pins the 12 h edge cases, the calendar, when it comes up
-    and when it does not, the touch and the settings.
+    clock and the SET TIME page), STANDBY CLOCK (on or off) and STYLE. The
+    first two start on (24 H), saved as `clk24` and `sbclk`.
+  - **STYLE** opens the face picker: the standby clock itself, full screen and
+    live, with its name and n/6 on top, < > at the sides (or swipe sideways;
+    the rim does not page Settings under it), and COLOUR and DONE at the
+    bottom (or swipe down). Six faces, each with the creature in it:
+    - DOTS: the first face, dot digits with the date over them.
+    - DIAL: the round screen is the dial: sixty ticks round the rim, the
+      weekday and day under 12, the creature below the middle and the hands
+      over it.
+    - ORBIT: a ring of sixty minutes, the past ones lit, and the creature
+      walking round it a step a minute (it is the minute hand); the time and
+      date in the middle.
+    - SKY: a horizon with the creature on it; the sun crosses a dotted arc
+      from 6:00 to 18:00, then the moon and a few stars; the time below.
+    - LCD: seven-segment digits over their unlit ghosts, AM / PM as two
+      indicators in 12 h, the weekdays in a row with today lit.
+    - PORTRAIT: the creature as big as it goes, the time small above.
+    Six inks: WHITE, TYPE (the creature's first type's colour; white for an
+    egg), AMBER, MINT, BLUE and ROSE; dim and faint shades of it do the date
+    and unlit parts. Saved as `sbface` and `sbink` (by number: append-only;
+    an unknown number reads as DOTS in white).
+  - `standby_test` pins the 12 h edge cases, the calendar, the hands, the sun
+    and moon, the segments, when it comes up and when it does not, the touch,
+    every face in every way (drawn, distinct, inked, with an egg), the picker
+    and the settings.
 - **Console commands**
   - `FLIP`, `FLIP 0`, `FLIP 1`: toggle or set the display flip (saved).
   - `FISHLOG`, `FISHLOG 0`, `FISHLOG 1`: print what fishing's motion sensor

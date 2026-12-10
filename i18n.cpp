@@ -59,7 +59,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "VENTANA", "ZOCALO", "MANTEN PARA DECORAR",
     "AMIGOS", "FIJA 2 - LOS DEMAS ROTAN CADA DIA", "FIJADO", "HOY", "QUITA UNO PRIMERO", "AUN NO HAY EQUIPO", "MEDALLAS DE %s %u/%u", "VENCE AL CAMPEON DE %s", "CAMPEON DE %s EN DIFICIL", "GANA UNA REVANCHA EN %s", "MEJOR RACHA %u/%u DIAS", "RACHA EN LA TORRE %u/%u", "RETOS SEMANALES %u/%u", "MEDALLAS %u/%u", "ESPECIES EN LA DEX %u/%u", "AVENTURAS %u/%u", "CRIADOS DE HUEVO %u/%u",
     "DOM", "LUN", "MAR", "MIE", "JUE", "VIE", "SAB", "ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC",
-    "RELOJ", "FORMATO DE HORA", "RELOJ EN REPOSO", "Enchufado y sin tocar 90 s", "Un toque trae a tu companero",},
+    "RELOJ", "FORMATO DE HORA", "RELOJ EN REPOSO", "Enchufado y sin tocar 90 s", "Un toque trae a tu companero",
+    "ESTILO", "COLOR", "PUNTOS", "ESFERA", "ORBITA", "CIELO", "LCD", "RETRATO", "BLANCO", "TIPO", "AMBAR", "MENTA", "AZUL", "ROSA",},
   // ---------------- EN ----------------
   {
     "Evolving!", "Yum yum!", "It likes it!", "It's hungry!", "Needs a bath!",
@@ -111,7 +112,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "WINDOW", "WALL TRIM", "HOLD TO DECORATE",
     "FRIENDS", "PIN 2 TO STAY - OTHERS ROTATE DAILY", "PINNED", "TODAY", "UNPIN ONE FIRST", "NO PARTY MEMBERS YET", "%s BADGES %u/%u", "BEAT THE %s CHAMPION", "%s CHAMPION ON HARD", "WIN A %s REMATCH", "BEST CARE STREAK %u/%u DAYS", "TOWER STREAK %u/%u", "WEEKLY WINS %u/%u", "MEDALS %u/%u", "SPECIES IN DEX %u/%u", "ADVENTURE TRIPS %u/%u", "RAISED FROM EGGS %u/%u",
     "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT", "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
-    "CLOCK", "TIME FORMAT", "STANDBY CLOCK", "Plugged in, untouched for 90 s", "A touch brings your pet back",},
+    "CLOCK", "TIME FORMAT", "STANDBY CLOCK", "Plugged in, untouched for 90 s", "A touch brings your pet back",
+    "STYLE", "COLOUR", "DOTS", "DIAL", "ORBIT", "SKY", "LCD", "PORTRAIT", "WHITE", "TYPE", "AMBER", "MINT", "BLUE", "ROSE",},
   // ---------------- FR ----------------
   {
     "Il evolue!", "Miam miam!", "Il aime ca!", "Il a faim!", "Besoin d'un bain!",
@@ -162,7 +164,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "FENETRE", "LAMBRIS", "MAINTIENS POUR DECORER",
     "AMIS", "EPINGLE 2 - LES AUTRES TOURNENT", "EPINGLE", "AUJOURD HUI", "RETIRE-EN UN D ABORD", "PAS ENCORE D EQUIPE", "BADGES %s %u/%u", "BATS LE MAITRE DE %s", "MAITRE DE %s EN DIFFICILE", "GAGNE UNE REVANCHE A %s", "MEILLEURE SERIE %u/%u JOURS", "SERIE A LA TOUR %u/%u", "DEFIS HEBDO %u/%u", "MEDAILLES %u/%u", "ESPECES DU DEX %u/%u", "AVENTURES %u/%u", "NES D UN OEUF %u/%u",
     "DIM", "LUN", "MAR", "MER", "JEU", "VEN", "SAM", "JANV", "FEVR", "MARS", "AVR", "MAI", "JUIN", "JUIL", "AOUT", "SEPT", "OCT", "NOV", "DEC",
-    "HORLOGE", "FORMAT DE L HEURE", "HORLOGE EN VEILLE", "Branche, sans toucher 90 s", "Une touche ramene ton compagnon",},
+    "HORLOGE", "FORMAT DE L HEURE", "HORLOGE EN VEILLE", "Branche, sans toucher 90 s", "Une touche ramene ton compagnon",
+    "STYLE", "COULEUR", "POINTS", "CADRAN", "ORBITE", "CIEL", "LCD", "PORTRAIT", "BLANC", "TYPE", "AMBRE", "MENTHE", "BLEU", "ROSE",},
   // ---------------- DE ----------------
   {
     "Entwickelt sich!", "Mampf mampf!", "Gefaellt ihm!", "Hat Hunger!", "Braucht ein Bad!",
@@ -213,7 +216,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "FENSTER", "SOCKEL", "HALTEN ZUM DEKORIEREN",
     "FREUNDE", "2 ANHEFTEN - DER REST WECHSELT", "ANGEHEFTET", "HEUTE", "ERST EINEN LOSEN", "NOCH KEIN TEAM", "%s-ORDEN %u/%u", "BESIEGE DEN %s-CHAMP", "%s-CHAMP AUF SCHWER", "GEWINN EINE REVANCHE IN %s", "BESTE SERIE %u/%u TAGE", "TURM-SERIE %u/%u", "WOCHENSIEGE %u/%u", "MEDAILLEN %u/%u", "ARTEN IM DEX %u/%u", "ABENTEUER %u/%u", "AUS EIERN %u/%u",
     "SO", "MO", "DI", "MI", "DO", "FR", "SA", "JAN", "FEB", "MAR", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEZ",
-    "UHR", "ZEITFORMAT", "STANDBY-UHR", "Am Strom, 90 s unberuehrt", "Antippen holt dein Wesen zurueck",},
+    "UHR", "ZEITFORMAT", "STANDBY-UHR", "Am Strom, 90 s unberuehrt", "Antippen holt dein Wesen zurueck",
+    "STIL", "FARBE", "PUNKTE", "ZEIGER", "ORBIT", "HIMMEL", "LCD", "PORTRAET", "WEISS", "TYP", "BERNSTEIN", "MINZE", "BLAU", "ROSA",},
   // ---------------- IT ----------------
   {
     "Si evolve!", "Gnam gnam!", "Gli piace!", "Ha fame!", "Vuole un bagno!",
@@ -264,7 +268,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "FINESTRA", "ZOCCOLO", "TIENI PREMUTO PER ARREDARE",
     "AMICI", "FISSANE 2 - GLI ALTRI A TURNO", "FISSATO", "OGGI", "TOGLINE UNO PRIMA", "ANCORA NESSUNA SQUADRA", "MEDAGLIE %s %u/%u", "BATTI IL CAMPIONE DI %s", "CAMPIONE DI %s IN DIFFICILE", "VINCI UNA RIVINCITA A %s", "SERIE MIGLIORE %u/%u GIORNI", "SERIE NELLA TORRE %u/%u", "SFIDE SETTIMANALI %u/%u", "MEDAGLIE %u/%u", "SPECIE NEL DEX %u/%u", "AVVENTURE %u/%u", "NATI DA UOVA %u/%u",
     "DOM", "LUN", "MAR", "MER", "GIO", "VEN", "SAB", "GEN", "FEB", "MAR", "APR", "MAG", "GIU", "LUG", "AGO", "SET", "OTT", "NOV", "DIC",
-    "OROLOGIO", "FORMATO ORA", "OROLOGIO A RIPOSO", "In carica, non toccato 90 s", "Un tocco riporta il compagno",},
+    "OROLOGIO", "FORMATO ORA", "OROLOGIO A RIPOSO", "In carica, non toccato 90 s", "Un tocco riporta il compagno",
+    "STILE", "COLORE", "PUNTI", "QUADRANTE", "ORBITA", "CIELO", "LCD", "RITRATTO", "BIANCO", "TIPO", "AMBRA", "MENTA", "BLU", "ROSA",},
   // ---------------- PT ----------------
   {
     "Evoluindo!", "Nham nham!", "Ele gosta!", "Esta com fome!", "Precisa de banho!",
@@ -315,7 +320,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "JANELA", "RODAPE", "SEGURE PARA DECORAR",
     "AMIGOS", "FIXE 2 - OS OUTROS REVEZAM", "FIXADO", "HOJE", "SOLTE UM PRIMEIRO", "AINDA SEM EQUIPE", "INSIGNIAS %s %u/%u", "VENCA O CAMPEAO DE %s", "CAMPEAO DE %s NO DIFICIL", "VENCA UMA REVANCHE EM %s", "MELHOR SEQUENCIA %u/%u DIAS", "SEQUENCIA NA TORRE %u/%u", "DESAFIOS SEMANAIS %u/%u", "MEDALHAS %u/%u", "ESPECIES NA DEX %u/%u", "AVENTURAS %u/%u", "NASCIDOS DE OVOS %u/%u",
     "DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SAB", "JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ",
-    "RELOGIO", "FORMATO DA HORA", "RELOGIO EM ESPERA", "Ligado, sem toque por 90 s", "Um toque traz o parceiro de volta",},
+    "RELOGIO", "FORMATO DA HORA", "RELOGIO EM ESPERA", "Ligado, sem toque por 90 s", "Um toque traz o parceiro de volta",
+    "ESTILO", "COR", "PONTOS", "MOSTRADOR", "ORBITA", "CEU", "LCD", "RETRATO", "BRANCO", "TIPO", "AMBAR", "MENTA", "AZUL", "ROSA",},
   // ---------------- NL ----------------
   {
     "Evolueert!", "Mmm lekker!", "Hij vindt het lekker!", "Hij heeft honger!", "Wil in bad!",
@@ -367,7 +373,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "RAAM", "LAMBRISERING", "HOUD VAST OM TE VERSIEREN",
     "VRIENDEN", "PIN 2 - DE REST WISSELT DAGELIJKS", "VAST", "VANDAAG", "MAAK ER EERST EEN LOS", "NOG GEEN TEAM", "%s-BADGES %u/%u", "VERSLA DE %s-KAMPIOEN", "%s-KAMPIOEN OP MOEILIJK", "WIN EEN REVANCHE IN %s", "BESTE REEKS %u/%u DAGEN", "TORENREEKS %u/%u", "WEEKWINSTEN %u/%u", "MEDAILLES %u/%u", "SOORTEN IN DEX %u/%u", "AVONTUREN %u/%u", "UIT EIEREN %u/%u",
     "ZO", "MA", "DI", "WO", "DO", "VR", "ZA", "JAN", "FEB", "MRT", "APR", "MEI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEC",
-    "KLOK", "TIJDNOTATIE", "STANDBY-KLOK", "Aan de lader, 90 s niet aangeraakt", "Een tik haalt je maatje terug",},
+    "KLOK", "TIJDNOTATIE", "STANDBY-KLOK", "Aan de lader, 90 s niet aangeraakt", "Een tik haalt je maatje terug",
+    "STIJL", "KLEUR", "STIPPEN", "WIJZERS", "BAAN", "LUCHT", "LCD", "PORTRET", "WIT", "TYPE", "AMBER", "MINT", "BLAUW", "ROZE",},
 };
 
 // Nombres de medalla en sus tres longitudes [idioma][medalla].
