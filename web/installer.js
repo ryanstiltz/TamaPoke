@@ -967,6 +967,26 @@ async function sendRegion(region, meta, buffer, batch, where) {
   log(`${name} is installed${checked}${already}.`);
 }
 
+// Fork: the room's furniture pictures live on the card (room/furniture.bin), so
+// they go with whichever packs are installed: skipped when the card already has
+// this copy, sent and read back when not. Firmware with no room (upstream)
+// cannot write it; that is logged, and is not the install failing.
+async function installRoomArt() {
+  try {
+    const response = await fetch('room-art.bin', { cache: 'no-cache' });
+    if (!response.ok) return;
+    const data = new Uint8Array(await response.arrayBuffer());
+    showProgress('Room art', 0);
+    const result = await installFile(packIo, { name: 'room/furniture.bin', data }, {
+      sums: Boolean(sumSupported),
+      onProgress: (bytes) => showProgress('Room art', bytes / data.length, MB(bytes)),
+    });
+    log(result === 'skipped' ? 'Room art: already on the card.' : 'Room art: installed on the card.');
+  } catch (error) {
+    log(`Room art was not installed: ${error.message}`);
+  }
+}
+
 async function installRegions(selected) {
   if (!selected.length || !writer) return;
   setBusy(true);
@@ -994,6 +1014,7 @@ async function installRegions(selected) {
       await sendRegion(region, meta, buffer, batch, where);
       completed++;
     }
+    await installRoomArt();
     showProgress('Install complete', 1, MB(batch.total));
     if (batch.sent >= 4 * 1048576) measuredRate = batch.sent / (batch.sentMs / 1000);
     if (packProtocol) {

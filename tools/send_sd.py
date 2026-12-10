@@ -5,6 +5,7 @@
   python3 tools/send_sd.py --port /dev/cu.usbmodem101
   python3 tools/send_sd.py --ls             # lista lo que hay en la SD
   python3 tools/send_sd.py --only thumbs    # send just the files matching
+  python3 tools/send_sd.py --only furniture # just the room's art (fork: room/furniture.bin)
 
 --only exists because thumbs.bin changes every time the dex grows, and it is
 one 415 KB file against ~105 MB of sprites. Without it the only way to fix a
@@ -54,7 +55,10 @@ def main():
         wait_line(ser, 'DONE', 5)
         return
 
-    files = sorted(glob.glob(os.path.join(os.path.dirname(__file__), 'sdcard', 'mons', '*.bin')))
+    here = os.path.dirname(__file__)
+    files = sorted(glob.glob(os.path.join(here, 'sdcard', 'mons', '*.bin')))
+    # fork: the room's furniture art lives on the card too (room/furniture.bin)
+    files += sorted(glob.glob(os.path.join(here, 'sdcard', 'room', '*.bin')))
     if not files:
         sys.exit("no hay .bin; ejecuta antes tools/pack_pmd.py")
     if args.only:
@@ -65,7 +69,7 @@ def main():
 
     for path in files:
         size = os.path.getsize(path)
-        name = f"mons/{os.path.basename(path)}"
+        name = f"{os.path.basename(os.path.dirname(path))}/{os.path.basename(path)}"
         print(f"-> {name} ({size/1024:.0f} KB)")
         ser.write(f"PUT {name} {size}\n".encode())
         if not wait_line(ser, 'OK', 5):

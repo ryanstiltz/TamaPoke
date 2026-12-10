@@ -61,7 +61,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "DOM", "LUN", "MAR", "MIE", "JUE", "VIE", "SAB", "ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC",
     "RELOJ", "FORMATO DE HORA", "RELOJ EN REPOSO", "Enchufado y sin tocar 90 s", "Un toque trae a tu companero",
     "ESTILO", "COLOR", "PUNTOS", "ESFERA", "ORBITA", "CIELO", "LCD", "RETRATO", "BLANCO", "TIPO", "AMBAR", "MENTA", "AZUL", "ROSA",
-    "EN VIAJES LARGOS: %s",},
+    "EN VIAJES LARGOS: %s",
+    "FALTA EL ARTE DEL CUARTO EN LA SD", "EL ARTE DEL CUARTO EN LA SD ES DE OTRA VERSION", "EL ARTE DEL CUARTO EN LA SD ESTA DANADO", "Envia este archivo a la tarjeta SD:",},
   // ---------------- EN ----------------
   {
     "Evolving!", "Yum yum!", "It likes it!", "It's hungry!", "Needs a bath!",
@@ -115,7 +116,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT", "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
     "CLOCK", "TIME FORMAT", "STANDBY CLOCK", "Plugged in, untouched for 90 s", "A touch brings your pet back",
     "STYLE", "COLOUR", "DOTS", "DIAL", "ORBIT", "SKY", "LCD", "PORTRAIT", "WHITE", "TYPE", "AMBER", "MINT", "BLUE", "ROSE",
-    "FOUND ON LONG TRIPS: %s",},
+    "FOUND ON LONG TRIPS: %s",
+    "THE ROOM'S ART IS NOT ON THE SD CARD", "THE ROOM ART ON THE SD CARD IS FOR ANOTHER VERSION", "THE ROOM ART ON THE SD CARD IS DAMAGED", "Send this file to the SD card:",},
   // ---------------- FR ----------------
   {
     "Il evolue!", "Miam miam!", "Il aime ca!", "Il a faim!", "Besoin d'un bain!",
@@ -168,7 +170,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "DIM", "LUN", "MAR", "MER", "JEU", "VEN", "SAM", "JANV", "FEVR", "MARS", "AVR", "MAI", "JUIN", "JUIL", "AOUT", "SEPT", "OCT", "NOV", "DEC",
     "HORLOGE", "FORMAT DE L HEURE", "HORLOGE EN VEILLE", "Branche, sans toucher 90 s", "Une touche ramene ton compagnon",
     "STYLE", "COULEUR", "POINTS", "CADRAN", "ORBITE", "CIEL", "LCD", "PORTRAIT", "BLANC", "TYPE", "AMBRE", "MENTHE", "BLEU", "ROSE",
-    "EN LONGUE SORTIE: %s",},
+    "EN LONGUE SORTIE: %s",
+    "LES IMAGES DE LA CHAMBRE MANQUENT SUR LA SD", "LES IMAGES DE LA CHAMBRE SUR LA SD SONT D'UNE AUTRE VERSION", "LES IMAGES DE LA CHAMBRE SUR LA SD SONT ABIMEES", "Envoie ce fichier sur la carte SD :",},
   // ---------------- DE ----------------
   {
     "Entwickelt sich!", "Mampf mampf!", "Gefaellt ihm!", "Hat Hunger!", "Braucht ein Bad!",
@@ -221,7 +224,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "SO", "MO", "DI", "MI", "DO", "FR", "SA", "JAN", "FEB", "MAR", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEZ",
     "UHR", "ZEITFORMAT", "STANDBY-UHR", "Am Strom, 90 s unberuehrt", "Antippen holt dein Wesen zurueck",
     "STIL", "FARBE", "PUNKTE", "ZEIGER", "ORBIT", "HIMMEL", "LCD", "PORTRAET", "WEISS", "TYP", "BERNSTEIN", "MINZE", "BLAU", "ROSA",
-    "LANGE AUSFLUEGE: %s",},
+    "LANGE AUSFLUEGE: %s",
+    "DIE ZIMMERGRAFIK FEHLT AUF DER SD-KARTE", "DIE ZIMMERGRAFIK AUF DER SD-KARTE IST VON EINER ANDEREN VERSION", "DIE ZIMMERGRAFIK AUF DER SD-KARTE IST BESCHAEDIGT", "Sende diese Datei auf die SD-Karte:",},
   // ---------------- IT ----------------
   {
     "Si evolve!", "Gnam gnam!", "Gli piace!", "Ha fame!", "Vuole un bagno!",
@@ -274,7 +278,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "DOM", "LUN", "MAR", "MER", "GIO", "VEN", "SAB", "GEN", "FEB", "MAR", "APR", "MAG", "GIU", "LUG", "AGO", "SET", "OTT", "NOV", "DIC",
     "OROLOGIO", "FORMATO ORA", "OROLOGIO A RIPOSO", "In carica, non toccato 90 s", "Un tocco riporta il compagno",
     "STILE", "COLORE", "PUNTI", "QUADRANTE", "ORBITA", "CIELO", "LCD", "RITRATTO", "BIANCO", "TIPO", "AMBRA", "MENTA", "BLU", "ROSA",
-    "IN GITE LUNGHE: %s",},
+    "IN GITE LUNGHE: %s",
+    "MANCA LA GRAFICA DELLA STANZA SULLA SD", "LA GRAFICA DELLA STANZA SULLA SD E DI UN'ALTRA VERSIONE", "LA GRAFICA DELLA STANZA SULLA SD E DANNEGGIATA", "Invia questo file alla scheda SD:",},
   // ---------------- PT ----------------
   {
     "Evoluindo!", "Nham nham!", "Ele gosta!", "Esta com fome!", "Precisa de banho!",
@@ -327,7 +332,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SAB", "JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ",
     "RELOGIO", "FORMATO DA HORA", "RELOGIO EM ESPERA", "Ligado, sem toque por 90 s", "Um toque traz o parceiro de volta",
     "ESTILO", "COR", "PONTOS", "MOSTRADOR", "ORBITA", "CEU", "LCD", "RETRATO", "BRANCO", "TIPO", "AMBAR", "MENTA", "AZUL", "ROSA",
-    "EM VIAGENS LONGAS: %s",},
+    "EM VIAGENS LONGAS: %s",
+    "FALTA A ARTE DO QUARTO NO CARTAO SD", "A ARTE DO QUARTO NO CARTAO SD E DE OUTRA VERSAO", "A ARTE DO QUARTO NO CARTAO SD ESTA DANIFICADA", "Envie este arquivo para o cartao SD:",},
   // ---------------- NL ----------------
   {
     "Evolueert!", "Mmm lekker!", "Hij vindt het lekker!", "Hij heeft honger!", "Wil in bad!",
@@ -381,7 +387,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "ZO", "MA", "DI", "WO", "DO", "VR", "ZA", "JAN", "FEB", "MRT", "APR", "MEI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEC",
     "KLOK", "TIJDNOTATIE", "STANDBY-KLOK", "Aan de lader, 90 s niet aangeraakt", "Een tik haalt je maatje terug",
     "STIJL", "KLEUR", "STIPPEN", "WIJZERS", "BAAN", "LUCHT", "LCD", "PORTRET", "WIT", "TYPE", "AMBER", "MINT", "BLAUW", "ROZE",
-    "OP LANGE TOCHTEN: %s",},
+    "OP LANGE TOCHTEN: %s",
+    "DE KAMERAFBEELDINGEN STAAN NIET OP DE SD-KAART", "DE KAMERAFBEELDINGEN OP DE SD-KAART ZIJN VAN EEN ANDERE VERSIE", "DE KAMERAFBEELDINGEN OP DE SD-KAART ZIJN BESCHADIGD", "Stuur dit bestand naar de SD-kaart:",},
 };
 
 // Nombres de medalla en sus tres longitudes [idioma][medalla].

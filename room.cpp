@@ -1,4 +1,6 @@
 #include "room.h"
+#include "roomart.h"
+#include <stdlib.h>
 #include <Preferences.h>
 #include "pet.h"
 #include "dex.h"
@@ -107,6 +109,32 @@ void furnGive(uint16_t entry, uint8_t n) {
   const uint16_t v = (uint16_t)s_count[entry] + n;
   s_count[entry] = v > 99 ? 99 : (uint8_t)v;
   saveCounts();
+  s_rev++;
+}
+
+// ---- the pictures, from the SD card (fork; roomart.h)
+const uint8_t *gFurnArt = nullptr;
+uint8_t gRoomArtState = RA_MISSING;
+static uint8_t *s_artBlob = nullptr;
+RoomArtState roomArtAdopt(uint8_t *blob, size_t n) {
+  const RoomArtState st = roomArtCheck(blob, n, FURN_ART_BYTES, FURN_ART_CRC);
+  if (st != RA_READY) {
+    free(blob);
+    if (!gFurnArt) gRoomArtState = blob ? st : RA_MISSING;
+    return blob ? st : RA_MISSING;
+  }
+  free(s_artBlob);
+  s_artBlob = blob;
+  gFurnArt = blob + ROOM_ART_HDR;
+  gRoomArtState = RA_READY;
+  s_rev++;   // the room, redrawn with it
+  return RA_READY;
+}
+void roomArtForget(uint8_t state) {
+  free(s_artBlob);
+  s_artBlob = nullptr;
+  gFurnArt = nullptr;
+  gRoomArtState = state;
   s_rev++;
 }
 

@@ -277,6 +277,7 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_SB_STYLE, S_SB_COLOUR, S_SBF_DOTS, S_SBF_DIAL, S_SBF_ORBIT, S_SBF_SKY, S_SBF_LCD, S_SBF_PORTRAIT,   // fork: the standby clock's faces
   S_SBI_WHITE, S_SBI_TYPE, S_SBI_AMBER, S_SBI_MINT, S_SBI_BLUE, S_SBI_ROSE,   // and inks
   S_HOW_FOUND_FMT,   // fork: a themed set's piece: where it is found
+  S_ROOM_ART_MISSING, S_ROOM_ART_OLD, S_ROOM_ART_BAD, S_ROOM_ART_HINT,   // fork: the room's art, on the SD card
   STR_COUNT
 };
 

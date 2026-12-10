@@ -72,6 +72,7 @@ extern bool sdReady;
 extern bool sdDirty;  // true tras recibir archivos: recargar sprite
 // thumbs.bin is read once at boot, so a new copy over PUT waits on this for loop().
 extern bool sdThumbsDirty;
+extern bool sdRoomArtDirty;   // fork: the room's art arrived; roomArtLoad() when the transfer is over
 // A region's pack can arrive AFTER the card was mounted -- the web installer
 // streams it over PUT into the running firmware -- and gRegionArt was computed
 // once in sdBegin(). Without this the region stayed locked reading NEEDS PACK

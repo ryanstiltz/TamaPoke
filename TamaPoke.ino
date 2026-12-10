@@ -43,6 +43,7 @@
 #include "tower.h"       // fork: the Battle Tower, its stones, rematches (vunguyen2712, MIT)
 #include "challenge.h"   // fork: the weekly gym challenge (vunguyen2712, MIT)
 #include "room.h"        // fork: the trainer's room
+#include "roomart.h"     // fork: its pictures, from the SD card
 #include "room_draw.h"   // fork: its drawing types
 #include "sdmon.h"
 #include "rtcbat.h"
@@ -1779,6 +1780,7 @@ void setup() {
   focusRecover();
   sdBegin();
   thumbs.load();
+  roomArtLoad();   // fork: the room's furniture pictures live on the card
 
   // reloj real: aplica el tiempo que estuvo apagado
   rtcBegin();
@@ -1909,6 +1911,11 @@ void loop() {
   if (sdThumbsDirty && !transferMode()) {
     sdThumbsDirty = false;
     thumbs.load();
+  }
+  // fork: and the room's art, so a fresh copy works without a restart
+  if (sdRoomArtDirty && !transferMode()) {
+    sdRoomArtDirty = false;
+    roomArtLoad();
   }
 
   // A farewell or release just finished: the creature is waiting for a slot.
@@ -6162,7 +6169,7 @@ static void renderAdvPlan(uint32_t now) {
     // fork: the place's themed set, its sign piece, and how much of it you have
     const uint16_t *set;
     const uint8_t setN = roomTripTheme(advPickSite, &set);
-    if (setN) {
+    if (setN && roomArtReady()) {
       const int sx = 340, sy = ADV_FIND_Y + 5;
       const uint8_t have = roomTripThemeOwned(advPickSite);
       gfx->drawFastVLine(sx - 8, ADV_FIND_Y + 8, ADV_FIND_H - 16, UI_TRACK);
@@ -6799,7 +6806,8 @@ static void furnPalette(const FurnShape &sh, uint8_t colour, uint16_t pal[16]) {
     }
 }
 static inline uint8_t furnPixel(const FurnShape &sh, int x, int y) {
-  const uint8_t *a = FURN_ART + sh.art + (size_t)y * ((sh.aw + 1) / 2) + x / 2;
+  if (!gFurnArt) return 0;   // fork: no art on the card, nothing to draw
+  const uint8_t *a = gFurnArt + sh.art + (size_t)y * ((sh.aw + 1) / 2) + x / 2;
   return (x & 1) ? (*a & 15) : (*a >> 4);
 }
 static void blitShape(const RoomDst &d, const FurnShape &sh, const uint16_t *pal, int x, int y) {
@@ -7600,7 +7608,26 @@ static void renderRoomFriends() {
   uiDrawTextCenter(CX, RP_BOT_Y, 44, 140, UIT_MID, UIT_MICRO, T(S_CLOSE), UI_WHITE);
 }
 
+// fork: the room without its art on the card: what is wrong, and what to do.
+static void renderRoomNoArt() {
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  drawTitlePill(T(S_ROOM));
+  const StrId what = gRoomArtState == RA_OLD ? S_ROOM_ART_OLD : gRoomArtState == RA_BAD ? S_ROOM_ART_BAD : S_ROOM_ART_MISSING;
+  uiDrawTextCenter(CX, 170, 40, 330, UIT_SMALL, UIT_MICRO, T(what), UI_INK);
+  uiDrawTextCenter(CX, 214, 24, 330, UIT_MICRO, UIT_MICRO, T(S_ROOM_ART_HINT), UI_INK_SOFT);
+  uiDrawTextCenter(CX, 240, 24, 330, UIT_MICRO, UIT_MICRO, ROOM_ART_PATH, UI_INK_SOFT);
+  uiDrawBackPill(RM_BACK_Y);
+  uiChrome();
+  gfx->flush();
+}
+
 void renderRoom() {
+  if (!roomArtReady()) {   // fork: the room needs its art from the SD card
+    roomPick = roomFriends = roomEdit = false;
+    renderRoomNoArt();
+    return;
+  }
   if (roomPick || roomFriends) {
     if (roomPick) renderRoomPicker(); else renderRoomFriends();
     roomToast();
@@ -7791,6 +7818,7 @@ static void roomFriendsTap(int16_t x, int16_t y) {
 // does. Called from the touch loop while the finger is still down.
 bool roomHold(int16_t x, int16_t y) {
   if (uiCurrentScreen() != SCR_ROOM || roomEdit || roomPick || roomFriends) return false;
+  if (!roomArtReady()) return false;   // fork: nothing to decorate with
   if (y >= RM_BACK_Y - 2 || roomActorAt(x, y) >= 0) return false;
   roomEdit = true;
   roomSel = -1;
@@ -7800,6 +7828,10 @@ bool roomHold(int16_t x, int16_t y) {
   return true;
 }
 void roomTap(int16_t x, int16_t y) {
+  if (!roomArtReady()) {   // fork: only the way back
+    if (y >= RM_BACK_Y - 2) uiTileGo(TILE_PET);
+    return;
+  }
   if (roomFriends) { roomFriendsTap(x, y); return; }
   if (roomPick) { roomPickTap(x, y); return; }
   if (!roomEdit) {

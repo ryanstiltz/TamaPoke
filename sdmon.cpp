@@ -3,6 +3,7 @@
 #include "pet.h"   // gRegionArt, REGIONS -- the mask this narrows
 #include "crc32.h"
 #include "adpcm.h"
+#include "roomart.h"
 #include <FS.h>
 #include <SD_MMC.h>
 
@@ -10,6 +11,7 @@ bool sdReady = false;
 bool sdDirty = false;
 bool sdArtDirty = false;
 bool sdThumbsDirty = false;
+bool sdRoomArtDirty = false;   // fork: a new /room/furniture.bin arrived over PUT
 uint32_t sdTransferAt = 0;
 uint16_t sdTransferFiles = 0;
 SdThumbs thumbs;
@@ -169,6 +171,7 @@ bool sdBegin(bool formatIfUnreadable) {
     Serial.printf("SD montada: %llu MB\n", SD_MMC.cardSize() / (1024ULL * 1024ULL));
     SD_MMC.mkdir("/mons");
     SD_MMC.mkdir("/cries");
+    SD_MMC.mkdir(ROOM_ART_DIR);   // fork: so a PUT of the room's art has somewhere to go
     sdScanRegionArt();
   } else {
     Serial.println(formatIfUnreadable
@@ -351,7 +354,10 @@ bool sdSerialCommand(const String &line) {
     if (!path.startsWith("/")) path = "/" + path;
     if (!sdTransferAt || millis() - sdTransferAt >= SD_TRANSFER_IDLE_MS) sdTransferFiles = 0;
     const bool isCry = path.startsWith("/cries/");
-    if (isCry) {
+    const bool isRoom = path.startsWith(ROOM_ART_DIR "/");   // fork: the room's art
+    if (isRoom) {
+      SD_MMC.mkdir(ROOM_ART_DIR);
+    } else if (isCry) {
       SD_MMC.mkdir("/cries");
       if (activePackRegion != PACK_CRIES_INDEX && SD_MMC.exists("/cries/.pack-cries"))
         SD_MMC.remove("/cries/.pack-cries");
@@ -380,7 +386,9 @@ bool sdSerialCommand(const String &line) {
     // Set, never cleared: during a transfer the reload waits, and a later failed PUT
     // must not cancel it.
     if (remaining == 0) {
-      if (!isCry) {
+      if (isRoom) {
+        if (path == ROOM_ART_PATH) sdRoomArtDirty = true;
+      } else if (!isCry) {
         sdDirty = true;
         sdArtDirty = true;
       }
@@ -521,4 +529,27 @@ bool sdSerialCommand(const String &line) {
     return true;
   }
   return false;
+}
+
+// fork: the room's furniture art (roomart.h), the whole file into PSRAM.
+bool roomArtLoad() {
+  if (!sdReady) { roomArtForget(RA_MISSING); return false; }
+  File f = SD_MMC.open(ROOM_ART_PATH, FILE_READ);
+  if (!f || f.isDirectory()) {
+    if (f) f.close();
+    if (!roomArtReady()) gRoomArtState = RA_MISSING;
+    return false;
+  }
+  const size_t n = f.size();
+  uint8_t *b = (n >= ROOM_ART_HDR && n <= 1024UL * 1024UL) ? (uint8_t *)ps_malloc(n) : nullptr;
+  const bool whole = b && f.read(b, n) == n;
+  f.close();
+  if (!whole) {
+    free(b);
+    if (!roomArtReady()) gRoomArtState = RA_BAD;
+    return false;
+  }
+  const RoomArtState st = roomArtAdopt(b, n);
+  Serial.printf("room art: %s\n", st == RA_READY ? "ready" : st == RA_OLD ? "for another build, resend it" : "damaged");
+  return st == RA_READY;
 }

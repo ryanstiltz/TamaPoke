@@ -12,8 +12,10 @@
 #include "tower.h"
 #include "challenge.h"
 #include "room.h"
+#include "roomart.h"
 #include <cstdio>
 #include <cstring>
+#include <vector>
 #ifndef TAMA_NATIVE_TEST
 uint32_t g_seed = 11; FakeSerial Serial; FakeESP ESP; FakeWire Wire;
 volatile int g_touchX = 0, g_touchY = 0; volatile bool g_touchDown = false; bool wasPressed = false;
@@ -35,6 +37,45 @@ int main() {
   challengeBegin(); challengeClearAll();
   roomBindPet(&p); roomBegin(); roomClearAll();
 
+  // ---- the art is the SD card's (fork): its file, checked
+  {
+    uint8_t f[ROOM_ART_HDR + 40];
+    auto make = [&](uint32_t n) {
+      memcpy(f, "TPRA", 4);
+      const uint16_t v = ROOM_ART_VERSION, z = 0;
+      memcpy(f + 4, &v, 2); memcpy(f + 6, &z, 2); memcpy(f + 8, &n, 4);
+      for (uint32_t i = 0; i < n; i++) f[ROOM_ART_HDR + i] = (uint8_t)(i * 37 + 5);
+      const uint32_t c = crc32Update(0, f + ROOM_ART_HDR, n);
+      memcpy(f + 12, &c, 4);
+      return c;
+    };
+    const uint32_t c = make(40);
+    ck(roomArtCheck(f, sizeof f, 40, c) == RA_READY, "a file of the art wanted: ready");
+    ck(roomArtCheck(f, sizeof f, 40, c ^ 1) == RA_OLD && roomArtCheck(f, sizeof f, 41, c) == RA_OLD,
+       "a good file of another build's art: out of date, not drawn");
+    f[ROOM_ART_HDR + 7] ^= 0x10;
+    ck(roomArtCheck(f, sizeof f, 40, c) == RA_BAD, "a damaged one: bad");
+    make(40);
+    ck(roomArtCheck(f, sizeof f - 1, 40, c) == RA_BAD, "a short one: bad");
+    f[0] = 'X';
+    ck(roomArtCheck(f, sizeof f, 40, c) == RA_BAD && roomArtCheck(nullptr, 0, 40, c) == RA_BAD, "not one at all: bad");
+    // the card's own copy, tools/sdcard/room/furniture.bin, is this build's
+    FILE *fp = fopen(SPRITE_DIR "/../room/furniture.bin", "rb");
+    std::vector<uint8_t> card;
+    if (fp) { int ch; while ((ch = fgetc(fp)) != EOF) card.push_back((uint8_t)ch); fclose(fp); }
+    ck(roomArtCheck(card.data(), card.size(), FURN_ART_BYTES, FURN_ART_CRC) == RA_READY,
+       "tools/sdcard/room/furniture.bin is this build's art (run tools/gen_room_art.py if not)");
+    uint8_t *mine = (uint8_t *)malloc(card.size());
+    if (mine) memcpy(mine, card.data(), card.size());
+    ck(roomArtAdopt(mine, card.size()) == RA_READY && roomArtReady(), "adopted: there is art to draw");
+    uint8_t *junk = (uint8_t *)malloc(8);
+    memcpy(junk, "TPRAjunk", 8);
+    ck(roomArtAdopt(junk, 8) == RA_BAD && roomArtReady() && gRoomArtState == RA_READY,
+       "a bad copy later never takes away the good one");
+    roomArtForget();
+    ck(!roomArtReady() && gRoomArtState == RA_MISSING, "forgotten: nothing to draw");
+  }
+
   // ---- the catalogue is sane
   {
     bool ok = true;
@@ -45,7 +86,7 @@ int main() {
       if (s.w < 1 || s.w > 3 || s.h < 1 || s.h > 2) ok = false;
       if (s.layer == FL_SMALL && (s.w != 1 || s.h != 1)) ok = false;
       if (s.layer == FL_WALL && s.h != 1) ok = false;
-      if ((uint32_t)s.art + (uint32_t)s.ah * ((s.aw + 1) / 2) > sizeof(FURN_ART)) ok = false;
+      if ((uint32_t)s.art + (uint32_t)s.ah * ((s.aw + 1) / 2) > FURN_ART_BYTES) ok = false;
       if (s.flags & FURN_HIDDEN) ok = false;   // the doll stand is never in the catalogue
     }
     ck(ok, "every catalogue entry names a real shape and colour, and its art is in bounds");

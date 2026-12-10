@@ -25,6 +25,7 @@ bool sdArtDirty = false;
 void sdScanRegionArt(bool) {}
 // Nothing sets it here, as there is no PUT; transfer_test sets it by hand.
 bool sdThumbsDirty = false;
+bool sdRoomArtDirty = false;   // fork: no PUT here either
 // No PUT path here either; transfer_test sets sdTransferAt to stand in for one.
 uint32_t sdTransferAt = 0;
 uint16_t sdTransferFiles = 0;
@@ -262,4 +263,18 @@ bool sdLoadCry(int16_t dexNum, uint8_t **outBuf, uint32_t *outLen) {
   *outBuf = buf;
   *outLen = size;
   return true;
+}
+
+// fork: the room's art, from the card's folder beside mons/ (tools/sdcard/room).
+// TP_NOROOMART=1 runs without it, as a board whose card lacks the file.
+#include "roomart.h"
+bool roomArtLoad() {
+  const char *off = getenv("TP_NOROOMART");
+  if (off && *off == '1') { roomArtForget(RA_MISSING); return false; }
+  uint32_t size = 0;
+  uint8_t *b = slurp(g_spriteDir + "/../room/furniture.bin", &size);
+  if (!b) { if (!roomArtReady()) gRoomArtState = RA_MISSING; Serial.println("emu: no room art"); return false; }
+  const RoomArtState st = roomArtAdopt(b, size);
+  if (st != RA_READY) Serial.printf("emu: room art %s\n", st == RA_OLD ? "for another build" : "damaged");
+  return st == RA_READY;
 }

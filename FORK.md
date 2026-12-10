@@ -366,7 +366,8 @@ eperdeme; features live on their own branches and are merged in from there.
   - **The furniture** is this fork's own pixel art in the spirit of the
     GBA-era bedroom and secret base, nothing traced or copied: 4-bit
     shapes, each with a five-step colour ramp, so one drawing gives several
-    pieces. `tools/gen_room_art.py` writes `room_art.h` and a catalogue
+    pieces. `tools/gen_room_art.py` writes `room_art.h`, the art file for
+    the SD card (see Building: the room needs it there) and a catalogue
     sheet: 213 shapes, 35 colours, 285 pieces (metal posters, painted walls and
     more floors came later, won by the Tower, weekly, streak, medals, eggs,
     dex and trips; then cozy village-life pieces -- rocking and wicker chairs,
@@ -480,6 +481,29 @@ arduino-cli compile --fqbn "$FQBN" .
 
 The sketch folder must be named `TamaPoke` to match `TamaPoke.ino`.
 
+**The room needs its art on the SD card.** The furniture pictures are not in
+the firmware: `tools/gen_room_art.py` writes them to
+`tools/sdcard/room/furniture.bin` (and `web/room-art.bin` for the installer),
+and `room_art.h` keeps only the tables and the size and CRC the card's copy
+must have. At boot the board reads `/room/furniture.bin` into PSRAM; without
+it, or with a copy from another build, the room screen says so and shows
+nothing else, and the Adventure card leaves out the set's picture. Furniture
+is still won and kept meanwhile. Put it on the card over USB (no restart
+needed; the board picks it up when the transfer ends):
+
+```bash
+python3 tools/send_sd.py --only furniture   # just the room's art
+```
+
+`send_sd.py` with no `--only` sends it with the sprites, and the web
+installer sends it after any sprite pack. **Every time the furniture art
+changes, send the new file**: the board checks it byte for byte.
+
+Space: this and making the generated tables `inline const` (so `DEX_TBL`,
+`LEARN_TBL`, `MOVE_TBL`, `FURN_SHAPE` and the rest are in the firmware once,
+not once per file that includes them; `DEX_TBL` was there nine times) took the
+program from 88% to 77% of its 3 MB.
+
 ## Seeing screens before flashing
 
 The emulator in `tools/emu/` compiles the real firmware for the desktop (needs
@@ -491,7 +515,11 @@ bash tools/render_gallery.sh            # every screen -> ../renders/index.html
 bash tools/render_gallery.sh ../renders train speed quiz   # just these
 tools/emu/tamapoke-emu --shot lanes --ms 6000 --out lanes.ppm  # a game, 6 s in
 bash tools/emu/build.sh && tools/emu/tamapoke-emu --scale 2   # play it: click = touch
+TP_NOROOMART=1 tools/emu/tamapoke-emu --shot room --out x.ppm  # as a card without the room's art
 ```
+
+The emulator reads the card from `tools/sdcard/` (sprites in `mons/`, the
+room's art in `room/`).
 
 ## Keeping up with upstream
 

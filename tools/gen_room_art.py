@@ -23,6 +23,8 @@ PREVIEW_DIR (default ../renders/room-art) receives a catalogue sheet drawn
 from the very data written to room_art.h.
 """
 import math
+import struct
+import zlib
 import os
 import sys
 
@@ -31,6 +33,11 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 OUT_H = os.path.join(ROOT, 'room_art.h')
+# The pictures themselves go on the SD card (fork), not in the firmware: the card's
+# copy and the web installer's. room_art.h keeps the tables and what the art must be.
+OUT_BIN = os.path.join(ROOT, 'tools', 'sdcard', 'room', 'furniture.bin')
+OUT_WEB = os.path.join(ROOT, 'web', 'room-art.bin')
+ART_MAGIC, ART_VERSION = b'TPRA', 1
 PREVIEW = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, '..', 'renders', 'room-art'))
 
 T = 24                          # a tile, in art pixels
@@ -2237,7 +2244,7 @@ def main():
           '#define FURN_SKY_NIGHT0 0x%04X' % rgb565(SKY_NIGHT[0]), '#define FURN_SKY_NIGHT1 0x%04X' % rgb565(SKY_NIGHT[1]), '',
           '// a colour\'s ramp: outline, shade, base, light, shine (palette indices 1..5)',
           'struct FurnColour { const char *name; uint16_t ramp[5]; };',
-          'static const FurnColour FURN_COLOUR[] = {']
+          'inline const FurnColour FURN_COLOUR[] = {']
     for n, base in COLOURS:
         L.append('  { "%s", { %s } },' % (n, ', '.join('0x%04X' % rgb565(c) for c in ramp(base))))
     L += ['};', '#define FURN_COLOURS %d' % len(COLOURS), '',
@@ -2249,7 +2256,7 @@ def main():
           'struct FurnShape { const char *name; uint8_t cat, w, h, layer, lift, flags, aw, ah; uint32_t art; uint16_t fixed[10];',
           '                   uint8_t seat, sx, sy, sx2; };',
           '#define FURN_SEAT_SIT %d' % SEAT_SIT, '#define FURN_SEAT_SLEEP %d' % SEAT_SLEEP,
-          'static const FurnShape FURN_SHAPE[] = {']
+          'inline const FurnShape FURN_SHAPE[] = {']
     for sh, off in zip(SHAPES, offs):
         a = sh['art']
         fx = [rgb565(c) for c in a.fixed] + [0] * (10 - len(a.fixed))
@@ -2260,7 +2267,7 @@ def main():
     L += ['};', '#define FURN_SHAPES %d' % len(SHAPES), 'enum : uint8_t {']
     for sh in SHAPES:
         L.append('  FS_%s = %d,' % (ident(sh['key']), SK[sh['key']]))
-    L += ['};', '', 'struct FurnEntry { uint8_t shape, colour; };', 'static const FurnEntry FURN_ENTRY[] = {']
+    L += ['};', '', 'struct FurnEntry { uint8_t shape, colour; };', 'inline const FurnEntry FURN_ENTRY[] = {']
     for si, ci in CATALOGUE:
         L.append('  { %d, %d },   // %s' % (si, ci, entry_name(si, ci)))
     L += ['};', '#define FURN_COUNT %d' % len(CATALOGUE), 'enum : uint16_t {']
@@ -2272,13 +2279,19 @@ def main():
         L.append('  FURN_%s = %d,' % (n, i))
     L += ['};', '']
     for g, idx in GROUP_IDX.items():
-        L.append('static const uint16_t FURN_GROUP_%s[] = { %s };' % (g.upper(), ', '.join(str(i) for i in idx)))
-    L += ['', '// 4 bits a pixel, two to a byte, high nibble first, row by row (rows padded to even)',
-          'static const uint8_t FURN_ART[%d] = {' % len(art)]
-    for i in range(0, len(art), 24):
-        L.append('  ' + ', '.join('0x%02X' % b for b in art[i:i + 24]) + ',')
-    L.append('};')
+        L.append('inline const uint16_t FURN_GROUP_%s[] = { %s };' % (g.upper(), ', '.join(str(i) for i in idx)))
+    crc = zlib.crc32(bytes(art)) & 0xFFFFFFFF
+    L += ['', '// The art: 4 bits a pixel, two to a byte, high nibble first, row by row (rows',
+          '// padded to even), FURN_ART_BYTES of it. NOT in the firmware: it is the SD card\'s',
+          '// /room/furniture.bin (a 16-byte header, then the art), read into PSRAM at boot',
+          '// (roomart.h). The card\'s copy must be this one, byte for byte: FURN_ART_CRC.',
+          '#define FURN_ART_BYTES %dUL' % len(art), '#define FURN_ART_CRC 0x%08XUL' % crc]
     open(OUT_H, 'w').write('\n'.join(L) + '\n')
+    blob = ART_MAGIC + struct.pack('<HHII', ART_VERSION, 0, len(art), crc) + bytes(art)
+    for path in (OUT_BIN, OUT_WEB):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, 'wb').write(blob)
+    print('%s, %s: %d bytes (crc %08x)' % (os.path.relpath(OUT_BIN, ROOT), os.path.relpath(OUT_WEB, ROOT), len(blob), crc))
     print('room_art.h: %d shapes, %d colours, %d catalogue entries, %d bytes of art'
           % (len(SHAPES), len(COLOURS), len(CATALOGUE), len(art)))
     preview()

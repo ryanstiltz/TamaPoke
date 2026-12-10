@@ -14,6 +14,7 @@
 #include "pet.h"
 #include "party.h"
 #include "room.h"
+#include "roomart.h"
 #include <cstdio>
 #include <chrono>
 #include <thread>
@@ -314,6 +315,29 @@ int main() {
   render();
   pet.sleeping = false;
   ck(true, "and at night");
+
+  // fork: the pictures live on the SD card (roomart.h); without them, no room
+  {
+    ck(roomArtReady() && gRoomArtState == RA_READY, "the room's art came off the card at boot");
+    roomEdit = roomPick = roomFriends = false;
+    roomArtForget();
+    render();
+    ck(!strcmp(SCREEN_NAME[uiCurrentScreen()], "room"), "no art: still the room's screen (it says what to do)");
+    touchAt(tileX(4), tileY(3), 700);
+    ck(!roomEdit, "no art: holding the room does not decorate");
+    onTap(tileX(4), tileY(3));
+    ck(!roomEdit && !roomPick, "nor does a tap");
+    ck(roomArtLoad() && roomArtReady(), "the card's copy, read again: the room is back");
+    render();
+    touchAt(tileX(7), tileY(5), 700);
+    ck(roomEdit, "and decorating with it");
+    roomEdit = false;
+    roomArtForget();
+    render();
+    onTap(233, 430);
+    ck(strcmp(SCREEN_NAME[uiCurrentScreen()], "room") != 0, "no art: the way back still works");
+    roomArtLoad();
+  }
 
   printf(bad ? "room_ui_test: %d FAILED\n" : "room_ui_test: all passed\n", bad);
   return bad ? 1 : 0;
