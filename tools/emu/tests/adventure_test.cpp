@@ -264,12 +264,14 @@ int main(){
       }
     }
     ck(real, "each destination has ten or more pieces, none of them a trophy or the badge case");
-    // the themed sets: forest, volcano and mountain have one, a whole room's worth each
+    // the themed sets: every place has one or more, a whole room's worth each
     bool sets = true, whole = true, unrewarded = true;
-    for (uint8_t s = 0; s < ADV_SITE_COUNT; s++) {
+    for (uint8_t s = 0; s < ADV_SITE_COUNT; s++) if (roomTripThemeIdx(s) >= roomThemeCount()) sets = false;
+    if (roomTripThemeIdx(ADV_SITE_COUNT) != 0xFF) sets = false;
+    for (uint8_t th = 0; th < roomThemeCount(); th++) {
       const uint16_t *t;
-      const uint8_t tn = roomTripTheme(s, &t);
-      if (tn == 0) sets = false;
+      const uint8_t tn = roomThemePieces(th, &t);
+      if (tn == 0 || roomThemeSite(th) >= ADV_SITE_COUNT) sets = false;
       bool paper = false, trim = false, ground = false, sit = false;
       for (uint8_t i = 0; i < tn; i++) {
         if (!furnValid(t[i])) sets = false;
@@ -280,13 +282,13 @@ int main(){
       }
       if (tn && !(paper && trim && ground && sit && tn >= 10)) whole = false;
     }
-    ck(sets, "a themed set at every destination (three indoor, two outdoor)");
+    ck(sets, "a themed set at every destination (three indoor, two outdoor), each at a real place");
     ck(whole, "each set is a whole look: its own wallpaper, trim, floor, a seat, ten pieces or more");
     ck(unrewarded, "and its pieces are found on trips, never won");
     bool signs = true;
-    for (uint8_t s = 0; s < ADV_SITE_COUNT; s++) {
+    for (uint8_t th = 0; th < roomThemeCount(); th++) {
       const uint16_t *t;
-      const uint8_t tn = roomTripTheme(s, &t);
+      const uint8_t tn = roomThemePieces(th, &t);
       if (tn && (tn <= ROOM_THEME_SIGN || furnApplied(t[ROOM_THEME_SIGN]))) signs = false;
     }
     ck(signs, "each set's sign piece (on the Adventure card) is a piece, not a wallpaper, trim or floor");
@@ -325,13 +327,23 @@ int main(){
       }
       ck(!bad2 && set == 3000 && other == 0, "a place with a set: always its set while it is not complete");
       ck(roomTripThemeOwned(ADV_SITE_FOREST) == 0, "none of the set owned yet");
+      bool backFirst = true, allBack = true;
+      for (uint32_t r = 0; r < 3000; r++) if (!furnApplied(roomTripPiece(ADV_SITE_FOREST, r * 2654435761u))) allBack = false;
+      for (int got = 0; got < 3; got++) {   // the backdrop, one trip at a time
+        const uint16_t k = roomTripPiece(ADV_SITE_FOREST, 12345u + got * 777u);
+        if (!furnApplied(k)) backFirst = false;
+        furnGive(k);
+      }
+      ck(allBack, "a set begun: its wallpaper, trim and floor come first");
+      ck(backFirst && roomTripThemeOwned(ADV_SITE_FOREST) == 3, "three trips: the whole backdrop");
+      ck(!furnApplied(roomTripPiece(ADV_SITE_FOREST, 99u)), "then the pieces");
       for (uint8_t i = 0; i < fn; i++) furnGive(fp[i]);
-      for (uint8_t i = 1; i < tn; i++) furnGive(ft[i]);
+      for (uint8_t i = 0; i + 1 < tn; i++) if (!furnOwned(ft[i])) furnGive(ft[i]);
       ck(roomTripThemeOwned(ADV_SITE_FOREST) == tn - 1, "all but one of the set owned");
       bool last = true;
-      for (uint32_t r = 0; r < 60; r++) if (roomTripPiece(ADV_SITE_FOREST, r * 7919u) != ft[0]) last = false;
+      for (uint32_t r = 0; r < 60; r++) if (roomTripPiece(ADV_SITE_FOREST, r * 7919u) != ft[tn - 1]) last = false;
       ck(last, "and the set's last piece, while it is missing");
-      furnGive(ft[0]);
+      furnGive(ft[tn - 1]);
       bool setSeen = false, poolSeen = false;
       for (uint32_t r = 0; r < 300; r++) {
         const uint16_t k = roomTripPiece(ADV_SITE_FOREST, r * 2654435761u);

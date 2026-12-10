@@ -140,8 +140,15 @@ uint16_t roomRewardEntry(uint8_t i);
 // them. The same pieces are still won the usual way; one found early is
 // simply yours sooner, and the reward pays a second.
 uint8_t roomTripPool(uint8_t site, const uint16_t **out);   // a destination's pieces
-uint8_t roomTripTheme(uint8_t site, const uint16_t **out);  // its themed set (0 pieces: none)
-uint8_t roomTripThemeOwned(uint8_t site);                     // how many of the set you have
+// The themed sets (fork): each found at one place; a place may have several,
+// brought one at a time (roomTripTheme: the one under way).
+uint8_t roomThemeCount();
+uint8_t roomThemeSite(uint8_t t);
+uint8_t roomThemePieces(uint8_t t, const uint16_t **out);
+uint8_t roomThemeOwned(uint8_t t);
+uint8_t roomTripThemeIdx(uint8_t site);                       // 0xFF: the place has none
+uint8_t roomTripTheme(uint8_t site, const uint16_t **out);  // the set under way there (0 pieces: none)
+uint8_t roomTripThemeOwned(uint8_t site);                     // how many of it you have
 #define ROOM_THEME_SIGN 3   // the set's piece that stands for it (palm, door, brazier, arch window, snowman)
 uint16_t roomTripPiece(uint8_t site, uint32_t roll);          // FURN_NONE for a bad site
 

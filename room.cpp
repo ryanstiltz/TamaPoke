@@ -173,19 +173,46 @@ static const uint16_t THEME_SNOWCAMP[] = {
   FURN_WHITE_AURORA, FURN_SKY_ICE_POND, FURN_OAK_WOODPILE, FURN_RED_COCOA, FURN_BLUE_SKIS,
 };
 #define TRIP_N(a) (uint8_t)(sizeof(a) / sizeof(a[0]))
-uint8_t roomTripTheme(uint8_t site, const uint16_t **out) {
-  static const uint16_t *const POOL[5] = { THEME_SEASIDE, THEME_BURROW, THEME_ASHEN, THEME_ELVEN, THEME_SNOWCAMP };
-  static const uint8_t N[5] = { TRIP_N(THEME_SEASIDE), TRIP_N(THEME_BURROW), TRIP_N(THEME_ASHEN), TRIP_N(THEME_ELVEN),
-                                TRIP_N(THEME_SNOWCAMP) };
-  if (out) *out = site < 5 ? POOL[site] : nullptr;
-  return site < 5 ? N[site] : 0;
+// Every set and the place it is found. A place may have several: it brings
+// them one at a time, in this order, each finished before the next is begun,
+// so the room is never half of two looks. Append-only (a new set at the end
+// of a place's list, so one already under way stays the one under way).
+struct RoomTheme { uint8_t site; const uint16_t *pieces; uint8_t n; };
+static const RoomTheme THEMES[] = {
+  { 0, THEME_SEASIDE, TRIP_N(THEME_SEASIDE) },
+  { 1, THEME_BURROW, TRIP_N(THEME_BURROW) },
+  { 2, THEME_ASHEN, TRIP_N(THEME_ASHEN) },
+  { 3, THEME_ELVEN, TRIP_N(THEME_ELVEN) },
+  { 4, THEME_SNOWCAMP, TRIP_N(THEME_SNOWCAMP) },
+};
+#define THEME_COUNT (uint8_t)(sizeof(THEMES) / sizeof(THEMES[0]))
+uint8_t roomThemeCount() { return THEME_COUNT; }
+uint8_t roomThemeSite(uint8_t t) { return t < THEME_COUNT ? THEMES[t].site : 0xFF; }
+uint8_t roomThemePieces(uint8_t t, const uint16_t **out) {
+  if (out) *out = t < THEME_COUNT ? THEMES[t].pieces : nullptr;
+  return t < THEME_COUNT ? THEMES[t].n : 0;
 }
-uint8_t roomTripThemeOwned(uint8_t site) {
-  const uint16_t *t;
-  const uint8_t tn = roomTripTheme(site, &t);
+uint8_t roomThemeOwned(uint8_t t) {
+  const uint16_t *p;
+  const uint8_t n = roomThemePieces(t, &p);
   uint8_t have = 0;
-  for (uint8_t i = 0; i < tn; i++) have += furnOwned(t[i]) > 0;
+  for (uint8_t i = 0; i < n; i++) have += furnOwned(p[i]) > 0;
   return have;
+}
+// The place's set under way: its first one not yet whole; all whole, its last.
+uint8_t roomTripThemeIdx(uint8_t site) {
+  uint8_t last = 0xFF;
+  for (uint8_t t = 0; t < THEME_COUNT; t++) {
+    if (THEMES[t].site != site) continue;
+    if (roomThemeOwned(t) < THEMES[t].n) return t;
+    last = t;
+  }
+  return last;
+}
+uint8_t roomTripTheme(uint8_t site, const uint16_t **out) { return roomThemePieces(roomTripThemeIdx(site), out); }
+uint8_t roomTripThemeOwned(uint8_t site) {
+  const uint8_t t = roomTripThemeIdx(site);
+  return t < THEME_COUNT ? roomThemeOwned(t) : 0;
 }
 uint8_t roomTripPool(uint8_t site, const uint16_t **out) {
   static const uint16_t *const POOL[5] = { TRIP_COAST, TRIP_FOREST, TRIP_VOLCANO, TRIP_MOUNTAIN, TRIP_SNOW };
@@ -196,31 +223,51 @@ uint8_t roomTripPool(uint8_t site, const uint16_t **out) {
   return N[site];
 }
 #undef TRIP_N
-static uint8_t freshIn(const uint16_t *p, uint8_t n) {
+// Not owned yet, of p[0..n), and (backdrop) only wallpaper, trim and floor.
+static bool freshOk(uint16_t k, int8_t backdrop) {
+  return furnOwned(k) == 0 && (backdrop < 0 || furnApplied(k) == (backdrop > 0));
+}
+static uint8_t freshIn(const uint16_t *p, uint8_t n, int8_t backdrop = -1) {
   uint8_t f = 0;
-  for (uint8_t i = 0; i < n; i++) f += furnOwned(p[i]) == 0;
+  for (uint8_t i = 0; i < n; i++) f += freshOk(p[i], backdrop);
   return f;
 }
-static uint16_t nthFresh(const uint16_t *p, uint8_t n, uint32_t roll, uint8_t fresh) {
+static uint16_t nthFresh(const uint16_t *p, uint8_t n, uint32_t roll, uint8_t fresh, int8_t backdrop = -1) {
   uint8_t k = (uint8_t)(roll % fresh);
   for (uint8_t i = 0; i < n; i++)
-    if (furnOwned(p[i]) == 0 && k-- == 0) return p[i];
+    if (freshOk(p[i], backdrop) && k-- == 0) return p[i];
   return FURN_NONE;
 }
-// A place with a themed set brings the set's pieces until you have them all (a
-// set is only worth having whole, and it is why you go there). Then something
-// of the place's not owned yet while there is one, then a copy of any of its
-// pieces, the set's included (two windows, a pair of chairs).
+// A place brings its set under way until you have it all (a set is only worth
+// having whole, and it is why you go there): its wallpaper, trim and floor
+// first, so the room turns into the place before the pieces arrive and none
+// of them looks out of place, then the rest. Then something of the place's
+// not owned yet while there is one, then a copy of anything it has, any of
+// its sets included (two windows, a pair of chairs).
 uint16_t roomTripPiece(uint8_t site, uint32_t roll) {
   const uint16_t *p, *t;
   const uint8_t n = roomTripPool(site, &p);
   if (!n) return FURN_NONE;
   const uint8_t tn = roomTripTheme(site, &t);
-  const uint8_t fresh = freshIn(p, n), tFresh = tn ? freshIn(t, tn) : 0;
-  if (tFresh) return nthFresh(t, tn, roll, tFresh);
+  if (tn) {
+    const uint8_t back = freshIn(t, tn, 1);
+    if (back) return nthFresh(t, tn, roll, back, 1);
+    const uint8_t rest = freshIn(t, tn, 0);
+    if (rest) return nthFresh(t, tn, roll, rest, 0);
+  }
+  const uint8_t fresh = freshIn(p, n);
   if (fresh) return nthFresh(p, n, roll, fresh);
-  const uint32_t k = roll % (uint32_t)(n + tn);
-  return k < n ? p[k] : t[k - n];
+  uint16_t total = n;
+  for (uint8_t i = 0; i < THEME_COUNT; i++) if (THEMES[i].site == site) total += THEMES[i].n;
+  uint16_t k = (uint16_t)(roll % total);
+  if (k < n) return p[k];
+  k -= n;
+  for (uint8_t i = 0; i < THEME_COUNT; i++) {
+    if (THEMES[i].site != site) continue;
+    if (k < THEMES[i].n) return THEMES[i].pieces[k];
+    k -= THEMES[i].n;
+  }
+  return FURN_NONE;
 }
 
 // ---------- the rules ----------
@@ -503,12 +550,12 @@ bool roomHow(uint16_t entry, RoomHow *how) {
     }
     return true;
   }
-  for (uint8_t s = 0; s < 5; s++) {   // fork: a themed set's piece: found on that place's trips
+  for (uint8_t s = 0; s < roomThemeCount(); s++) {   // fork: a themed set's piece: found on that place's trips
     const uint16_t *t;
-    const uint8_t tn = roomTripTheme(s, &t);
+    const uint8_t tn = roomThemePieces(s, &t);
     for (uint8_t i = 0; i < tn; i++) {
       if (t[i] != entry) continue;
-      if (how) { how->src = RW_FOUND; how->region = s; how->hard = false; how->have = 0; how->need = 1; }
+      if (how) { how->src = RW_FOUND; how->region = roomThemeSite(s); how->hard = false; how->have = 0; how->need = 1; }
       return true;
     }
   }

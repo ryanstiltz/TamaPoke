@@ -67,9 +67,9 @@ int main() {
     for (uint16_t k = 0; k < FURN_COUNT; k++) {
       bool paid = false;
       for (uint8_t i = 0; i < roomRewardCount(); i++) if (roomRewardEntry(i) == k) paid = true;
-      for (uint8_t s = 0; s < 5; s++) {   // or a themed set's, found on trips
+      for (uint8_t s = 0; s < roomThemeCount(); s++) {   // or a themed set's, found on trips
         const uint16_t *t;
-        const uint8_t tn = roomTripTheme(s, &t);
+        const uint8_t tn = roomThemePieces(s, &t);
         for (uint8_t i = 0; i < tn; i++) if (t[i] == k) paid = true;
       }
       if (!paid) { every = false; printf("      %s is never won\n", furnName(k, buf, sizeof buf)); }

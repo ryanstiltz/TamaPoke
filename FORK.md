@@ -180,10 +180,15 @@ eperdeme; features live on their own branches and are merged in from there.
   sleep in, a sled, skis, a woodpile, hot cocoa, an ice pond, northern
   lights). A place's set is tied to it: while
   the set is incomplete, every piece from that place is one of the set's you
-  do not have, and the MAY FIND card shows the set's sign piece (the door, the
+  do not have, its wallpaper, trim and floor first (so the room becomes the
+  place before the pieces come, and none of them looks out of place), and
+  the MAY FIND card shows the set's sign piece (the door, the
   arch window, the brazier, the palm, the snowman) with how many you have, 5/12, green when whole.
   Once everything is owned, any piece can come again (a second window, a pair
-  of chairs). The picker shows the ones not found yet greyed with "?", and a tap says where:
+  of chairs). A place can have more than one set (`THEMES` in room.cpp, a
+  set and its place a row, append-only): it brings them one at a time, in
+  order, each whole before the next is begun, and the card shows the one
+  under way. The picker shows the ones not found yet greyed with "?", and a tap says where:
   FOUND ON LONG TRIPS: FOREST (`RW_FOUND`). Original themes and art, no franchise's names or designs.
   The second rim page is a journal: today's steps, the daily step goals and
   trips taken. The idea and the numbers follow johanvanhelden/TamaPoke (MIT);
