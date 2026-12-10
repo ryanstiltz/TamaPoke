@@ -366,6 +366,20 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
         put(FURN_GOLD_HARP, 6, 1); put(FURN_SILVER_LEAF_LANTERN, 7, 1);
         put(FURN_SAGE_LEAF_RUG, 3, 3); put(FURN_SAGE_HIGHBACK_CHAIR, 2, 3); put(FURN_SAGE_HIGHBACK_CHAIR, 5, 3);
         put(FURN_SILVER_LEAF_LANTERN, 1, 4); put(FURN_PEARL_MOON_TREE, 7, 4);
+      } else if (!strncmp(screen, "roomseaside", 11)) {
+        fresh(FURN_SKY_SEA_SKY, FURN_TEAL_SEA_TRIM, FURN_SAND_BEACH_FLOOR);
+        put(FURN_PINK_KITE, 2, 0); put(FURN_WHITE_GULLS, 5, 0);
+        put(FURN_OAK_PALM_TREE, 1, 1); put(FURN_RED_LIGHTHOUSE, 3, 1); put(FURN_ORANGE_SURFBOARD, 6, 1); put(FURN_OAK_PALM_TREE, 7, 1);
+        put(FURN_TEAL_BEACH_TOWEL, 2, 3); put(FURN_RED_BEACH_UMBRELLA, 4, 3); put(FURN_BLUE_DECK_CHAIR, 5, 3);
+        put(FURN_STONE_TIDE_POOL, 5, 4); put(FURN_SAND_SANDCASTLE, 1, 4); put(FURN_BLUE_SAND_PAIL, 2, 5);
+        put(FURN_PEACH_SHELL_SEAT, 7, 4);
+      } else if (!strncmp(screen, "roomsnow", 8)) {
+        fresh(FURN_SILVER_SNOW_SKY, FURN_MOSS_PINE_TRIM, FURN_WHITE_SNOW_FLOOR);
+        put(FURN_WHITE_AURORA, 3, 0);
+        put(FURN_MOSS_SNOWY_PINE, 1, 1); put(FURN_SKY_IGLOO, 2, 1); put(FURN_MOSS_SNOWY_PINE, 5, 1);
+        put(FURN_OAK_WOODPILE, 6, 1); put(FURN_MOSS_SNOWY_PINE, 7, 1);
+        put(FURN_STONE_CAMPFIRE, 4, 3); put(FURN_WALNUT_LOG_BENCH, 3, 4); put(FURN_RED_SNOWMAN, 6, 3);
+        put(FURN_SKY_ICE_POND, 1, 4); put(FURN_OAK_SLED, 6, 5); put(FURN_BLUE_SKIS, 7, 3);
       } else if (!strncmp(screen, "roomashen", 9)) {
         fresh(FURN_BASALT_BLOCK_WALL, FURN_IRON_SPIKE_TRIM, FURN_BASALT_LAVA_FLOOR);
         put(FURN_BASALT_WAR_BANNER, 2, 0); put(FURN_IRON_CAGE_LANTERN, 3, 0); put(FURN_IRON_CHAINS, 4, 0);
@@ -570,6 +584,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   }
   else if (!strcmp(screen, "feed")) { feedMenuUntil = deadlineIn(60000); }
   else if (!strcmp(screen, "advforest")) { advOpen = true; advPickSite = 1; advPickDur = 2; }
+  else if (!strcmp(screen, "advcoast") || !strcmp(screen, "advsnow")) { advOpen = true; advPickSite = screen[3] == 'c' ? 0 : 4; advPickDur = 1; }
   else if (!strcmp(screen, "advvolcanoset") || !strcmp(screen, "advmountainset")) {   // fork: a set part found, a set whole
     const bool whole = screen[3] == 'm';
     const uint8_t s = whole ? 3 : 2;

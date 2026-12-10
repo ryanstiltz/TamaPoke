@@ -1812,6 +1812,296 @@ def _(a):
     a.rect(5, 17, 14, 2, B); a.rect(5, 33, 14, 2, B); a.rect(5, 17, 14, 1, L)
     a.rect(11, 35, 2, 3, O)
 
+# ---------------------------------------------------------------- outdoor sets (fork)
+# The room taken outside: the wallpaper is the sky (FLAG_SKY: it goes to night
+# with the windows), the trim is the horizon, the floor is the ground.
+SNOW_W, SNOW_S, SNOW_D = (248, 250, 255), (206, 218, 236), (160, 176, 204)
+PINE_D, PINE_M, PINE_L = (36, 84, 70), (54, 116, 88), (84, 150, 108)
+def sky_paper(key, name):
+    return shape(key, name, 'WALLPAPER', 1, 1, 'PAPER', size=(24, 24), flags=FLAG_SKY)
+def sky_trim(key, name):
+    return shape(key, name, 'TRIM', 1, 1, 'TRIM', size=(24, TRIM_H), flags=FLAG_SKY)
+
+# ---- the SEASIDE (coast)
+SEA_D, SEA_M, SEA_L = (40, 120, 160), (64, 160, 190), (150, 216, 226)
+SAND_M, SAND_L = (236, 214, 164), (248, 234, 196)
+@sky_paper('SEA SKY', 'SUNNY SKY')
+def _(a):
+    s0, s1 = sky(a)
+    a.rect(0, 0, 24, 24, s0)
+    a.ellipse((3, 5, 12, 10), s1); a.ellipse((7, 3, 15, 9), s1); a.rect(3, 8, 13, 2, s1)   # a cloud
+    a.px(9, 4, (255, 255, 255)); a.px(10, 4, (255, 255, 255))
+    a.rect(16, 17, 6, 1, s1)   # a wisp
+@sky_trim('SEA TRIM', 'SEA HORIZON TRIM')
+def _(a):
+    s0, s1 = sky(a)
+    a.rect(0, 0, 24, 3, s1)
+    a.rect(0, 3, 24, 9, SEA_M); a.rect(0, 3, 24, 1, SEA_D)
+    for (x, y) in ((2, 5), (13, 6), (7, 8), (19, 9), (4, 10)): a.rect(x, y, 3, 1, SEA_L)
+    a.rect(0, 12, 24, 4, SEA_L)
+    for x in range(0, 24, 6): a.ellipse((x - 1, 11, x + 4, 14), (255, 255, 255))   # the surf
+    a.rect(0, 16, 24, 7, SAND_M); a.rect(0, 16, 24, 1, B); a.px(5, 19, SAND_L); a.px(16, 21, SAND_L)
+@ground('BEACH FLOOR', 'BEACH FLOOR')
+def _(a):
+    a.rect(0, 0, 48, 48, B)
+    for k in range(26): a.px((k * 19 + 7) % 48, (k * 31 + 3) % 48, S if k % 3 else L)
+    a.d.chord((6, 8, 13, 15), 180, 360, fill=a.col((246, 196, 200))); a.line([(8, 11), (9, 9)], (220, 150, 160)); a.line([(11, 11), (10, 9)], (220, 150, 160))
+    a.poly(star(34, 30, 4, 1.8), (236, 130, 80), (200, 90, 60))
+    for (x, y) in ((22, 4), (25, 12), (21, 20), (24, 28)): a.ellipse((x, y, x + 2, y + 4), S)   # footprints
+    a.ellipse((40, 8, 43, 10), (250, 248, 240)); a.ellipse((10, 38, 13, 40), (250, 248, 240))
+@shape('PALM TREE', 'PALM TREE', 'PLANT', 1, 1, 'FURN', up=26, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; fr, fl, fd = (90, 170, 90), (150, 210, 120), (50, 120, 70)
+    for k in range(9):   # a leaning ringed trunk
+        y = yb - 4 - k * 4; x = 10 + round(2.6 * math.sin(k / 9 * 2.4))
+        a.rect(x, y, 5, 4, B); a.rect(x, y, 5, 1, S); a.px(x + 1, y + 1, L)
+    tx, ty = 13, yb - 38
+    for (ex, ey) in ((-12, 5), (-9, -4), (0, -8), (9, -4), (12, 6), (5, 9), (-5, 9)):
+        a.poly([(tx, ty), (tx + ex * 0.6 + 1, ty + ey * 0.6 - 2), (tx + ex, ty + ey), (tx + ex * 0.6 - 1, ty + ey * 0.6 + 1)], fr, fd)
+        a.line([(tx, ty), (tx + ex * 0.8, ty + ey * 0.8)], fl)
+    for (x, y) in ((11, ty + 1), (14, ty + 2)): a.ellipse((x, y, x + 3, y + 3), (120, 80, 50))
+    a.ellipse((5, yb - 2, 19, yb + 1), SAND_M)
+@shape('BEACH UMBRELLA', 'BEACH UMBRELLA', 'ORNAMENT', 1, 1, 'FURN', up=24, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; wh = (250, 248, 240)
+    a.line([(12, 10), (11, yb)], (200, 200, 206)); a.line([(13, 10), (12, yb)], (140, 140, 150))
+    a.d.chord((0, 2, 24, 22), 180, 360, fill=a.col(B))
+    for k in range(4):   # white panels between the colour
+        x0 = k * 6
+        a.poly([(12, 2), (x0 + 3, 12), (x0 + 6, 12)], wh) if k % 2 else None
+    a.d.arc((0, 2, 24, 22), 180, 360, fill=a.col(O)); a.rect(0, 12, 24, 1, O)
+    for x in range(1, 24, 3): a.px(x, 13, S)
+    a.rect(11, 0, 2, 3, O)
+    a.ellipse((6, yb - 1, 18, yb + 1), SAND_M)
+@shape('DECK CHAIR', 'DECK CHAIR', 'CHAIR', 1, 1, 'FURN', up=6, flags=FLAG_SHADOW, seat=(SEAT_SIT, 16, 12))
+def _(a):
+    yb = a.h - 1; wd, wo = (196, 150, 100), (120, 84, 54); wh = (250, 248, 240)
+    a.line([(4, yb - 26), (18, yb)], wo); a.line([(5, yb - 26), (19, yb)], wd)
+    a.line([(19, yb - 12), (4, yb)], wo); a.line([(20, yb - 12), (5, yb)], wd)
+    a.poly([(5, yb - 25), (10, yb - 25), (19, yb - 11), (16, yb - 8)], B, O)
+    for k in range(3): a.line([(7 + k * 3, yb - 24 + k * 5), (11 + k * 3, yb - 24 + k * 5)], wh)
+    a.rect(14, yb - 12, 8, 2, wd); a.rect(14, yb - 12, 8, 1, (226, 190, 140))
+@shape('SANDCASTLE', 'SANDCASTLE', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3
+    a.box(3, yb - 9, 18, 10); a.rect(4, yb - 8, 16, 1, L)
+    for x in (3, 15): a.box(x, yb - 15, 6, 7); a.rect(x, yb - 17, 2, 2, B); a.rect(x + 4, yb - 17, 2, 2, B)
+    a.box(9, yb - 20, 6, 12); a.rect(10, yb - 19, 1, 10, L); a.ellipse((10, yb - 6, 13, yb), O)
+    a.line([(12, yb - 20), (12, yb - 25)], (110, 90, 70)); a.poly([(12, yb - 25), (17, yb - 23), (12, yb - 22)], (230, 70, 70))
+    a.px(5, yb - 4, (246, 196, 200)); a.px(18, yb - 3, (250, 248, 240))
+@shape('SURFBOARD', 'SURFBOARD', 'ORNAMENT', 1, 1, 'FURN', up=20, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; wh = (250, 248, 240)
+    a.ellipse((6, 1, 18, yb + 2), O); a.ellipse((7, 2, 17, yb + 1), B)
+    a.rect(11, 3, 2, yb - 3, wh); a.ellipse((8, 4, 11, 14), L)
+    a.poly([(8, yb - 18), (16, yb - 22), (16, yb - 18), (8, yb - 14)], (250, 220, 90))
+    a.ellipse((3, yb - 1, 21, yb + 1), SAND_M)
+@shape('KITE', 'KITE', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    wh = (250, 248, 240)
+    a.poly([(12, 4), (20, 12), (12, 24), (4, 12)], B, O)
+    a.poly([(12, 4), (20, 12), (12, 12)], L); a.poly([(12, 12), (12, 24), (4, 12)], S)
+    a.line([(12, 4), (12, 24)], O); a.line([(4, 12), (20, 12)], O)
+    pts = [(12, 24), (10, 28), (13, 32), (10, 36), (12, 40), (9, 45)]
+    a.line(pts, (120, 110, 100))
+    for (x, y), c in zip(pts[1:5], ((230, 70, 70), (250, 220, 90), (230, 70, 70), (250, 220, 90))):
+        a.poly([(x - 2, y - 1), (x + 2, y + 1), (x - 2, y + 1)], c)
+    a.px(15, 8, wh)
+@shape('GULLS', 'GULLS', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    wh, gr, dk = (250, 250, 250), (180, 184, 194), (70, 70, 80)
+    for (x, y, s) in ((4, 14, 1.0), (15, 8, 1.3), (14, 26, 0.8)):
+        w = round(5 * s)
+        a.poly([(x, y + 2), (x + w, y - 1), (x + w + 1, y + 1), (x + w + 2, y - 1), (x + 2 * w + 2, y + 2), (x + w + 1, y + 3)], wh, gr)
+        a.line([(x, y + 2), (x + w, y - 1)], dk); a.line([(x + w + 2, y - 1), (x + 2 * w + 2, y + 2)], dk)
+        a.px(x + w + 1, y + 3, (240, 170, 60))
+@shape('BEACH TOWEL', 'BEACH TOWEL', 'MAT', 2, 2, 'MAT')
+def _(a):
+    wh = (250, 248, 240)
+    a.rect(6, 4, a.w - 12, a.h - 8, O); a.rect(7, 5, a.w - 14, a.h - 10, B)
+    for y in range(9, a.h - 8, 8): a.rect(7, y, a.w - 14, 3, wh)
+    for x in range(8, a.w - 8, 2): a.px(x, 3, L); a.px(x, a.h - 4, L)   # the fringe
+    a.ellipse((a.w - 18, a.h - 16, a.w - 11, a.h - 9), (250, 220, 90))   # a little sun
+@shape('TIDE POOL', 'TIDE POOL', 'MAT', 2, 2, 'MAT')
+def _(a):
+    a.ellipse((2, 6, a.w - 3, a.h - 3), O); a.ellipse((3, 7, a.w - 4, a.h - 4), B)
+    for (x, y) in ((3, 16), (12, 7), (34, 8), (42, 22), (30, 40), (8, 34)): a.ellipse((x, y, x + 6, y + 5), L, O)
+    a.ellipse((9, 13, a.w - 10, a.h - 10), SEA_D); a.ellipse((10, 14, a.w - 11, a.h - 11), SEA_M)
+    a.ellipse((14, 17, 26, 22), SEA_L)
+    a.poly(star(30, 30, 4, 1.8), (236, 130, 80), (200, 90, 60))
+    for (x, y) in ((18, 28), (24, 33)): a.px(x, y, (250, 248, 240))
+    a.line([(16, 34), (17, 30), (19, 34)], (90, 170, 90))
+@shape('SHELL SEAT', 'SHELL SEAT', 'CUSHION', 1, 1, 'SMALL', seat=(SEAT_SIT, 18, 12))
+def _(a):
+    yb = a.h - 3
+    a.d.pieslice((1, yb - 20, 22, yb + 1), 180, 360, fill=a.col(O))
+    a.d.pieslice((2, yb - 19, 21, yb), 180, 360, fill=a.col(B))
+    for k in range(5):
+        ang = math.pi + (k + 1) * math.pi / 6
+        a.line([(11.5, yb - 9), (11.5 + 9 * math.cos(ang), yb - 9 + 9 * math.sin(ang))], S)
+    a.d.arc((5, yb - 16, 18, yb - 3), 200, 260, fill=a.col(H))
+    a.box(2, yb - 9, 19, 9); a.rect(3, yb - 8, 17, 2, L)
+@shape('LIGHTHOUSE', 'LIGHTHOUSE', 'ORNAMENT', 1, 1, 'FURN', up=26, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; wh = (250, 248, 240)
+    a.box(3, yb - 4, 18, 5, (150, 146, 140), (90, 88, 86))
+    a.poly([(6, yb - 4), (18, yb - 4), (15, yb - 32), (9, yb - 32)], wh, O)
+    for y in (yb - 10, yb - 22):
+        w0 = 6 + (yb - 4 - y) * 3 // 28; w1 = 18 - (yb - 4 - y) * 3 // 28
+        a.poly([(w0, y), (w1, y), (w1 - 1, y - 6), (w0 + 1, y - 6)], B)
+    a.rect(9, yb - 38, 6, 6, (255, 236, 150)); a.rect(9, yb - 38, 6, 6, None) if False else None
+    a.rect(8, yb - 32, 8, 2, O); a.rect(8, yb - 39, 8, 1, O); a.rect(8, yb - 38, 1, 6, O); a.rect(15, yb - 38, 1, 6, O)
+    a.poly([(8, yb - 39), (16, yb - 39), (12, yb - 44)], B, O)
+    a.rect(10, yb - 36, 3, 2, (255, 255, 230))
+@shape('SAND PAIL', 'SAND PAIL', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3
+    a.poly([(4, yb - 12), (16, yb - 12), (14, yb), (6, yb)], B, O); a.rect(5, yb - 11, 10, 1, L); a.rect(7, yb - 10, 2, 9, L)
+    a.d.arc((4, yb - 18, 16, yb - 8), 180, 360, fill=a.col(O))
+    a.ellipse((5, yb - 13, 15, yb - 11), SAND_M)
+    a.line([(17, yb), (21, yb - 12)], (120, 110, 100)); a.poly([(15, yb - 1), (19, yb - 1), (18, yb + 1), (16, yb + 1)], (250, 220, 90))
+
+# ---- the SNOWY CAMP (snowfield)
+@sky_paper('SNOW SKY', 'SNOWFALL SKY')
+def _(a):
+    s0, s1 = sky(a)
+    a.rect(0, 0, 24, 24, s0)
+    for (x, y) in ((3, 2), (15, 5), (8, 11), (20, 14), (2, 19), (13, 21), (22, 1), (10, 17)):
+        a.px(x, y, SNOW_W)
+    for (x, y) in ((17, 9), (5, 7)):   # flakes, a little bigger
+        a.px(x, y, SNOW_W); a.px(x - 1, y, s1); a.px(x + 1, y, s1); a.px(x, y - 1, s1); a.px(x, y + 1, s1)
+@sky_trim('PINE TRIM', 'PINE RIDGE TRIM')
+def _(a):
+    s0, s1 = sky(a)
+    a.rect(0, 0, 24, 23, s0)
+    a.ellipse((-8, 8, 14, 22), s1); a.ellipse((10, 6, 34, 22), s1)   # far hills
+    for (cx, h) in ((4, 15), (13, 19), (20, 13)):
+        top = 20 - h
+        a.poly([(cx, top), (cx + 5, 20), (cx - 5, 20)], PINE_D)
+        a.poly([(cx, top + 1), (cx + 3, top + 7), (cx - 3, top + 7)], PINE_M)
+        a.poly([(cx, top), (cx + 2, top + 3), (cx - 2, top + 3)], SNOW_W)
+        a.line([(cx - 4, top + 11), (cx - 1, top + 10)], SNOW_W)
+    a.rect(0, 19, 24, 4, SNOW_W); a.rect(0, 22, 24, 1, SNOW_S)
+@ground('SNOW FLOOR', 'SNOW FLOOR')
+def _(a):
+    a.rect(0, 0, 48, 48, SNOW_W)
+    for (x0, y0, x1, y1) in ((2, 30, 26, 38), (24, 6, 46, 13)): a.ellipse((x0, y0, x1, y1), SNOW_S)
+    for (x0, y0, x1, y1) in ((4, 31, 22, 35), (26, 7, 42, 10)): a.ellipse((x0, y0, x1, y1), SNOW_W)
+    for k in range(10): a.px((k * 23 + 5) % 48, (k * 17 + 9) % 48, SNOW_D)
+    for (x, y) in ((8, 6), (12, 10), (9, 15), (13, 19)):   # a little creature's tracks
+        a.px(x, y, SNOW_D); a.px(x + 1, y, SNOW_D); a.px(x, y - 2, SNOW_S); a.px(x + 2, y - 1, SNOW_S)
+    for k in range(6): a.px((k * 13 + 30) % 48, (k * 29 + 20) % 48, (190, 220, 250))   # glints
+@shape('SNOWMAN', 'SNOWMAN', 'ORNAMENT', 1, 1, 'FURN', up=14, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; hat = (50, 50, 60)
+    for (x0, y0, x1, y1) in ((3, yb - 16, 20, yb + 1), (5, yb - 27, 18, yb - 13), (7, yb - 36, 16, yb - 25)):
+        a.ellipse((x0, y0, x1, y1), SNOW_D); a.ellipse((x0 + 1, y0 + 1, x1 - 1, y1 - 1), SNOW_W)
+        a.d.arc((x0 + 1, y0 + 1, x1 - 1, y1 - 1), 20, 160, fill=a.col(SNOW_S))
+    a.rect(6, yb - 26, 12, 3, B); a.rect(13, yb - 24, 3, 6, B); a.rect(6, yb - 26, 12, 1, L)   # the scarf
+    a.px(10, yb - 32, hat); a.px(13, yb - 32, hat)
+    a.poly([(11, yb - 30), (16, yb - 29), (11, yb - 28)], (240, 140, 60))
+    for y in (yb - 20, yb - 16, yb - 10): a.px(11, y, hat)
+    a.rect(6, yb - 37, 12, 2, hat); a.rect(8, yb - 44, 8, 7, hat); a.rect(8, yb - 39, 8, 1, B)
+    a.line([(4, yb - 19), (0, yb - 24)], (120, 84, 54)); a.line([(19, yb - 19), (23, yb - 23)], (120, 84, 54))
+@shape('SNOWY PINE', 'SNOWY PINE', 'PLANT', 1, 1, 'FURN', up=26, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    a.rect(10, yb - 6, 4, 6, (120, 84, 54))
+    for (top, half, bot) in ((2, 5, 16), (10, 8, 26), (19, 11, 38)):
+        y0, y1 = top, yb - 44 + bot
+        a.poly([(12, y0), (12 + half, y1), (12 - half, y1)], O)
+        a.poly([(12, y0 + 1), (12 + half - 1, y1 - 1), (12 - half + 1, y1 - 1)], B)
+        a.poly([(12, y0 + 2), (12 - half + 3, y1 - 2), (12 - 1, y1 - 2)], L)
+        a.line([(12 - half + 1, y1 - 1), (12 - half // 2, y1 - 3), (12, y1 - 2), (12 + half // 2, y1 - 4), (12 + half - 1, y1 - 1)], SNOW_W)
+    a.poly([(12, 1), (14, 5), (10, 5)], SNOW_W)
+    a.ellipse((4, yb - 2, 20, yb + 1), SNOW_S)
+@shape('CAMPFIRE', 'CAMPFIRE', 'ORNAMENT', 1, 1, 'FURN', up=6, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; wd, wo = (150, 100, 66), (90, 60, 40)
+    a.ellipse((2, yb - 6, 21, yb + 1), (90, 70, 60))
+    a.line([(5, yb - 2), (19, yb - 6)], wo); a.line([(5, yb - 3), (19, yb - 7)], wd)
+    a.line([(4, yb - 6), (18, yb - 2)], wo); a.line([(4, yb - 7), (18, yb - 3)], wd)
+    a.poly([(12, yb - 22), (17, yb - 11), (16, yb - 5), (7, yb - 5), (6, yb - 12)], FLAME)
+    a.poly([(12, yb - 16), (15, yb - 9), (14, yb - 5), (9, yb - 5), (9, yb - 10)], FLAME_L)
+    a.rect(11, yb - 8, 2, 3, FLAME_C); a.px(16, yb - 20, FLAME_L); a.px(8, yb - 24, FLAME)
+    for k, x in enumerate((1, 5, 10, 15, 20)):
+        y = yb - 1 - (1 if k % 2 else 0)
+        a.ellipse((x, y - 2, x + 4, y + 2), B, O); a.px(x + 1, y - 1, L)
+@shape('LOG BENCH', 'LOG BENCH', 'CHAIR', 2, 1, 'FURN', up=4, flags=FLAG_SHADOW, seat=(SEAT_SIT, 13, 14, 34))
+def _(a):
+    yb = a.h - 1
+    for x in (5, 37): a.box(x, yb - 9, 7, 10); a.ellipse((x, yb - 11, x + 6, yb - 8), L, O); a.px(x + 3, yb - 10, S)
+    a.box(1, yb - 15, 46, 7); a.rect(2, yb - 14, 44, 1, L)
+    for x in range(6, 44, 7): a.rect(x, yb - 12, 3, 1, S)
+    a.ellipse((0, yb - 16, 5, yb - 8), L, O); a.ellipse((1, yb - 14, 3, yb - 10), None, S)
+    a.line([(3, yb - 16), (16, yb - 17), (30, yb - 16), (44, yb - 17)], SNOW_W); a.rect(6, yb - 16, 30, 1, SNOW_W)
+@shape('IGLOO', 'IGLOO', 'ORNAMENT', 2, 2, 'FURN', up=6, flags=FLAG_SHADOW, seat=(SEAT_SLEEP, 51, 24))
+def _(a):
+    yb = a.h - 2
+    a.d.chord((1, 14, 46, yb + 30), 180, 360, fill=a.col(O))
+    a.d.chord((2, 15, 45, yb + 29), 180, 360, fill=a.col(SNOW_W))
+    cy = (15 + yb + 29) // 2
+    for k, y in enumerate(range(22, yb, 7)):
+        a.line([(2, y), (45, y)], SNOW_S)
+        for x in range(4 + (k % 2) * 5, 44, 10): a.line([(x, y), (x, min(y + 7, yb))], SNOW_S)
+    a.d.arc((6, 18, 30, 40), 200, 250, fill=a.col(L))
+    a.d.chord((15, yb - 22, 33, yb + 14), 180, 360, fill=a.col(SNOW_S))
+    a.d.chord((17, yb - 18, 31, yb + 14), 180, 360, fill=a.col((60, 70, 96)))
+    a.rect(1, yb, 46, 1, SNOW_D)
+@shape('SLED', 'SLED', 'ORNAMENT', 1, 1, 'FURN', up=2, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; rn = (150, 154, 166)
+    a.line([(2, yb), (19, yb)], rn); a.line([(19, yb), (22, yb - 3), (21, yb - 6)], rn)
+    for x in (5, 15): a.rect(x, yb - 4, 2, 4, rn)
+    a.box(2, yb - 8, 19, 5); a.rect(3, yb - 7, 17, 1, L)
+    for x in (8, 13): a.rect(x, yb - 7, 1, 3, S)
+    a.line([(2, yb - 8), (0, yb - 12)], O)
+    a.line([(1, yb - 12), (6, yb - 14), (10, yb - 12)], (220, 70, 70))   # its rope
+@shape('AURORA', 'NORTHERN LIGHTS', 'WALLART', 2, 1, 'WALL', size=(48, WALL_H))
+def _(a):
+    g0, g1, v0, v1 = (110, 230, 170), (190, 255, 220), (150, 120, 220), (210, 190, 255)
+    for x in range(48):   # a curtain of light: streaks, every other column, violet over green
+        y = 22 + round(6 * math.sin(x * math.pi / 20) + 2 * math.sin(x * math.pi / 7))
+        h = 12 + round(5 * math.sin(x * math.pi / 13 + 1))
+        if x % 2 == 0:
+            a.rect(x, y - h, 1, h // 3, v0)
+            a.rect(x, y - h + h // 3, 1, h - h // 3, g0)
+        else:
+            a.rect(x, y - h // 2, 1, h // 2, g0 if x % 3 else v1)
+        a.px(x, y, g1)
+@shape('ICE POND', 'ICE POND', 'MAT', 2, 2, 'MAT')
+def _(a):
+    a.ellipse((2, 6, a.w - 3, a.h - 3), SNOW_D); a.ellipse((3, 7, a.w - 4, a.h - 4), B)
+    a.ellipse((6, 10, a.w - 7, a.h - 7), L)
+    a.line([(14, 18), (20, 22), (19, 28)], S); a.line([(20, 22), (27, 21)], S); a.line([(30, 30), (34, 34)], S)
+    for (x, y) in ((12, 14), (30, 15), (26, 33)): a.rect(x, y, 3, 1, H); a.px(x + 1, y - 1, H)
+    for (x, y) in ((4, 12), (40, 10), (42, 30), (6, 34), (24, 42)): a.ellipse((x - 2, y - 2, x + 3, y + 2), SNOW_W)
+@shape('WOODPILE', 'WOODPILE', 'ORNAMENT', 1, 1, 'FURN', up=4, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    for (x, y) in ((2, yb - 6), (9, yb - 6), (16, yb - 6), (5, yb - 12), (12, yb - 12), (9, yb - 18)):
+        a.ellipse((x, y, x + 6, y + 6), O); a.ellipse((x + 1, y + 1, x + 5, y + 5), L); a.px(x + 3, y + 3, S)
+    a.d.chord((7, yb - 22, 18, yb - 14), 180, 360, fill=a.col(SNOW_W)); a.line([(4, yb - 13), (19, yb - 13)], SNOW_W)
+    a.line([(20, yb), (22, yb - 10)], (110, 72, 46)); a.poly([(20, yb - 12), (24, yb - 11), (23, yb - 8)], (160, 164, 176))   # an axe
+@shape('COCOA', 'HOT COCOA', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3; choc = (120, 74, 50)
+    a.box(6, yb - 11, 11, 12); a.rect(7, yb - 10, 2, 10, L)
+    a.ellipse((15, yb - 9, 21, yb - 3), None, O); a.ellipse((16, yb - 8, 20, yb - 4), None, B)
+    a.rect(7, yb - 11, 9, 2, choc)
+    for x in (8, 12): a.rect(x, yb - 13, 3, 2, (250, 248, 240))
+    for (x, y) in ((9, yb - 16), (10, yb - 18), (13, yb - 17), (14, yb - 19)): a.px(x, y, SNOW_S)
+@shape('SKIS', 'SKIS', 'ORNAMENT', 1, 1, 'FURN', up=20, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; pole = (120, 120, 134)
+    for (x, d) in ((7, -1), (13, 1)):
+        a.poly([(x, yb), (x + 3, yb), (x + 3 + d, 4), (x + 1 + d, 1), (x + d, 4)], B, O)
+        a.line([(x + 1, yb - 2), (x + 1 + d, 6)], L)
+        a.rect(x, yb - 16, 4, 3, (60, 60, 70))
+    for x0 in (3, 20):
+        a.line([(x0, yb), (x0 + (2 if x0 < 10 else -2), 8)], pole); a.ellipse((x0 - 2, yb - 4, x0 + 2, yb - 2), None, pole)
+    a.ellipse((2, yb - 2, 22, yb + 1), SNOW_S); a.rect(4, yb - 1, 16, 1, SNOW_W)
+
 # ---------------------------------------------------------------- catalogue
 # (shape, colour). The first time a room is set up it gets the STARTER pieces,
 # placed (room.cpp's default room); everything else is won (ROOM_REWARD).
@@ -1888,6 +2178,15 @@ GROUPS = {
     'ashen': [('BLOCK WALL', 'BASALT'), ('SPIKE TRIM', 'IRON'), ('LAVA FLOOR', 'BASALT'), ('BRAZIER', 'IRON'),
               ('ANVIL', 'IRON'), ('SPIKED THRONE', 'BASALT'), ('LAVA POOL', 'EMBER'), ('OBSIDIAN SPIRE', 'BASALT'),
               ('WAR BANNER', 'BASALT'), ('CHAINS', 'IRON'), ('WATCHTOWER', 'BASALT'), ('CAGE LANTERN', 'IRON')],
+    # the outdoor sets (fork): the sky for a wall, the horizon for a trim, the ground for a floor
+    'seaside': [('SEA SKY', 'SKY'), ('SEA TRIM', 'TEAL'), ('BEACH FLOOR', 'SAND'), ('PALM TREE', 'OAK'),
+                ('BEACH UMBRELLA', 'RED'), ('DECK CHAIR', 'BLUE'), ('SANDCASTLE', 'SAND'), ('SURFBOARD', 'ORANGE'),
+                ('KITE', 'PINK'), ('GULLS', 'WHITE'), ('BEACH TOWEL', 'TEAL'), ('TIDE POOL', 'STONE'),
+                ('SHELL SEAT', 'PEACH'), ('LIGHTHOUSE', 'RED'), ('SAND PAIL', 'BLUE')],
+    'snowcamp': [('SNOW SKY', 'SILVER'), ('PINE TRIM', 'MOSS'), ('SNOW FLOOR', 'WHITE'), ('SNOWMAN', 'RED'),
+                 ('SNOWY PINE', 'MOSS'), ('CAMPFIRE', 'STONE'), ('LOG BENCH', 'WALNUT'), ('IGLOO', 'SKY'),
+                 ('SLED', 'OAK'), ('AURORA', 'WHITE'), ('ICE POND', 'SKY'), ('WOODPILE', 'OAK'),
+                 ('COCOA', 'RED'), ('SKIS', 'BLUE')],
 }
 GROUP_IDX = {}
 for g, items in GROUPS.items():

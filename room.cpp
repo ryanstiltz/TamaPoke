@@ -143,7 +143,9 @@ static const uint16_t TRIP_SNOW[] = {
 };
 // The themed sets (fork): a whole look each, wallpaper, trim and floor included,
 // found nowhere else. The forest's hill BURROW, the mountain's ELVEN valley,
-// the volcano's ASHEN fortress. Coast and snowfield have none yet.
+// the volcano's ASHEN fortress, and two that take the room outdoors (the sky
+// for a wall, the horizon for a trim): the coast's SEASIDE, the snowfield's
+// SNOWY CAMP.
 static const uint16_t THEME_BURROW[] = {
   FURN_HONEY_BURROW_WALL, FURN_WALNUT_ARCH_TRIM, FURN_TERRA_FLAGSTONE_FLOOR, FURN_MOSS_ROUND_DOOR,
   FURN_STONE_HEARTH, FURN_OAK_PANTRY_SHELF, FURN_HONEY_PATCHWORK_CHAIR, FURN_ROSE_TEAPOT, FURN_MOSS_GARDEN_WINDOW,
@@ -159,10 +161,22 @@ static const uint16_t THEME_ASHEN[] = {
   FURN_BASALT_SPIKED_THRONE, FURN_EMBER_LAVA_POOL, FURN_BASALT_OBSIDIAN_SPIRE, FURN_BASALT_WAR_BANNER,
   FURN_IRON_CHAINS, FURN_BASALT_WATCHTOWER, FURN_IRON_CAGE_LANTERN,
 };
+static const uint16_t THEME_SEASIDE[] = {
+  FURN_SKY_SEA_SKY, FURN_TEAL_SEA_TRIM, FURN_SAND_BEACH_FLOOR, FURN_OAK_PALM_TREE,
+  FURN_RED_BEACH_UMBRELLA, FURN_BLUE_DECK_CHAIR, FURN_SAND_SANDCASTLE, FURN_ORANGE_SURFBOARD, FURN_PINK_KITE,
+  FURN_WHITE_GULLS, FURN_TEAL_BEACH_TOWEL, FURN_STONE_TIDE_POOL, FURN_PEACH_SHELL_SEAT, FURN_RED_LIGHTHOUSE,
+  FURN_BLUE_SAND_PAIL,
+};
+static const uint16_t THEME_SNOWCAMP[] = {
+  FURN_SILVER_SNOW_SKY, FURN_MOSS_PINE_TRIM, FURN_WHITE_SNOW_FLOOR, FURN_RED_SNOWMAN,
+  FURN_MOSS_SNOWY_PINE, FURN_STONE_CAMPFIRE, FURN_WALNUT_LOG_BENCH, FURN_SKY_IGLOO, FURN_OAK_SLED,
+  FURN_WHITE_AURORA, FURN_SKY_ICE_POND, FURN_OAK_WOODPILE, FURN_RED_COCOA, FURN_BLUE_SKIS,
+};
 #define TRIP_N(a) (uint8_t)(sizeof(a) / sizeof(a[0]))
 uint8_t roomTripTheme(uint8_t site, const uint16_t **out) {
-  static const uint16_t *const POOL[5] = { nullptr, THEME_BURROW, THEME_ASHEN, THEME_ELVEN, nullptr };
-  static const uint8_t N[5] = { 0, TRIP_N(THEME_BURROW), TRIP_N(THEME_ASHEN), TRIP_N(THEME_ELVEN), 0 };
+  static const uint16_t *const POOL[5] = { THEME_SEASIDE, THEME_BURROW, THEME_ASHEN, THEME_ELVEN, THEME_SNOWCAMP };
+  static const uint8_t N[5] = { TRIP_N(THEME_SEASIDE), TRIP_N(THEME_BURROW), TRIP_N(THEME_ASHEN), TRIP_N(THEME_ELVEN),
+                                TRIP_N(THEME_SNOWCAMP) };
   if (out) *out = site < 5 ? POOL[site] : nullptr;
   return site < 5 ? N[site] : 0;
 }

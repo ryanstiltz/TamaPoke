@@ -269,8 +269,7 @@ int main(){
     for (uint8_t s = 0; s < ADV_SITE_COUNT; s++) {
       const uint16_t *t;
       const uint8_t tn = roomTripTheme(s, &t);
-      const bool want = s == ADV_SITE_FOREST || s == ADV_SITE_VOLCANO || s == ADV_SITE_MOUNTAIN;
-      if ((tn > 0) != want) sets = false;
+      if (tn == 0) sets = false;
       bool paper = false, trim = false, ground = false, sit = false;
       for (uint8_t i = 0; i < tn; i++) {
         if (!furnValid(t[i])) sets = false;
@@ -281,7 +280,7 @@ int main(){
       }
       if (tn && !(paper && trim && ground && sit && tn >= 10)) whole = false;
     }
-    ck(sets, "a themed set at the forest, the volcano and the mountain, and none elsewhere");
+    ck(sets, "a themed set at every destination (three indoor, two outdoor)");
     ck(whole, "each set is a whole look: its own wallpaper, trim, floor, a seat, ten pieces or more");
     ck(unrewarded, "and its pieces are found on trips, never won");
     bool signs = true;
@@ -296,6 +295,9 @@ int main(){
     roomClearAll();
     const uint16_t *pool;
     const uint8_t n = roomTripPool(ADV_SITE_SNOW, &pool);
+    const uint16_t *snowSet;
+    const uint8_t sn = roomTripTheme(ADV_SITE_SNOW, &snowSet);
+    for (uint8_t i = 0; i < sn; i++) furnGive(snowSet[i]);   // its set already whole
     for (uint8_t i = 0; i < n; i++) if (i != 3) furnGive(pool[i]);
     bool fresh1 = true;
     for (uint32_t r = 0; r < 50; r++) if (roomTripPiece(ADV_SITE_SNOW, r * 7919u) != pool[3]) fresh1 = false;
@@ -306,9 +308,10 @@ int main(){
       const uint16_t k = roomTripPiece(ADV_SITE_SNOW, r * 7919u);
       bool in = false;
       for (uint8_t i = 0; i < n; i++) in |= pool[i] == k;
+      for (uint8_t i = 0; i < sn; i++) in |= snowSet[i] == k;
       if (!in) any = false;
     }
-    ck(any, "then another of the place's own");
+    ck(any, "then another of the place's own (its set's included)");
     roomClearAll();
     {   // a place with a set: mostly the set while it is not complete
       const uint16_t *fp, *ft;

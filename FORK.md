@@ -159,7 +159,7 @@ eperdeme; features live on their own branches and are merged in from there.
   of them. Those pieces are still won the usual way too: one found early is
   just yours sooner, and its reward pays a second. The chest's card shows it
   last, with NEW FURNITURE!.
-  Fork: **themed sets**, found only on trips. Three places have a set of their
+  Fork: **themed sets**, found only on trips. Every place has a set of its
   own, a whole look for the room with its own wallpaper, trim and floor
   (`roomTripTheme`): the forest's hill BURROW (plaster and timber walls, a
   round green door, a hearth, a pantry shelf, patchwork chairs and rug, a
@@ -169,14 +169,22 @@ eperdeme; features live on their own branches and are merged in from there.
   high-backed chair, a book stand) and the volcano's ASHEN fortress (basalt
   walls with lava seams, spiked iron trim, a cracked lava floor, braziers,
   a spiked throne, an anvil, a lava pool, obsidian spires, war banners,
-  chains, cage lanterns, a watchtower). A place's set is tied to it: while
+  chains, cage lanterns, a watchtower). Two more take the room **outdoors**:
+  the wallpaper is the sky (it goes to night with the windows), the trim the
+  horizon, the floor the ground. The coast's SEASIDE (a sunny sky, the sea
+  and surf, a beach with shells and a starfish, palm trees, a lighthouse, a
+  beach umbrella, deck chair, surfboard, sandcastle, sand pail, a kite and
+  gulls in the sky, a beach towel, a tide pool, a shell seat) and the
+  snowfield's SNOWY CAMP (falling snow, a ridge of snowy pines, a snow floor
+  with tracks, a snowman, snowy pines, a campfire, a log bench, an igloo to
+  sleep in, a sled, skis, a woodpile, hot cocoa, an ice pond, northern
+  lights). A place's set is tied to it: while
   the set is incomplete, every piece from that place is one of the set's you
   do not have, and the MAY FIND card shows the set's sign piece (the door, the
-  arch window, the brazier) with how many you have, 5/12, green when whole.
+  arch window, the brazier, the palm, the snowman) with how many you have, 5/12, green when whole.
   Once everything is owned, any piece can come again (a second window, a pair
   of chairs). The picker shows the ones not found yet greyed with "?", and a tap says where:
-  FOUND ON LONG TRIPS: FOREST (`RW_FOUND`). Coast and snowfield have no set
-  yet. Original themes and art, no franchise's names or designs.
+  FOUND ON LONG TRIPS: FOREST (`RW_FOUND`). Original themes and art, no franchise's names or designs.
   The second rim page is a journal: today's steps, the daily step goals and
   trips taken. The idea and the numbers follow johanvanhelden/TamaPoke (MIT);
   the code, destinations and finds are this fork's. The trip lives in a v8
@@ -354,7 +362,7 @@ eperdeme; features live on their own branches and are merged in from there.
     GBA-era bedroom and secret base, nothing traced or copied: 4-bit
     shapes, each with a five-step colour ramp, so one drawing gives several
     pieces. `tools/gen_room_art.py` writes `room_art.h` and a catalogue
-    sheet: 184 shapes, 35 colours, 256 pieces (metal posters, painted walls and
+    sheet: 213 shapes, 35 colours, 285 pieces (metal posters, painted walls and
     more floors came later, won by the Tower, weekly, streak, medals, eggs,
     dex and trips; then cozy village-life pieces -- rocking and wicker chairs,
     a garden bench, log stool, pads and poufs, a moon pillow, wreath, bunting,
@@ -367,7 +375,7 @@ eperdeme; features live on their own branches and are merged in from there.
     things -- Great, Ultra and Master Ball cushions and rugs, a ball table,
     lamp and clock, a healing machine, storage PC, game console, egg
     incubator, Pokedex, berry plants, apricorn trees, a region map, gym
-    statues, bicycles, a mart shelf; then the three themed sets above), plus a doll of every species
+    statues, bicycles, a mart shelf; then the five themed sets above), plus a doll of every species
     in your dex (its thumbnail at its own size on a little stand, never
     shrunk). The catalogue, shapes and colours are append-only from here on
     (a save names them by index).
