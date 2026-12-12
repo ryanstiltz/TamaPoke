@@ -1411,7 +1411,8 @@ struct Btn {
 // 220 of 233 -- the row cannot grow again without losing an icon, because four
 // UI_TAP_FINGER targets need 392 px of chord and reach radius 222.
 // What the creature is eating, remembered from the food picker so the animation
-// can draw it (0 apple, 1 blueberry, 2 pear, 3 candy). Not saved.
+// can draw it (0 apple, 1 blueberry, 2 pear, 3 candy, 4 the bag's SWEET HEART).
+// Not saved.
 static uint8_t eatItem = 0;
 
 #define BTN_COUNT 4
@@ -3684,7 +3685,7 @@ void onTap(int16_t x, int16_t y) {
       const uint8_t r = pet.useCareItem((uint8_t)itemEntry(k).param);
       if (r != Pet::CARE_USED) { sfxPlay(SFX_DENY); careMenuKind = 0; return; }
       bag.consume(k);
-      if (careMenuKind == 1) { eatItem = (uint8_t)slot; sfxPlay(SFX_EAT); }
+      if (careMenuKind == 1) { eatItem = (uint8_t)(slot == 3 ? 4 : slot); sfxPlay(SFX_EAT); }
       else { startBathFx(); sfxPlay(SFX_HEART); }
     }
     careMenuKind = 0;
@@ -8459,11 +8460,12 @@ void render() {
       gfx->fillRoundRect(FEED_MENU_X, FEED_MENU_Y, FEED_MENU_W, FEED_MENU_H, 14, UI_WHITE);
       gfx->drawRoundRect(FEED_MENU_X, FEED_MENU_Y, FEED_MENU_W, FEED_MENU_H, 14, inkColor());
       // the bag's care pictures for the free versions: food, blue and green
-      // berries, a sweet
+      // berries; the free candy keeps its own wrapped sweet, so it is not
+      // taken for the bag's SWEET HEART
       drawItemIcon(IT_SWEETAPPLE, FEED_MENU_X + 33, FEED_MENU_Y + 32, 2);
       drawItemIcon(IT_ORANBERRY, FEED_MENU_X + 99, FEED_MENU_Y + 32, 2);
       drawItemIcon(IT_LUMBERRY, FEED_MENU_X + 165, FEED_MENU_Y + 32, 2);
-      drawItemIcon(IT_SWEETHEART, FEED_MENU_X + 231, FEED_MENU_Y + 32, 2);
+      drawMap(SPR_ICON_CANDY, 16, FEED_MENU_X + 231 - 24, FEED_MENU_Y + 32 - 24, 3, false);
     }
   }
 
@@ -17860,10 +17862,12 @@ void drawButtons() {
 void drawEatFood() {
   if (!pet.eating()) return;
   // Fork: the same pictures the feed menu shows (the bag's item icons, in the
-  // menu's order), so what is picked is what gets eaten.
-  static const ItemKey FOODS[4] = { IT_SWEETAPPLE, IT_ORANBERRY, IT_LUMBERRY, IT_SWEETHEART };
-  const ItemIcon &ic = ITEM_ICONS[FOODS[eatItem < 4 ? eatItem : 0]];
-  if (!ic.px) return;
+  // menu's order), so what is picked is what gets eaten. 3 is the free candy,
+  // drawn from its own 16 px sprite; 4 the bag's SWEET HEART.
+  static const ItemKey FOODS[5] = { IT_SWEETAPPLE, IT_ORANBERRY, IT_LUMBERRY, IT_SWEETAPPLE, IT_SWEETHEART };
+  const bool candy = eatItem == 3;
+  const ItemIcon &ic = ITEM_ICONS[FOODS[eatItem < 5 ? eatItem : 0]];
+  if (!candy && !ic.px) return;
   uint32_t el = EAT_ANIM_MS - pet.eatLeftMs();
   // bite k lands at BITE_AT[k] ms and the food jolts for 160 ms after it
   static const uint16_t BITE_AT[EAT_BITES] = { 350, 900, 1450, 2000 };
@@ -17885,6 +17889,21 @@ void drawEatFood() {
   // a 32 px frame at 2x: the same 64 px square the old 16 px food filled at 4x
   const int S = 2, x0 = cx - ITEM_ICON_FRAME / 2 * S, y0 = PET_GROUND - 88 + jolt;
   uint16_t crumb = ic.ncol ? ic.pal[ic.ncol / 2] : UI_WHITE;
+  if (candy) {   // 16 px at 4x: each cell is a 2x2 block of the 32 px frame
+    crumb = spriteColor(SPR_ICON_CANDY[8][8]);
+    for (int y = 0; y < 16; y++)
+      for (int x = 0; x < 16; x++) {
+        const char ch = SPR_ICON_CANDY[y][x];
+        if (ch == '.') continue;
+        const int fx = x * 2 + 1, fy = y * 2 + 1;
+        bool gone = false;
+        for (uint8_t k = 0; k < bites && !gone; k++) {
+          const int dx = fx - BITE_X[k], dy = fy - BITE_Y[k];
+          gone = dx * dx + dy * dy <= BITE_R[k] * BITE_R[k];
+        }
+        if (!gone) gfx->fillRect(x0 + x * 2 * S, y0 + y * 2 * S, 2 * S, 2 * S, spriteColor(ch));
+      }
+  } else
   for (int y = 0; y < ic.h; y++)
     for (int x = 0; x < ic.w; x++) {
       const uint32_t at = (uint32_t)y * ic.w + x;
