@@ -706,11 +706,12 @@ void Pet::syncClock(uint32_t nowEpoch) {
       if (ageMinutes >= 3) hatch();  // eclosiona en tu ausencia
       continue;
     }
+    const bool onTrip = advActive(from + i * 60UL);
     if (!frozen) {
-      growMinute();
+      if (!sleeping || onTrip) growMinute();   // fork: no growing asleep, as live
       realAgeMin++;
     }
-    if (advActive(from + i * 60UL)) {   // fork: that minute it was out on a trip
+    if (onTrip) {   // fork: that minute it was out on a trip
       tripMinute();
       tripMins++;
       continue;
@@ -888,10 +889,13 @@ void Pet::tick() {
                             // eleccion del jugador
   liveMinutes++;
   const uint8_t lvlBefore = level();
-  // a revived companion does not age; the egg keeps real minutes at any speed
+  // a revived companion does not age; the egg keeps real minutes at any speed.
+  // Fork: and it does not grow while it sleeps -- a night is ~9 h, and waking
+  // to nine new levels (an evolution or the farewell already waiting) meant the
+  // growing happened where nobody could see it. Real age still counts.
   if (!frozen) {
     if (isEgg()) ageMinutes++;
-    else growMinute();
+    else if (!sleeping) growMinute();
   }
 
   if (isEgg()) {
@@ -926,7 +930,7 @@ void Pet::tick() {
     if (liveMinutes % 3 == 0 && !buffSoap) hygiene = dropTo(hygiene, 1, 45);   // fork: fresh from a Soap
     defTick(true);  // descansar tambien es bienestar: cuenta para la DEF
     calmBondTick();
-    checkMedals();  // aun puede cruzar un nivel por edad mientras duerme
+    checkMedals();
     if (++ticksSinceSave >= 5) pendingSave = true;
     return;
   }

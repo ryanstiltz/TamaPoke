@@ -470,6 +470,17 @@ eperdeme; features live on their own branches and are merged in from there.
   `Pet::isFinalForm()` counts an evolution no installed pack can show as no
   evolution at all, so such a creature gets the FINAL FORM medal and its stats
   card says FINAL FORM instead of "evolves in". `retire_test` pins all of it.
+- **No growing while asleep.** A night is about nine hours, and the creature
+  used to wake up nine levels older, sometimes with an evolution or its
+  farewell already waiting. Now its age (and so its level) only advances while
+  it is awake or out on an Adventure, live and for time the board was switched
+  off alike. Real age (the days on its profile) still counts. Needs, energy,
+  DEF training and bond keep their sleep rates, and eggs still hatch in real
+  minutes. At the default 60 min per level, with ~14 waking hours a day, the
+  farewell (level 73) comes after about 5 days instead of 3 and level 100 after
+  about 7. MINUTES PER LEVEL in Settings > GAME speeds that back up if wanted.
+  While it sleeps, the progress card says so instead of a countdown that would
+  not move. `sleep_test` pins live and offline, asleep and awake.
 - **Console commands**
   - `FLIP`, `FLIP 0`, `FLIP 1`: toggle or set the display flip (saved).
   - `FISHLOG`, `FISHLOG 0`, `FISHLOG 1`: print what fishing's motion sensor

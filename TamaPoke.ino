@@ -15285,8 +15285,11 @@ void renderCardProgress() {
   int fw = (bw - 4) * into / MINUTES_PER_LEVEL;
   if (fw > 0) gfx->fillRoundRect(bx + 2, by + 2, fw, bh - 4, 5, UI_BAR_OK);
   char nx[26];
-  snprintf(nx, sizeof(nx), T(S_NEXT_LVL_FMT),
-           (unsigned)pet.realMinutesToNextLevel(), pet.level() + 1);
+  if (pet.sleeping)   // fork: it does not grow asleep, so a countdown would sit still
+    snprintf(nx, sizeof(nx), "%s", T(S_ASLEEP_NO_GROW));
+  else
+    snprintf(nx, sizeof(nx), T(S_NEXT_LVL_FMT),
+             (unsigned)pet.realMinutesToNextLevel(), pet.level() + 1);
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(2);
   gfx->setCursor(CX - strlen(nx) * 6, by + 32);

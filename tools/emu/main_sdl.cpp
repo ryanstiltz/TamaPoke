@@ -474,7 +474,13 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     PartyMon m2; m2.dex = 25; m2.level = 22; party.replaceAt(1, m2);
     bagOpen = true; bagPage = bagPages() - 1;
   }
-  else if (!strcmp(screen, "progress")){cardOpen = true; cardPage = 4; }
+  else if (!strcmp(screen, "progress")){cardOpen = true; cardPage = 3; }   // the last of CARD_PAGES
+  // fork: asleep it does not grow, so the card says so instead of a countdown
+  // ("de": the longest translation)
+  else if (!strncmp(screen, "progressasleep", 14)) {
+    cardOpen = true; cardPage = 3; pet.sleeping = true;
+    if (!strcmp(screen + 14, "de")) gLang = LANG_DE;
+  }
   else if (!strcmp(screen, "gallery")) {
     // The grid is static and guarded by galleryDirty, so setting galleryOpen
     // alone leaves the screenshot black -- the real UI sets both.
