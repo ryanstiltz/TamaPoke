@@ -460,6 +460,16 @@ eperdeme; features live on their own branches and are merged in from there.
     and moon, the segments, when it comes up and when it does not, the touch,
     every face in every way (drawn, distinct, inked, with an egg), the picker
     and the settings.
+- **The goodbye comes at the farewell level, evolved or not.** Upstream only
+  offers it to a creature in its final form, so one the player chose not to
+  evolve never got it. Neither did one whose evolution needs a pack the card
+  lacks: FARFETCHD "evolves" into SIRFETCHD, a GALAR species, so on a card
+  without GALAR it reached level 100 and was never asked. Now
+  `canFarewellNow()` needs only the level (Settings > GAME > FAREWELL LEVEL),
+  still once per creature and never for a frozen companion. Separately,
+  `Pet::isFinalForm()` counts an evolution no installed pack can show as no
+  evolution at all, so such a creature gets the FINAL FORM medal and its stats
+  card says FINAL FORM instead of "evolves in". `retire_test` pins all of it.
 - **Console commands**
   - `FLIP`, `FLIP 0`, `FLIP 1`: toggle or set the display flip (saved).
   - `FISHLOG`, `FISHLOG 0`, `FISHLOG 1`: print what fishing's motion sensor

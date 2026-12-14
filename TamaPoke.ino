@@ -15299,7 +15299,7 @@ void renderCardProgress() {
   char evoBuf[28];
   const char *evo;
   uint16_t evoCol = UI_INK;
-  if (d.evolvesTo == 0) {
+  if (pet.isFinalForm()) {   // fork: incl. an evolution no pack on the card can show
     evo = T(S_FINAL_FORM);
   } else {
     // The SAME sum canEvolveNow() uses -- including the day owed for retiring

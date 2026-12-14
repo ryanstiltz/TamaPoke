@@ -43,8 +43,9 @@ void levelSpeedLoad();
 void levelSpeedSet(int realMinsPerLevel);       // clamped to 1..60
 
 // The farewell level, a player setting: 50..100, default 73 (the original game:
-// 72 levels after hatching, three days at the normal speed). Offered only once
-// the creature is ALSO in its final form and has not said farewell before.
+// 72 levels after hatching, three days at the normal speed). Offered at that
+// level whatever the form (fork: evolving is the player's choice, and so is
+// declining it), once per creature.
 // Persisted under "fwlv".
 #define FAREWELL_LVL_MIN 50
 // Jukebox listening reward: +LISTEN_JOY joy every LISTEN_EVERY awake minutes,
@@ -694,6 +695,11 @@ public:
   // Is there a form this creature could evolve into that this player could be
   // SHOWN? Public so a test can drive it without reconstructing canEvolveNow().
   bool evoTargetShowable() const;
+  // Final form FOR THIS PLAYER: no evolution at all, or one into a species this
+  // card cannot show (FARFETCHD -> SIRFETCHD with no GALAR pack). Such a creature
+  // can never evolve, so it earns the FINAL medal and its stats card says so,
+  // instead of waiting for a pack that may never come.
+  bool isFinalForm() const { return DEX_TBL[speciesId].evolvesTo == 0 || !evoTargetShowable(); }
   // el usuario decide en un dialogo; "mantener/quedaros" pospone y re-ofrece luego
   bool wantEvolveButton() const { return canEvolveNow() && level() > evoDeclinedLv; }
   bool wantFarewellButton() const { return canFarewellNow() && ageMinutes >= farDeclinedAge; }

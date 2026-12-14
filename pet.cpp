@@ -1497,7 +1497,7 @@ void Pet::checkMedals() {
   if (berryKnown) medals |= MED_BERRY;
   if (streak >= 7) medals |= MED_STREAK7;
   if (bond >= 100) medals |= MED_BOND;
-  if (DEX_TBL[speciesId].evolvesTo == 0) medals |= MED_FINAL;
+  if (isFinalForm()) medals |= MED_FINAL;
   if (weight == 0 && level() >= 5 && careMistakes == 0) medals |= MED_FIT;
   uint16_t gained = medals & ~before;
   if (gained) {
@@ -1877,12 +1877,16 @@ uint16_t Pet::registeredCount() const {
   return n;
 }
 
-// forma final que ya cumplio su ciclo (7 dias): lista para despedirse. La
-// despedida la dispara el usuario con el boton (no salta sola, para que la vea)
+// Lived its life (the farewell level): ready to say goodbye. The player starts
+// it with the button (it never fires by itself, so they see it).
+// Fork: at the farewell level WHATEVER the form. It used to wait for the final
+// form too, so a creature the player chose not to evolve -- or one whose
+// evolution needs a pack the card lacks (FARFETCHD -> SIRFETCHD, GALAR) --
+// could reach level 100 and never be offered its goodbye.
 bool Pet::canFarewellNow() const {
   if (frozen) return false;     // a companion cannot be lost; that is the point
   return !isEgg() && !sleeping && ceremony == CER_NONE &&
-         DEX_TBL[speciesId].evolvesTo == 0 && level() >= gFarewellLevel &&
+         level() >= gFarewellLevel &&
          !farewellDone;           // a life is said goodbye to once
 }
 

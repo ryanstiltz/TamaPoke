@@ -315,6 +315,40 @@ int main(){
   }
 #endif
 
+  // --- an evolution the card cannot show is no evolution at all: FARFETCHD
+  // "evolves" into SIRFETCHD, a GALAR species, so on a card without that pack it
+  // stayed un-final forever -- level 100 and never offered its farewell.
+  {
+    Pet p; p.begin();
+    p.dbgHatchAs(83, false);
+    p.ageMinutes = 99UL * MINUTES_PER_LEVEL;
+    p.fullness = p.joy = p.energy = p.hygiene = 100; p.sleeping = false;
+    gRegionArt = (uint16_t)(0x3FF & ~(1u << 7));   // every pack but GALAR
+    ck(!p.canEvolveNow(), "FARFETCHD with no GALAR pack cannot evolve into SIRFETCHD");
+    ck(p.isFinalForm() && p.canFarewellNow(), "so it is final, and its farewell is offered");
+#ifdef TAMA_NATIVE_TEST
+    delay(61000); p.update(millis());
+#else
+    gNow += 61000; p.update(gNow);          // a minute's tick awards medals
+#endif
+    ck((p.medals & MED_FINAL) != 0, "and it earns the FINAL FORM medal");
+    gRegionArt = 0xFFFF;
+    ck(!p.isFinalForm() && p.canEvolveNow(), "with GALAR on the card it can evolve");
+    ck(p.canFarewellNow(), "and the goodbye is offered all the same: declining evolution is allowed");
+    p.declineEvolve();
+    ck(p.canFarewellNow() && p.wantFarewellButton(), "a creature kept from evolving still gets its goodbye button");
+  }
+  // --- not before the farewell level, evolved or not
+  {
+    Pet p; p.begin();
+    p.dbgHatchAs(1, false);                       // BULBASAUR, could have evolved twice
+    p.ageMinutes = (uint32_t)(gFarewellLevel - 2) * MINUTES_PER_LEVEL;
+    p.fullness = p.joy = p.energy = p.hygiene = 100; p.sleeping = false;
+    ck(!p.canFarewellNow(), "an unevolved creature one level short is not offered a goodbye");
+    p.ageMinutes += MINUTES_PER_LEVEL;
+    ck(p.canFarewellNow(), "at the farewell level it is, still unevolved");
+  }
+
   printf("%s\n", bad?"FAILURES":"all good");
   return bad?1:0;
 }
