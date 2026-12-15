@@ -26,7 +26,8 @@
 //             foot and the floor: applied, not placed
 //
 // A "kind" names what is placed: a catalogue index (FURN_*), or FURN_DOLL |
-// dex for a doll of a species. You own a doll of every species in your dex;
+// dex for a doll of a species. You own a doll of every species in the line of
+// a creature you raised from an egg to its farewell (Pet::dexDoll);
 // everything else is counted (duplicates stack) and the room places at most
 // what you own.
 
@@ -76,11 +77,18 @@ const char *furnName(uint16_t kind, char *buf, size_t n);
 // ---- state
 bool roomBindPet(const Pet *p);   // whose dex, badges, streak... (unbound: none)
 void roomBegin();                 // setup(): read NVS (re-read: the tests' reload)
+// setup(), BEFORE roomBegin(): a save from before dolls were earned by farewells
+// (pet.dollsKnown false) is credited once -- the line of every party and box
+// creature that said its farewell and came from an egg (a wild catch never
+// earns dolls), the live creature likewise, and every
+// doll already standing in the room, so loading it does not drop them.
+class Party;
+void dollsMigrate(Pet &pet, const Party &party);
 void roomClearAll();              // tests, and the game reset
 const Room &room();
 uint32_t roomRevision();          // changes whenever the room does (the screen's cache)
 
-uint8_t furnOwned(uint16_t kind);   // a doll: 1 if the species is in the dex
+uint8_t furnOwned(uint16_t kind);   // a doll: 1 if a farewell earned it
 uint8_t furnPlaced(uint16_t kind);
 inline uint8_t furnFree(uint16_t kind) {
   const uint8_t o = furnOwned(kind), p = furnPlaced(kind);

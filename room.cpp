@@ -72,7 +72,7 @@ const char *furnName(uint16_t kind, char *buf, size_t n) {
 // ---------- ownership ----------
 uint8_t furnOwned(uint16_t kind) {
   if (!furnValid(kind)) return 0;
-  if (furnIsDoll(kind)) return s_pet && s_pet->inDex(DEXV_COMPLETE, false, furnDollDex(kind)) ? 1 : 0;
+  if (furnIsDoll(kind)) return s_pet && s_pet->hasDoll(furnDollDex(kind)) ? 1 : 0;
   return s_count[kind];
 }
 uint8_t furnPlaced(uint16_t kind) {
@@ -655,6 +655,30 @@ static void loadRoom() {
     const uint16_t kind = (uint16_t)(b[ROOM_HDR + 4 * i] | (b[ROOM_HDR + 4 * i + 1] << 8));
     roomPlace(kind, b[ROOM_HDR + 4 * i + 2], b[ROOM_HDR + 4 * i + 3]);
   }
+}
+
+void dollsMigrate(Pet &pet, const Party &party) {
+  if (pet.dollsKnown) return;
+  auto credit = [&](const PartyMon &m) {
+    if (!m.empty() && m.farewellDone() && m.originKind() == ORIGIN_EGG) pet.earnDollLine(m.dex);
+  };
+  for (const PartyMon &m : party.slots) credit(m);
+  for (const PartyMon &m : party.box) credit(m);
+  if (pet.farewellDone && pet.hatchedLine()) pet.earnDollLine(pet.speciesId);
+  Preferences p;
+  if (p.begin("tamapoke", true)) {
+    uint8_t b[ROOM_HDR + 4 * ROOM_MAX];
+    const size_t len = p.getBytesLength("room");
+    if (len >= ROOM_HDR && len <= sizeof(b) && p.getBytes("room", b, len) == len && b[0] == ROOM_SAVE_VER) {
+      const uint8_t n = (uint8_t)((len - ROOM_HDR) / 4);
+      for (uint8_t i = 0; i < n && i < b[7] && i < ROOM_MAX; i++) {
+        const uint16_t kind = (uint16_t)(b[ROOM_HDR + 4 * i] | (b[ROOM_HDR + 4 * i + 1] << 8));
+        if (furnIsDoll(kind) && furnValid(kind)) pet.grantDoll(furnDollDex(kind));
+      }
+    }
+    p.end();
+  }
+  pet.saveDolls();
 }
 
 void roomBegin() {

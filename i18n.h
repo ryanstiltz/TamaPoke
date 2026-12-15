@@ -279,6 +279,7 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_HOW_FOUND_FMT,   // fork: a themed set's piece: where it is found
   S_ROOM_ART_MISSING, S_ROOM_ART_OLD, S_ROOM_ART_BAD, S_ROOM_ART_HINT,   // fork: the room's art, on the SD card
   S_ASLEEP_NO_GROW,  // fork: stats card, in place of the next-level countdown while it sleeps
+  S_DOLLS_HOW,       // fork: the room's empty doll list: how dolls are earned
   STR_COUNT
 };
 

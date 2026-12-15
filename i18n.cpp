@@ -62,7 +62,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "RELOJ", "FORMATO DE HORA", "RELOJ EN REPOSO", "Enchufado y sin tocar 90 s", "Un toque trae a tu companero",
     "ESTILO", "COLOR", "PUNTOS", "ESFERA", "ORBITA", "CIELO", "LCD", "RETRATO", "BLANCO", "TIPO", "AMBAR", "MENTA", "AZUL", "ROSA",
     "EN VIAJES LARGOS: %s",
-    "FALTA EL ARTE DEL CUARTO EN LA SD", "EL ARTE DEL CUARTO EN LA SD ES DE OTRA VERSION", "EL ARTE DEL CUARTO EN LA SD ESTA DANADO", "Envia este archivo a la tarjeta SD:", "Dormido: no crece",},
+    "FALTA EL ARTE DEL CUARTO EN LA SD", "EL ARTE DEL CUARTO EN LA SD ES DE OTRA VERSION", "EL ARTE DEL CUARTO EN LA SD ESTA DANADO", "Envia este archivo a la tarjeta SD:", "Dormido: no crece", "NADA AUN: SE GANAN EN LA DESPEDIDA",},
   // ---------------- EN ----------------
   {
     "Evolving!", "Yum yum!", "It likes it!", "It's hungry!", "Needs a bath!",
@@ -117,7 +117,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "CLOCK", "TIME FORMAT", "STANDBY CLOCK", "Plugged in, untouched for 90 s", "A touch brings your pet back",
     "STYLE", "COLOUR", "DOTS", "DIAL", "ORBIT", "SKY", "LCD", "PORTRAIT", "WHITE", "TYPE", "AMBER", "MINT", "BLUE", "ROSE",
     "FOUND ON LONG TRIPS: %s",
-    "THE ROOM'S ART IS NOT ON THE SD CARD", "THE ROOM ART ON THE SD CARD IS FOR ANOTHER VERSION", "THE ROOM ART ON THE SD CARD IS DAMAGED", "Send this file to the SD card:", "Asleep: not growing",},
+    "THE ROOM'S ART IS NOT ON THE SD CARD", "THE ROOM ART ON THE SD CARD IS FOR ANOTHER VERSION", "THE ROOM ART ON THE SD CARD IS DAMAGED", "Send this file to the SD card:", "Asleep: not growing", "NONE YET: EARNED AT A FAREWELL",},
   // ---------------- FR ----------------
   {
     "Il evolue!", "Miam miam!", "Il aime ca!", "Il a faim!", "Besoin d'un bain!",
@@ -171,7 +171,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "HORLOGE", "FORMAT DE L HEURE", "HORLOGE EN VEILLE", "Branche, sans toucher 90 s", "Une touche ramene ton compagnon",
     "STYLE", "COULEUR", "POINTS", "CADRAN", "ORBITE", "CIEL", "LCD", "PORTRAIT", "BLANC", "TYPE", "AMBRE", "MENTHE", "BLEU", "ROSE",
     "EN LONGUE SORTIE: %s",
-    "LES IMAGES DE LA CHAMBRE MANQUENT SUR LA SD", "LES IMAGES DE LA CHAMBRE SUR LA SD SONT D'UNE AUTRE VERSION", "LES IMAGES DE LA CHAMBRE SUR LA SD SONT ABIMEES", "Envoie ce fichier sur la carte SD :", "Dort: ne grandit pas",},
+    "LES IMAGES DE LA CHAMBRE MANQUENT SUR LA SD", "LES IMAGES DE LA CHAMBRE SUR LA SD SONT D'UNE AUTRE VERSION", "LES IMAGES DE LA CHAMBRE SUR LA SD SONT ABIMEES", "Envoie ce fichier sur la carte SD :", "Dort: ne grandit pas", "RIEN ENCORE: GAGNES AUX ADIEUX",},
   // ---------------- DE ----------------
   {
     "Entwickelt sich!", "Mampf mampf!", "Gefaellt ihm!", "Hat Hunger!", "Braucht ein Bad!",
@@ -225,7 +225,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "UHR", "ZEITFORMAT", "STANDBY-UHR", "Am Strom, 90 s unberuehrt", "Antippen holt dein Wesen zurueck",
     "STIL", "FARBE", "PUNKTE", "ZEIGER", "ORBIT", "HIMMEL", "LCD", "PORTRAET", "WEISS", "TYP", "BERNSTEIN", "MINZE", "BLAU", "ROSA",
     "LANGE AUSFLUEGE: %s",
-    "DIE ZIMMERGRAFIK FEHLT AUF DER SD-KARTE", "DIE ZIMMERGRAFIK AUF DER SD-KARTE IST VON EINER ANDEREN VERSION", "DIE ZIMMERGRAFIK AUF DER SD-KARTE IST BESCHAEDIGT", "Sende diese Datei auf die SD-Karte:", "Schlaeft: waechst nicht",},
+    "DIE ZIMMERGRAFIK FEHLT AUF DER SD-KARTE", "DIE ZIMMERGRAFIK AUF DER SD-KARTE IST VON EINER ANDEREN VERSION", "DIE ZIMMERGRAFIK AUF DER SD-KARTE IST BESCHAEDIGT", "Sende diese Datei auf die SD-Karte:", "Schlaeft: waechst nicht", "NOCH NICHTS: KOMMEN BEIM ABSCHIED",},
   // ---------------- IT ----------------
   {
     "Si evolve!", "Gnam gnam!", "Gli piace!", "Ha fame!", "Vuole un bagno!",
@@ -279,7 +279,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "OROLOGIO", "FORMATO ORA", "OROLOGIO A RIPOSO", "In carica, non toccato 90 s", "Un tocco riporta il compagno",
     "STILE", "COLORE", "PUNTI", "QUADRANTE", "ORBITA", "CIELO", "LCD", "RITRATTO", "BIANCO", "TIPO", "AMBRA", "MENTA", "BLU", "ROSA",
     "IN GITE LUNGHE: %s",
-    "MANCA LA GRAFICA DELLA STANZA SULLA SD", "LA GRAFICA DELLA STANZA SULLA SD E DI UN'ALTRA VERSIONE", "LA GRAFICA DELLA STANZA SULLA SD E DANNEGGIATA", "Invia questo file alla scheda SD:", "Dorme: non cresce",},
+    "MANCA LA GRAFICA DELLA STANZA SULLA SD", "LA GRAFICA DELLA STANZA SULLA SD E DI UN'ALTRA VERSIONE", "LA GRAFICA DELLA STANZA SULLA SD E DANNEGGIATA", "Invia questo file alla scheda SD:", "Dorme: non cresce", "ANCORA NIENTE: ARRIVANO ALL ADDIO",},
   // ---------------- PT ----------------
   {
     "Evoluindo!", "Nham nham!", "Ele gosta!", "Esta com fome!", "Precisa de banho!",
@@ -333,7 +333,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "RELOGIO", "FORMATO DA HORA", "RELOGIO EM ESPERA", "Ligado, sem toque por 90 s", "Um toque traz o parceiro de volta",
     "ESTILO", "COR", "PONTOS", "MOSTRADOR", "ORBITA", "CEU", "LCD", "RETRATO", "BRANCO", "TIPO", "AMBAR", "MENTA", "AZUL", "ROSA",
     "EM VIAGENS LONGAS: %s",
-    "FALTA A ARTE DO QUARTO NO CARTAO SD", "A ARTE DO QUARTO NO CARTAO SD E DE OUTRA VERSAO", "A ARTE DO QUARTO NO CARTAO SD ESTA DANIFICADA", "Envie este arquivo para o cartao SD:", "Dormindo: nao cresce",},
+    "FALTA A ARTE DO QUARTO NO CARTAO SD", "A ARTE DO QUARTO NO CARTAO SD E DE OUTRA VERSAO", "A ARTE DO QUARTO NO CARTAO SD ESTA DANIFICADA", "Envie este arquivo para o cartao SD:", "Dormindo: nao cresce", "NADA AINDA: GANHE NA DESPEDIDA",},
   // ---------------- NL ----------------
   {
     "Evolueert!", "Mmm lekker!", "Hij vindt het lekker!", "Hij heeft honger!", "Wil in bad!",
@@ -388,7 +388,7 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "KLOK", "TIJDNOTATIE", "STANDBY-KLOK", "Aan de lader, 90 s niet aangeraakt", "Een tik haalt je maatje terug",
     "STIJL", "KLEUR", "STIPPEN", "WIJZERS", "BAAN", "LUCHT", "LCD", "PORTRET", "WIT", "TYPE", "AMBER", "MINT", "BLAUW", "ROZE",
     "OP LANGE TOCHTEN: %s",
-    "DE KAMERAFBEELDINGEN STAAN NIET OP DE SD-KAART", "DE KAMERAFBEELDINGEN OP DE SD-KAART ZIJN VAN EEN ANDERE VERSIE", "DE KAMERAFBEELDINGEN OP DE SD-KAART ZIJN BESCHADIGD", "Stuur dit bestand naar de SD-kaart:", "Slaapt: groeit niet",},
+    "DE KAMERAFBEELDINGEN STAAN NIET OP DE SD-KAART", "DE KAMERAFBEELDINGEN OP DE SD-KAART ZIJN VAN EEN ANDERE VERSIE", "DE KAMERAFBEELDINGEN OP DE SD-KAART ZIJN BESCHADIGD", "Stuur dit bestand naar de SD-kaart:", "Slaapt: groeit niet", "NOG NIETS: TE KRIJGEN BIJ AFSCHEID",},
 };
 
 // Nombres de medalla en sus tres longitudes [idioma][medalla].

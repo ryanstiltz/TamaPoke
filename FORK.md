@@ -481,6 +481,22 @@ eperdeme; features live on their own branches and are merged in from there.
   about 7. MINUTES PER LEVEL in Settings > GAME speeds that back up if wanted.
   While it sleeps, the progress card says so instead of a countdown that would
   not move. `sleep_test` pins live and offline, asleep and awake.
+- **Dolls come from farewells.** A room doll used to be yours for every species
+  in your Pokedex. Now raising a creature from one of your own eggs to its
+  farewell is what earns them, and it earns its whole evolution line: the forms before it, itself and the
+  forms it could still have become (a CHARIZARD gives CHARMANDER, CHARMELEON
+  and CHARIZARD; a CHARMANDER kept from evolving gives the same; a VAPOREON
+  gives EEVEE and VAPOREON, not the other branches). An early retire earns
+  none, and a wild catch never does, however young it was caught and however
+  long it was raised. The bits live in their own
+  NVS key, `dolls` (in the backup's field list), because the player record is
+  near its 1024-byte cap. The doll list only shows species an installed pack
+  can draw, and an empty one says how dolls are earned (7 languages); new
+  dolls raise the room's NEW banner. A save from before the rule (no `dolls`
+  key) is credited once at boot, before the room loads: every party and box
+  creature from an egg that said its farewell, the live one likewise, and any
+  doll already standing in the room, so loading it drops nothing.
+  `room_test` and `retire_test` pin it; `roomdollsnone` renders the empty list.
 - **Console commands**
   - `FLIP`, `FLIP 0`, `FLIP 1`: toggle or set the display flip (saved).
   - `FISHLOG`, `FISHLOG 0`, `FISHLOG 1`: print what fishing's motion sensor

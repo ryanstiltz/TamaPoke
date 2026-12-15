@@ -318,6 +318,10 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     for (int d = 1; d <= 60; d++) pet.dbgHatchAs(d, false);
     pet.dbgHatchAs(6, false);
     while (pet.hasLearnOffer()) pet.declineLearn();
+    // fork: dolls come from farewells -- as if PIKACHU, BULBASAUR and CHARIZARD
+    // had said theirs ("roomdollsnone": none yet, the list's hint)
+    memset(pet.dexDoll, 0, sizeof(pet.dexDoll));
+    if (strcmp(screen, "roomdollsnone")) { pet.earnDollLine(25); pet.earnDollLine(1); pet.earnDollLine(6); }
     towerClearAll(); towerStartRun(3); for (int i = 0; i < 15; i++) towerWin(nullptr);
     roomCheckRewards();   // the starter room, furnished, and the rest
     // a lived-in room
@@ -396,7 +400,8 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     if (!strcmp(screen, "room") || !strcmp(screen, "roomnight")) roomActorsSimulate(!strcmp(screen, "room") ? 9000 : 40000);
     if (!strcmp(screen, "roomedit")) { roomEdit = true; roomSel = 5; }
     if (!strcmp(screen, "roompick")) { roomEdit = true; roomPick = true; roomPickCat = FC_CHAIR; }
-    if (!strcmp(screen, "roomdolls")) { roomEdit = true; roomPick = true; roomPickCat = FC_DOLL; }
+    if (!strncmp(screen, "roomdolls", 9)) { roomEdit = true; roomPick = true; roomPickCat = FC_DOLL; }
+    if (!strcmp(screen, "roomdollsnone")) { roomEdit = true; roomPick = true; roomPickCat = FC_DOLL; if (getenv("TP_LANG")) gLang = (Lang)atoi(getenv("TP_LANG")); }
     if (!strcmp(screen, "roomwall")) { roomEdit = true; roomPick = true; roomPickCat = FC_WALLPAPER; }
     if (!strncmp(screen, "roomnew", 7)) {   // fork: the later pieces: metal posters, wall paints, floors
       const int v = screen[7] ? screen[7] - '1' : 0;

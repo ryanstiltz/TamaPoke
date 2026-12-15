@@ -346,6 +346,30 @@ public:
   uint8_t dexShinyCaught[(DEX_COUNT + 7) / 8] = { 0 };
   uint8_t dexCaught[(DEX_COUNT + 7) / 8] = { 0 };
   uint8_t dexHatchedShiny[(DEX_COUNT + 7) / 8] = { 0 };
+  // Fork: the room's dolls. A species' doll is earned by raising a creature
+  // from one of the player's own eggs to its farewell (a wild catch never
+  // earns one), and the farewell gives the dolls of its whole evolution line
+  // (the forms before it, itself and the forms after it -- not a sibling
+  // branch). Its own NVS key, "dolls" (one bit a species), rather than the
+  // player record, which is near its 1024-byte cap. dollsKnown is false when
+  // the key was missing at begin(): a save from before the rule, which
+  // dollsMigrate() (room.cpp) credits once from the party and box.
+  uint8_t dexDoll[(DEX_COUNT + 7) / 8] = { 0 };
+  bool dollsKnown = false;
+  bool hasDoll(int16_t dex) const { return bitOf(dexDoll, dex); }
+  uint16_t earnDollLine(int16_t dex);   // the line's dolls; returns how many were new
+  void grantDoll(int16_t dex) { setBit(dexDoll, dex); }
+  void saveDolls();
+  // What the last farewell gave, for the room's NEW banner: how many dolls and
+  // the one to name. RAM only; takeDollNews() hands it over once.
+  uint16_t dollNews = 0;
+  int16_t dollNewsDex = 0;
+  uint16_t takeDollNews(int16_t *dex) {
+    const uint16_t n = dollNews;
+    if (dex) *dex = dollNewsDex;
+    dollNews = 0;
+    return n;
+  }
   // Origin of the live creature: ORIGIN_EGG / ORIGIN_WILD / ORIGIN_UNKNOWN.
   uint8_t originKind = ORIGIN_UNKNOWN;
   bool hatchedLine() const { return originKind == ORIGIN_EGG; }

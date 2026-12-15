@@ -181,10 +181,21 @@ int main() {
      "a 3x2 tapped at the corner snaps back inside");
   ck(roomSnap(FURN_OAK_CHAIR, 2, 0, &sx, &sy) && sy == 1, "a chair tapped on the wall comes down to the floor");
 
-  // dolls: one per species in the dex
-  ck(roomPlace(FURN_DOLL | 25, 4, 5) == RF_NONE_LEFT, "no doll of a species you have not registered");
-  p.dbgHatchAs(25, false);
-  ck(furnOwned(FURN_DOLL | 25) == 1, "a registered species gives its doll");
+  // dolls (fork): a farewell earns them, the whole evolution line; being in
+  // the dex no longer does
+  memset(p.dexDoll, 0, sizeof(p.dexDoll));
+  Pet::setBit(p.dexReg, 25);
+  ck(furnOwned(FURN_DOLL | 25) == 0 && roomPlace(FURN_DOLL | 25, 4, 5) == RF_NONE_LEFT,
+     "a species in the dex is not a doll any more");
+  ck(p.earnDollLine(25) == 3 && p.hasDoll(172) && p.hasDoll(25) && p.hasDoll(26),
+     "a PIKACHU's farewell gives PICHU, PIKACHU and RAICHU");
+  ck(p.earnDollLine(26) == 0, "a second farewell in the same line, nothing new");
+  ck(p.earnDollLine(4) == 3 && p.hasDoll(5) && p.hasDoll(6),
+     "a CHARMANDER kept from evolving still gives the line ahead of it");
+  ck(p.earnDollLine(134) == 2 && p.hasDoll(133) && !p.hasDoll(135) && !p.hasDoll(700),
+     "a VAPOREON gives EEVEE and itself, not its sibling branches");
+  ck(p.earnDollLine(133) == EEVEE_EVO_COUNT - 1, "an EEVEE that never evolved, every branch it could have taken");
+  ck(furnOwned(FURN_DOLL | 25) == 1, "an earned doll is owned");
   ck(roomPlace(FURN_DOLL | 25, 4, 5) == RF_OK, "a doll on the floor");
   ck(roomPlace(FURN_DOLL | 25, 5, 5) == RF_NONE_LEFT, "one doll of each species");
 
@@ -391,6 +402,46 @@ int main() {
     ck(roomTogglePin(partyPrint(ms[3])) && !roomPinned(partyPrint(ms[3])), "unpin");
     roomClearAll();
     ck(!roomPinned(partyPrint(ms[1])), "a game reset clears the pins");
+  }
+
+  // ---- dolls from before the rule (fork): credited once from the party and box
+  {
+    emptyRoom();
+    memset(p.dexDoll, 0, sizeof(p.dexDoll)); p.saveDolls();
+    ck(roomPlace(FURN_DOLL | 25, 4, 5) == RF_NONE_LEFT, "with no dolls earned there is nothing to place");
+    p.grantDoll(25);
+    ck(roomPlace(FURN_DOLL | 25, 4, 5) == RF_OK, "a doll standing in the room");
+    Party q; q.begin();
+    for (int i = 0; i < PARTY_SLOTS; i++) q.releaseAt(i);
+    auto mon = [](int16_t dex, uint8_t flags, uint8_t sig) {
+      PartyMon m; m.dex = dex; m.level = 90; m.stateVersion = 2; m.berryKnown = flags;
+      m.origin = sig; m.originChk = (uint8_t)~sig; return m;
+    };
+    q.add(mon(6, PM_FAREWELL, ORIGIN_SIG_EGG));      // raised from an egg and said goodbye
+    q.add(mon(94, PM_FAREWELL, ORIGIN_SIG_WILD));    // caught past the farewell level
+    q.add(mon(66, 0, ORIGIN_SIG_EGG));               // never said goodbye
+    q.boxAdd(mon(83, PM_FAREWELL, ORIGIN_SIG_EGG));  // a farewelled one in the box
+    { Preferences x; x.begin("tamapoke", false); x.remove("dolls"); x.end(); }
+    Pet r; r.begin();
+    ck(!r.dollsKnown, "a save without the key is from before the rule");
+    dollsMigrate(r, q);
+    ck(r.hasDoll(4) && r.hasDoll(5) && r.hasDoll(6), "a farewelled CHARIZARD from an egg: its line");
+    ck(r.hasDoll(83) && r.hasDoll(865), "the box counts too");
+    ck(!r.hasDoll(92) && !r.hasDoll(93) && !r.hasDoll(94), "a wild catch flagged past the level never said goodbye");
+    ck(!r.hasDoll(66) && !r.hasDoll(67), "nor did one that is still young");
+    ck(r.hasDoll(25) && !r.hasDoll(26) && !r.hasDoll(172), "a doll already in the room is kept, that one alone");
+    ck(r.dollsKnown, "and it is done");
+    { Pet s; s.begin(); ck(s.dollsKnown && s.hasDoll(6) && s.hasDoll(25), "once: the result is saved"); }
+    roomBindPet(&r); roomBegin();
+    bool kept = false;
+    for (int i = 0; i < room().n; i++) if (room().item[i].kind == (FURN_DOLL | 25)) kept = true;
+    ck(kept, "so loading the room does not drop it");
+    memset(r.dexDoll, 0, sizeof(r.dexDoll));
+    dollsMigrate(r, q);
+    ck(!r.hasDoll(6), "and a save that has the key is never credited again");
+    roomBindPet(&p);
+    for (int i = 0; i < PARTY_SLOTS; i++) q.releaseAt(i);
+    for (uint16_t i = 0; i < BOX_SLOTS; i++) q.boxReleaseAt(i);
   }
 
   printf(bad ? "room_test: %d FAILED\n" : "room_test: all passed\n", bad);

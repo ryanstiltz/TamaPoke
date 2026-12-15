@@ -473,6 +473,13 @@ void Pet::begin() {
   memset(dexShinyCaught, 0, sizeof(dexShinyCaught));
   memset(dexCaught, 0, sizeof(dexCaught));
   memset(dexHatchedShiny, 0, sizeof(dexHatchedShiny));
+  memset(dexDoll, 0, sizeof(dexDoll));
+  dollsKnown = opened && prefs.isKey("dolls");
+  if (dollsKnown) {
+    const size_t n = prefs.getBytesLength("dolls");
+    prefs.getBytes("dolls", dexDoll, n < sizeof(dexDoll) ? n : sizeof(dexDoll));
+  }
+  dollNews = 0;
   originKind = ORIGIN_UNKNOWN;
   bondToday = 0;
   bondDay = 0;
@@ -1159,8 +1166,17 @@ void Pet::snapshotForParty() {
   // calling the two halves by hand.
   if (retireIsEarly()) return;
   endedMon = toPartyMon();
-  if (ceremony == CER_FAREWELL && lastEnd == CER_FAREWELL)
+  if (ceremony == CER_FAREWELL && lastEnd == CER_FAREWELL) {
     endedMon.berryKnown |= PM_FAREWELL;
+    // Fork: a farewell earned by a creature raised from the player's own egg
+    // is what gives dolls -- the whole line. Not an early retire (returned
+    // above), not a re-retire of a spent farewell (lastEnd is RELEASE then),
+    // and not a wild catch, however young it was caught and however long it
+    // was raised. Its own key, so writing it here cannot tear the handover
+    // checkpoint that newEgg() writes next.
+    const uint16_t n = hatchedLine() ? earnDollLine(speciesId) : 0;
+    if (n) { dollNews = n; dollNewsDex = speciesId; saveDolls(); }
+  }
   endedKind = ceremony;
   // Deliberately NOT saved here. update() calls this and then newEgg(), whose
   // save() writes the handover into the same checkpoint blob as the new egg --
@@ -1287,6 +1303,45 @@ bool regionAvailable(uint8_t r) {
     return false;
   }
   return (gRegionArt & (uint16_t)(1u << r)) != 0;
+}
+
+// Fork: the room's dolls (see dexDoll in pet.h). The line is walked through
+// DEX_TBL's evolvesTo and EVO_BRANCHES: back to its first form, then forward
+// from the creature itself through every evolution it could still have had.
+static int16_t preEvoOf(int16_t d) {
+  for (uint8_t b = 0; b < EVO_BRANCH_COUNT; b++)
+    for (uint8_t i = 0; i < EVO_BRANCHES[b].count; i++)
+      if (EVO_BRANCHES[b].to[i] == d) return EVO_BRANCHES[b].from;
+  for (int16_t p = 1; p <= DEX_COUNT; p++)
+    if (DEX_TBL[p].evolvesTo == (uint16_t)d) return p;
+  return 0;
+}
+static uint16_t dollsForward(uint8_t *m, int16_t d, uint8_t depth) {
+  if (d < 1 || d > DEX_COUNT || depth > 4) return 0;
+  uint16_t n = Pet::bitOf(m, d) ? 0 : 1;
+  Pet::setBit(m, d);
+  bool branched = false;
+  for (uint8_t b = 0; b < EVO_BRANCH_COUNT; b++) {
+    if (EVO_BRANCHES[b].from != d) continue;
+    branched = true;
+    for (uint8_t i = 0; i < EVO_BRANCHES[b].count; i++) n += dollsForward(m, EVO_BRANCHES[b].to[i], depth + 1);
+  }
+  if (!branched && DEX_TBL[d].evolvesTo) n += dollsForward(m, (int16_t)DEX_TBL[d].evolvesTo, depth + 1);
+  return n;
+}
+uint16_t Pet::earnDollLine(int16_t dex) {
+  if (dex < 1 || dex > DEX_COUNT) return 0;
+  uint16_t n = dollsForward(dexDoll, dex, 0);
+  int16_t d = dex;
+  for (uint8_t k = 0; k < 4 && (d = preEvoOf(d)) != 0; k++) {
+    if (!bitOf(dexDoll, d)) n++;
+    setBit(dexDoll, d);
+  }
+  return n;
+}
+void Pet::saveDolls() {
+  dollsKnown = true;
+  if (opened) prefs.putBytes("dolls", dexDoll, sizeof(dexDoll));
 }
 
 // THE single answer to "can this player be shown this species". The egg pool

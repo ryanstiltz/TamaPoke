@@ -1774,6 +1774,7 @@ void setup() {
   towerBegin();
   challengeBegin();
   roomBindPet(&pet);    // fork: the room's dolls and rewards read the player's progress
+  dollsMigrate(pet, party);   // fork: once, for a save from before farewells gave dolls
   roomBegin();
   // AFTER pet.begin(), because it compares against the pet checkpoint's loaded
   // generation, and BEFORE syncClock() below, so offline progression is applied
@@ -6752,7 +6753,13 @@ static void roomSelect(int i) {
 // Called from loop(): pays what has been earned since, and raises the banner.
 void roomRewardTick() {
   uint16_t last = FURN_NONE;
-  const uint8_t n = roomCheckRewards(&last);
+  uint8_t n = roomCheckRewards(&last);
+  int16_t dollDex = 0;
+  const uint16_t dolls = pet.takeDollNews(&dollDex);   // fork: a farewell's dolls
+  if (dolls) {
+    if (!n) last = (uint16_t)(FURN_DOLL | dollDex);
+    n = (uint8_t)(n + dolls > 255 ? 255 : n + dolls);
+  }
   if (!n) return;
   roomNewKind = last;
   roomNewN = n;
@@ -7415,14 +7422,14 @@ static StrId roomCatName(uint8_t c) {
 }
 
 // What the picker lists under a category: what you own of it, in catalogue
-// order, then what you can still win of it; dolls (in dex order) only as you
-// register them. `skip` entries are passed over, up to `max` out.
+// order, then what you can still win of it; dolls (in dex order) only as a
+// farewell earns them, and only those an installed pack can draw. `skip` entries are passed over, up to `max` out.
 static int roomPickList(uint8_t cat, int skip, uint16_t *out, int max) {
   int n = 0, seen = 0;
   if (cat == FC_DOLL) {
     for (int16_t d = 1; d <= DEX_COUNT; d++) {
       const uint16_t k = FURN_DOLL | d;
-      if (!furnOwned(k)) continue;
+      if (!furnOwned(k) || !speciesShowable(d)) continue;
       if (seen++ >= skip && n < max) out[n++] = k;
     }
     return seen;
@@ -7474,7 +7481,8 @@ static void renderRoomPicker() {
   uint16_t k[RP_PER];
   const int total = roomPickList(roomPickCat, roomPickPage * RP_PER, k, RP_PER);
   const int n = total - roomPickPage * RP_PER < RP_PER ? total - roomPickPage * RP_PER : RP_PER;
-  if (!total) uiDrawTextCenter(CX, RP_GRID_Y + 70, 60, 250, UIT_SMALL, UIT_MICRO, T(S_ROOM_NONE_YET), UI_INK_SOFT);
+  if (!total) uiDrawTextCenter(CX, RP_GRID_Y + 70, 60, 250, UIT_SMALL, UIT_MICRO,
+                              T(roomPickCat == FC_DOLL ? S_DOLLS_HOW : S_ROOM_NONE_YET), UI_INK_SOFT);
   uint16_t *fb = gfx->getFramebuffer();
   for (int i = 0; i < n; i++) {
     const int x = RP_GRID_X + (i % 3) * (RP_CELL + RP_GAP), y = RP_GRID_Y + (i / 3) * (RP_CELL + RP_GAP);
