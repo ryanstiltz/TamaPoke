@@ -43,6 +43,8 @@
 #include "tower.h"       // fork: the Battle Tower, its stones, rematches (vunguyen2712, MIT)
 #include "challenge.h"   // fork: the weekly gym challenge (vunguyen2712, MIT)
 #include "room.h"        // fork: the trainer's room
+#include "mart.h"        // fork: the Poke Mart
+#include "mart_art.h"    // fork: its clerk
 #include "roomart.h"     // fork: its pictures, from the SD card
 #include "room_draw.h"   // fork: its drawing types
 #include "sdmon.h"
@@ -478,10 +480,6 @@ float hitX, hitY;             // ultimo golpe (anillo de impacto)
 uint32_t hitTime = 0;
 bool gameNewHi = false;
 
-// The type quiz. Declared here with the other minigame flags because loop()
-// and uiCurrentScreen() read it thousands of lines before its own section.
-bool memoOpen = false;
-
 // saco de entrenamiento (entrena la fuerza)
 bool sackOpen = false;
 uint64_t sackUntil = 0, sackOverUntil = 0;
@@ -526,7 +524,7 @@ enum : uint8_t {
   SCR_STARTER = 0, SCR_REGION, SCR_GALLERY, SCR_DEXPICK, SCR_MOVEPICK, SCR_BOX,
   SCR_PARTY, SCR_KEYBOARD, SCR_CARD, SCR_PLAYER, SCR_CLOCK, SCR_GYM, SCR_GYMPICK,
   SCR_EXPLORE, SCR_LAN, SCR_PICK, SCR_BATTLE, SCR_WIN, SCR_LEARN, SCR_TRAIN, SCR_MENU,
-  SCR_BAGSCR, SCR_GAME, SCR_JUKEBOX, SCR_MAIN, SCR_TRANSFER, SCR_MEDALS, SCR_EVOPICK, SCR_ADVENTURE, SCR_TOWER, SCR_CHAL, SCR_ROOM, SCR_COUNT
+  SCR_BAGSCR, SCR_GAME, SCR_JUKEBOX, SCR_MAIN, SCR_TRANSFER, SCR_MEDALS, SCR_EVOPICK, SCR_ADVENTURE, SCR_TOWER, SCR_CHAL, SCR_ROOM, SCR_MART, SCR_COUNT
 };
 extern const char *const SCREEN_NAME[SCR_COUNT];   // const is internal linkage in C++
 
@@ -579,6 +577,11 @@ void towerTap(int16_t x, int16_t y);
 void renderChallenge();
 void chalTap(int16_t x, int16_t y);
 void renderRoom();                  // fork: the trainer's room
+void renderMart();                  // fork: the Poke Mart
+void martTap(int16_t x, int16_t y);
+void martBack();
+bool martHoldStep(int16_t x, int16_t y);
+uint8_t martPages();
 void roomTap(int16_t x, int16_t y);
 bool roomHold(int16_t x, int16_t y);
 void faceStep(int dir);   // fork: the standby clock's face picker
@@ -644,14 +647,6 @@ const char *galleryFilterName();
 void galleryClampPage();
 void galleryViewRect(uint8_t i, int *x, int *w);
 int8_t galleryViewAt(int16_t x, int16_t y);
-// The type quiz. render() and onTap() reach these ~2000 lines above where they
-// are defined, and arduino-cli does not always auto-prototype.
-void startMemoGame();
-void renderMemo();
-void memoTap(int16_t x, int16_t y);
-void leaveMemo();
-void quizOptRect(int i, int *x, int *y, int *w, int *h);
-int quizOptAt(int16_t x, int16_t y);
 uint16_t boxSlotFor(uint16_t visual);
 bool boxHubHold(int16_t x, int16_t y);
 void boxJumpRect(int dir, int *x, int *y, int *w, int *h);
@@ -681,7 +676,7 @@ const char *const SCREEN_NAME[SCR_COUNT] = {
   "starter", "region", "gallery", "dexpick", "movepick", "box",
   "party", "keyboard", "card", "player", "clock", "gym", "gympick",
   "explore", "lan", "pick", "battle", "win", "learn", "train", "menu",
-  "bag", "minigame", "jukebox", "main", "transfer", "medals", "evopick", "adventure", "tower", "challenge", "room"
+  "bag", "minigame", "jukebox", "main", "transfer", "medals", "evopick", "adventure", "tower", "challenge", "room", "mart"
 };
 
 // Badge art for a region, or nullptr when that region has none yet.
@@ -728,13 +723,13 @@ uint16_t spdHits = 0, spdMisses = 0;
 uint8_t spdGain = 0;
 bool spdNewHi = false;
 // Fork (ryanstiltz): the four extra training games -- see "the four, as one".
-bool tiltOpen = false, laneOpen = false, rhyOpen = false, seqOpen = false;
+bool tiltOpen = false, rhyOpen = false, seqOpen = false;
 bool braceOpen = false, sumoOpen = false, strikeOpen = false, catchOpen = false, balOpen = false;
 bool gGameTouch = false;            // a finger is down while one of them is open
 int16_t gGameTX = 0, gGameTY = 0;   // and where it is
 extern bool fishOpen;
 inline bool forkGameOpen() {
-  return tiltOpen || laneOpen || rhyOpen || seqOpen ||
+  return tiltOpen || rhyOpen || seqOpen ||
          braceOpen || sumoOpen || strikeOpen || catchOpen || balOpen || fishOpen;
 }
 // Brace's hardened look: creature sprites draw stone-grey while this is set.
@@ -1018,6 +1013,9 @@ static void towerLeave() {
 }
 bool chalOpen = false;
 bool roomOpen = false;   // fork: the trainer's room, the TRAINER stop's last section
+bool martOpen = false;   // fork: the Poke Mart, the room's neighbour
+int8_t martSlot = -1;    // fork: the Mart offer being paid for; -1: the offers
+uint8_t martPage = 0;    // fork: and the page of its rows
 uint8_t advPage = 0;          // 0 plan (or the trip), 1 journal
 #define ADV_PAGES 2
 uint8_t advPickSite = 0;
@@ -1172,8 +1170,8 @@ static inline bool btlCellHit(int i, int16_t x, int16_t y) {
   return x >= BTL_HIT_X0(i) && x <= BTL_HIT_X1(i) &&
          y >= BTL_HIT_Y0(i) && y <= BTL_HIT_Y1(i);
 }
-// The training menu, now FOUR rows: the type quiz joins the three stat
-// trainers. Retuned rather than stretched -- at the old 56 px pitch a fourth row
+// The training menu's rows (the type quiz and Lanes were removed 2026-12-17).
+// Retuned rather than stretched -- at the old 56 px pitch a fourth row
 // would end at y 442, and the panel is bounded by the glass, not by taste.
 //
 // The panel is 312 wide, so its corners sit 156 from the centre, and the BOTTOM
@@ -1192,8 +1190,7 @@ static inline bool btlCellHit(int i, int16_t x, int16_t y) {
 uint8_t trainPage = 0;   // fork: which page, kept while the device runs
 // Fork (ryanstiltz): the menu is PAGED, one page per stat -- its name and
 // progress bar at the top, then up to four of its games as full-width rows,
-// the same rows the original menu had. The last page holds the quiz, which
-// trains nothing. A row of arrows and page dots sits at the bottom; a
+// the same rows the original menu had. A row of arrows and page dots sits at the bottom; a
 // horizontal swipe pages too. Rows end at y 342, and the arrows run 348..392,
 // whose outer corners sit at radius 211 of 233. Games are referred to by name,
 // never by index.
@@ -1202,12 +1199,11 @@ uint8_t trainPage = 0;   // fork: which page, kept while the device runs
 // rows, until motion games built on the gyroscope take the free slots.
 enum TrainGame : uint8_t {
   TG_TILT, TG_SUMO, TG_STRIKE,                 // page 0: ATK
-  TG_LANES, TG_RHYTHM, TG_CATCH,               // page 1: SPE
+  TG_FISH, TG_RHYTHM, TG_CATCH,                // page 1: SPE (fishing: fork; lanes retired)
   TG_MEMORY, TG_BRACE, TG_BALANCE,             // page 2: DEF
-  TG_FISH, TG_QUIZ,                            // page 3: joy (fishing: fork)
   TG_COUNT
 };
-#define TRAIN_PAGES 4
+#define TRAIN_PAGES 3
 #define TRAIN_PER_PAGE 3
 #define TRAIN_ROW_Y(i) (TRAIN_Y + 58 + (i) * (TRAIN_ROW_H + TRAIN_ROW_GAP))
 #define TRAIN_NAV_Y 348
@@ -1226,14 +1222,6 @@ enum TrainGame : uint8_t {
 #define SET_LANG  3
 #define SET_STEPS 4
 
-// The type quiz (it took the memory game's place). See the essay above startMemoGame().
-#define QUIZ_MS 20000UL      // one clock for the whole game, like the ball game
-#define QUIZ_LIVES 3         // ...or three mistakes, whichever comes first
-#define QUIZ_OPTS 3          // three attacking types, exactly one super effective
-#define QUIZ_FLASH_MS 450    // how long a right / wrong answer shows before the next
-#define QUIZ_OPT_W 240
-#define QUIZ_OPT_H 54
-#define QUIZ_OPT_Y(i) (168 + (i) * (QUIZ_OPT_H + 10))
 
 // Today's care checklist rows. See the essay above renderPlayerGoals().
 #define GOAL_ROW_H UI_TAP_MIN
@@ -1776,6 +1764,7 @@ void setup() {
   roomBindPet(&pet);    // fork: the room's dolls and rewards read the player's progress
   dollsMigrate(pet, party);   // fork: once, for a save from before farewells gave dolls
   roomBegin();
+  martBegin();   // fork: the Poke Mart
   // AFTER pet.begin(), because it compares against the pet checkpoint's loaded
   // generation, and BEFORE syncClock() below, so offline progression is applied
   // to whichever creature the swap actually settled on.
@@ -1824,7 +1813,7 @@ void setup() {
 // link and apply training, so those keep the old, slower behaviour.
 bool transferMode() {
   return sdTransferAt && millis() - sdTransferAt < SD_TRANSFER_IDLE_MS &&
-         !battleOpen && !lan.live() && !gameOpen && !sackOpen && !spdOpen && !memoOpen &&
+         !battleOpen && !lan.live() && !gameOpen && !sackOpen && !spdOpen &&
          !forkGameOpen();
 }
 
@@ -2062,7 +2051,7 @@ void loop() {
   pc.idleMs = idleSince(now, lastInteract);
   pc.screenOff = screenOff;
   pc.sleeping = pet.sleeping;
-  pc.gameOpen = gameOpen || sackOpen || spdOpen || memoOpen || forkGameOpen() || battleOpen;
+  pc.gameOpen = gameOpen || sackOpen || spdOpen || forkGameOpen() || battleOpen;
   pc.usb = usbPresent();
   pc.charging = batCharging();
   pc.batPct = batPercent();
@@ -2702,9 +2691,14 @@ void handleTouch() {
     if (!holdFired && !swallowGesture && !rimActive && millis() - tStart >= CARE_HOLD_MS &&
         abs(tXl - tX0) < 30 && abs(tYl - tY0) < 30 && careMenuHold(tX0, tY0))
       holdFired = true;
-    if (!holdFired && !swallowGesture && !rimActive && millis() - tStart >= CARE_HOLD_MS &&
+    // fork: the room shares its stop with the Mart, so its edge tiles are on the
+    // rim: a hold there that has not moved is still a hold
+    if (!holdFired && !swallowGesture && !rimMoved && millis() - tStart >= CARE_HOLD_MS &&
         abs(tXl - tX0) < 30 && abs(tYl - tY0) < 30 && roomHold(tX0, tY0))
       holdFired = true;   // fork: holding the room starts decorating
+    if (!swallowGesture && !rimMoved && martOpen && millis() - tStart >= 450 &&
+        abs(tXl - tX0) < 30 && abs(tYl - tY0) < 30 && martHoldStep(tX0, tY0))
+      holdFired = true;   // fork: a held - or + on the Mart's counter keeps going
     if (!holdFired && !swallowGesture && !rimActive && millis() - tStart >= 900 &&
         abs(tXl - tX0) < 30 && abs(tYl - tY0) < 30 && mainPetHold(tX0, tY0))
       holdFired = true;
@@ -2766,7 +2760,6 @@ void onSwipeV(int dir) {
   if (gameOpen) { leaveGame(); return; }
   if (sackOpen) { leaveSack(); return; }
   if (spdOpen)  { leaveSpeed(); return; }
-  if (memoOpen) { leaveMemo(); return; }
   if (forkGameOpen()) { leaveForkGame(); return; }
   if (jukeOpen) { if (back) jukeOpen = false; return; }
   if (kbOpen || pet.ceremony) return;
@@ -2784,6 +2777,7 @@ void onSwipeV(int dir) {
   if (advOpen) { if (back) uiTileGo(TILE_PET); return; }
   if (towerOpen) { if (back) { towerLeave(); sfxPlay(SFX_TAP); } return; }   // fork: back to the gyms
   if (chalOpen) { if (back) uiTileGo(TILE_PET); return; }   // fork
+  if (martOpen) { if (back) martBack(); return; }           // fork
   if (roomOpen) {   // fork: down closes the picker first, then leaves
     if (back) {
       if (roomPick) roomPick = false;
@@ -2987,9 +2981,7 @@ void uiButtonHeights(int *out, int max, int *n) {
 // pitch was just retuned to fit a fourth row, which is exactly the change that
 // could have quietly dropped it under.
 void uiRowHeights(int *out, int max, int *n) {
-  // The type quiz's three answers are rows too: 240 px wide, stacked, nothing
-  // beside them to hit instead.
-  const int h[] = { MENU_ROW_H, TRAIN_ROW_H, SET_ROW_H, GOAL_ROW_H, GYM_ROW_H, QUIZ_OPT_H, JUKE_ROW_H };
+  const int h[] = { MENU_ROW_H, TRAIN_ROW_H, SET_ROW_H, GOAL_ROW_H, GYM_ROW_H, JUKE_ROW_H };
   int c = (int)(sizeof(h) / sizeof(h[0]));
   if (c > max) c = max;
   for (int i = 0; i < c; i++) out[i] = h[i];
@@ -3277,7 +3269,6 @@ void onSwipe(int dir) {
   }
   if (gameOpen) { leaveGame(); return; }   // swipe out, keeping what you earned
   if (spdOpen) { leaveSpeed(); return; }
-  if (memoOpen) { leaveMemo(); return; }
   if (forkGameOpen()) { leaveForkGame(); return; }
   if (jukeOpen) { jukeSwipe(dir); return; }
   if (kbOpen) return;
@@ -3336,6 +3327,7 @@ void onTap(int16_t x, int16_t y) {
     return;
   }
   if (roomOpen && (roomPick || roomEdit)) { roomTap(x, y); return; }   // fork: over the tabs
+  if (martOpen && martSlot >= 0) { martTap(x, y); return; }            // fork: paying
   if (uiSectionTap(x, y)) return;   // fork: a grouped stop's neighbour tab
   if (advOpen) {
     advTap(x, y);
@@ -3343,6 +3335,7 @@ void onTap(int16_t x, int16_t y) {
   }
   if (towerOpen) { towerTap(x, y); return; }   // fork
   if (chalOpen) { chalTap(x, y); return; }     // fork
+  if (martOpen) { martTap(x, y); return; }     // fork
   if (roomOpen) { roomTap(x, y); return; }     // fork
   if (exploreOpen) {
     int8_t regionStep = exploreRegionHit(x, y);
@@ -3504,7 +3497,6 @@ void onTap(int16_t x, int16_t y) {
     trainOpen = false;
     switch (g) {
       case TG_TILT:   startTiltGame(); break;
-      case TG_LANES:  startLanesGame(); break;
       case TG_RHYTHM: startRhythmGame(); break;
       case TG_MEMORY: startMemoryGame(); break;
       case TG_SUMO:    startSumoGame(); break;
@@ -3513,7 +3505,7 @@ void onTap(int16_t x, int16_t y) {
       case TG_BRACE:   startBraceGame(); break;
       case TG_BALANCE: startBalanceGame(); break;
       case TG_FISH:    startFishingGame(); break;
-      default:        startMemoGame(); break;    // the type quiz trains nothing
+      default: break;
     }
     return;
   }
@@ -3628,10 +3620,6 @@ void onTap(int16_t x, int16_t y) {
   }
   if (spdOpen) {
     spdTap(x, y);
-    return;
-  }
-  if (memoOpen) {
-    memoTap(x, y);
     return;
   }
   if (gameOpen) {
@@ -5428,10 +5416,11 @@ uint8_t uiCurrentScreen() {
   if (advOpen) return SCR_ADVENTURE;
   if (towerOpen) return SCR_TOWER;   // fork
   if (chalOpen) return SCR_CHAL;     // fork
+  if (martOpen) return SCR_MART;     // fork
   if (roomOpen) return SCR_ROOM;     // fork
   if (gymOpen) return gymPick ? SCR_GYMPICK : SCR_GYM;
   if (pet.hasLearnOffer()) return SCR_LEARN;
-  if (gameOpen || sackOpen || spdOpen || memoOpen || forkGameOpen()) return SCR_GAME;
+  if (gameOpen || sackOpen || spdOpen || forkGameOpen()) return SCR_GAME;
   if (trainOpen) return SCR_TRAIN;
   if (jukeOpen) return SCR_JUKEBOX;
   if (menuOpen) return SCR_MENU;
@@ -5489,10 +5478,17 @@ static const TileGroup TILE_GROUP[] = {
          { SCR_MEDALS, 1, 1, S_MEDALS_TAB }, { SCR_MEDALS, 2, 1, S_STONES } } },
   { 4, { { SCR_EXPLORE, 0, 1, S_EXPLORE }, { SCR_ADVENTURE, 0, 1, S_ADVENTURE },
          { SCR_ADVENTURE, 1, 1, S_ADV_JOURNAL }, { SCR_CHAL, 0, 1, S_WEEKLY } } },
+  // fork (2026-12-15): the Poke Mart beside the room, where furniture comes from
+  { 2, { { SCR_ROOM, 0, 1, S_ROOM }, { SCR_MART, 0, 1, S_MART } } },
 };
 static_assert(MEDALS_PAGES == 3 && ADV_PAGES == 2, "TILE_GROUP names each of these pages");
 #define TILE_GROUPS (int)(sizeof(TILE_GROUP) / sizeof(TILE_GROUP[0]))
 
+// fork: a stop busy with something of its own (decorating, paying) does not
+// page or show its neighbours' tabs until that is closed
+static bool tileGroupPaused() {
+  return (roomOpen && (roomEdit || roomPick || roomFriends)) || (martOpen && martSlot >= 0);
+}
 static int tileGroupOf(uint8_t scr) {
   for (int g = 0; g < TILE_GROUPS; g++)
     for (int k = 0; k < TILE_GROUP[g].n; k++)
@@ -5538,6 +5534,7 @@ static void tileGroupGo(int g, int pos) {
     const uint8_t was = uiCurrentScreen();
     playerOpen = medalsOpen = exploreOpen = advOpen = towerOpen = chalOpen = roomOpen = false;
     roomEdit = roomPick = roomFriends = false; roomSel = -1;
+    martOpen = false; martSlot = -1;
     switch (s.scr) {
       case SCR_PLAYER: playerOpen = true; playerPage = pg; break;
       case SCR_MEDALS: medalsOpen = true; medalsPage = pg; break;
@@ -5547,6 +5544,8 @@ static void tileGroupGo(int g, int pos) {
         if (was != SCR_ADVENTURE) advGotUntil = advMsgUntil = 0;
         break;
       case SCR_CHAL: chalOpen = true; break;     // fork
+      case SCR_ROOM: roomOpen = true; break;     // fork
+      case SCR_MART: martOpen = true; break;     // fork
       default: break;
     }
     return;
@@ -5568,6 +5567,7 @@ int uiTileIndex() {
 
 // Jump to tile i. Every stop on the axis is a top-level screen, so this closes
 // the others rather than stacking on them.
+static bool gTileGoQuiet = false;   // fork: a move nobody tapped for makes no sound
 void uiTileGo(int i) {
   if (i < 0) i = 0;
   if (i >= TILE_COUNT) i = TILE_COUNT - 1;
@@ -5575,6 +5575,7 @@ void uiTileGo(int i) {
   advOpen = false;
   towerOpen = chalOpen = roomOpen = false;
   roomEdit = roomPick = roomFriends = false; roomSel = -1;
+  martOpen = false; martSlot = -1;   // fork
   bagOpen = false; bagInfo = ITEM_NONE; bagGive = ITEM_NONE;
   boxOpen = false;
   boxJumpOpen = false;
@@ -5598,7 +5599,23 @@ void uiTileGo(int i) {
     case SCR_ROOM: roomOpen = true; break;   // fork
     default: break;   // the pet tile is everything else being shut
   }
-  sfxPlay(SFX_TAP);
+  if (!gTileGoQuiet) sfxPlay(SFX_TAP);
+}
+
+// fork: on the charger and left alone on another stop of the row (the room, the
+// Mart, the bag...), back to the pet after the standby clock's wait, so the clock
+// comes up there rather than the screen fading to dark. Never from anything
+// under way: a sheet or popup, decorating, paying, or anything off the row (a
+// fight, a game, a menu, a transfer). Returns whether it went.
+bool standbyGoHome(uint32_t now) {
+  if (!gStandbyClock || !usbPresent() || screenOff) return false;
+  if (idleSince(now, lastInteract) <= STANDBY_IDLE_MS) return false;
+  const int t = uiTileIndex();
+  if (t < 0 || t == TILE_PET || pwrSheetOpen() || tileGroupPaused()) return false;
+  gTileGoQuiet = true;
+  uiTileGo(TILE_PET);
+  gTileGoQuiet = false;
+  return true;
 }
 
 // ---------- the rim ----------
@@ -5618,6 +5635,7 @@ static uint8_t *uiRimTarget(uint8_t *pages) {
     case SCR_PLAYER:  p = &playerPage;  n = PLAYER_PAGES; break;
     case SCR_MEDALS:  p = &medalsPage;  n = MEDALS_PAGES; break;
     case SCR_ADVENTURE: p = &advPage; n = ADV_PAGES; break;
+    case SCR_MART: if (martSlot >= 0) { p = &martPage; n = martPages(); } break;   // fork: paying, its rows
     case SCR_BOX:
       if (!boxJumpOpen) { p = &boxPage; n = BOX_SLOTS / BOX_PER_PAGE; }
       break;
@@ -5661,14 +5679,14 @@ static uint8_t *uiRimTarget(uint8_t *pages) {
 uint8_t uiRimPages() {
   uint8_t n = 1;
   if (rpickModeNow() != 0xFF) return rpickPageCount(rpickModeNow());
-  { const int g = tileGroupOf(uiCurrentScreen()); if (g >= 0) return (uint8_t)tileGroupPages(g); }
+  { const int g = tileGroupOf(uiCurrentScreen()); if (g >= 0 && !tileGroupPaused()) return (uint8_t)tileGroupPages(g); }
   uiRimTarget(&n);
   return n;
 }
 
 uint8_t uiRimPage() {
   if (rpickModeNow() != 0xFF) return rpickPage;
-  { const int g = tileGroupOf(uiCurrentScreen()); if (g >= 0) return (uint8_t)tileGroupPos(g, nullptr); }
+  { const int g = tileGroupOf(uiCurrentScreen()); if (g >= 0 && !tileGroupPaused()) return (uint8_t)tileGroupPos(g, nullptr); }
   uint8_t *p = uiRimTarget(nullptr);
   return p ? *p : 0;
 }
@@ -5679,7 +5697,7 @@ void onRim(int dir) {
   {
     // a grouped stop pages straight through both its screens, and clamps
     const int g = tileGroupOf(uiCurrentScreen());
-    if (g >= 0) {
+    if (g >= 0 && !tileGroupPaused()) {
       const int n = tileGroupPages(g), at = tileGroupPos(g, nullptr);
       int v = at + dir;
       if (v < 0) v = 0;
@@ -5765,6 +5783,7 @@ static int secTabY() {          // the centre of the back row, per screen
     case SCR_EXPLORE: return EXPLORE_BACK_Y + BACK_PILL_H / 2;
     case SCR_ADVENTURE: return ADV_BACK_Y + BACK_PILL_H / 2;
     case SCR_TOWER: case SCR_CHAL: return 406 + BACK_PILL_H / 2;   // TW_BACK_Y, CH_BACK_Y
+    case SCR_ROOM: case SCR_MART: return 406 + BACK_PILL_H / 2;    // fork: RM_BACK_Y
     default: return 400;        // the trainer card's and medals' own "tap: back"
   }
 }
@@ -5772,7 +5791,7 @@ static int secBackHalf() { return uiTextWidth(UIT_SMALL, T(S_BACK)) / 2 + 8; }
 // The tab beside the back label on side `dir` (-1 left, +1 right), if any.
 static bool secTab(int dir, int *x, int *w, char *txt, size_t n, int *pos) {
   const int g = tileGroupOf(uiCurrentScreen());
-  if (g < 0) return false;
+  if (g < 0 || tileGroupPaused()) return false;
   int cur = 0;
   tileGroupPos(g, &cur);
   const int k = cur + dir;
@@ -5804,7 +5823,7 @@ void uiDrawSectionTabs() {
 // tab grown to UI_TAP_MIN tall and out to the glass.
 bool uiSectionTap(int16_t x, int16_t y) {
   const int g = tileGroupOf(uiCurrentScreen());
-  if (g < 0) return false;
+  if (g < 0 || tileGroupPaused()) return false;
   const int cy = secTabY();
   if (y < cy - UI_TAP_MIN / 2 || y > cy + UI_TAP_MIN / 2) return false;
   const int dir = x < CX ? -1 : 1;
@@ -6685,6 +6704,420 @@ void chalTap(int16_t x, int16_t y) {
 }
 
 // ===========================================================================
+// Fork: the POKE MART (mart.h), the room's neighbour on its stop ("< ROOM |
+// MART >"). An awning, a shelf of goods and the clerk behind the counter; under
+// it the day's three offers. A tap on one opens its payment: the clerk has
+// already put the biggest stacks on the counter, and each row's - / + changes
+// how many of that item go (holding one keeps going); the key item is a switch
+// that halves the price. TRADE asks once, then the deal is done.
+#define MT_AWN_Y 84          // the awning
+#define MT_BACK_Y 406        // as the room's (MT_BACK_Y): the tabs sit beside it
+#define MT_AWN_X 90
+#define MT_AWN_W 286
+#define MT_CLERK_Y 100
+#define MT_COUNTER_Y 194
+#define MT_CARD_X 62
+#define MT_CARD_W 342
+#define MT_CARD_Y 216
+#define MT_CARD_H 46
+#define MT_CARD_STEP 50
+// paying
+#define MP_KEY_Y 86
+#define MP_SUM_Y 130
+#define MP_ROW_Y 158
+#define MP_ROW_H 42
+#define MP_ROW_STEP 46
+#define MP_ROWS 4
+#define MP_MINUS_X 268
+#define MP_PLUS_X 356
+#define MP_BTN_W 44
+#define MP_CTL_Y 346
+#define MP_CTL_H 40
+#define MP_TRADE_Y 394
+#define MP_TRADE_W 140
+#define MP_TRADE_H 44
+// the confirm card
+#define MC_X 70
+#define MC_Y 120
+#define MC_W 326
+#define MC_H 230
+
+static MartPay martPayNow;
+static bool martConfirm = false;
+static uint64_t martMsgUntil = 0;
+static char martMsgText[48];
+static uint32_t martRepeatAt = 0;
+
+static bool martClock() { return rtcEpoch() || pet.lastSeenEpoch; }
+static uint32_t martDay() { return advNow() / 86400; }
+static MartOffer martOfferNow(uint8_t slot) {
+  MartOffer all[MART_OFFERS];
+  martOffers(martDay(), all);
+  return all[slot < MART_OFFERS ? slot : 0];
+}
+static void martSay(const char *s, uint32_t ms = 2000) {
+  snprintf(martMsgText, sizeof(martMsgText), "%s", s);
+  martMsgUntil = deadlineIn(ms);
+  lastRender = 0;
+}
+static const char *martRewardName(const MartOffer &o, char *buf, size_t n) {
+  if (o.kind == MO_FURN) return furnName(o.what, buf, n);
+  snprintf(buf, n, "%s", itemEntry((ItemKey)o.what).name);
+  return buf;
+}
+// The items that can go on the counter for this offer, in bag order.
+static uint8_t martList(const MartOffer &o, ItemKey *out) {
+  uint8_t n = 0;
+  for (ItemKey k = 1; k < ITEM_COUNT; k++)
+    if (martSpendable(k, o) && (martSpendCap(k, o, martPayNow.useKey) || martPayNow.n[k])) out[n++] = k;
+  return n;
+}
+uint8_t martPages() {
+  if (martSlot < 0) return 1;
+  ItemKey l[ITEM_COUNT];
+  const uint8_t n = martList(martOfferNow((uint8_t)martSlot), l);
+  return n ? (uint8_t)((n + MP_ROWS - 1) / MP_ROWS) : 1;
+}
+
+// ---- drawing
+static void martAwning() {
+  const int n = 13, sw = MT_AWN_W / n;
+  const uint16_t blue = C565(70, 120, 206), white = C565(250, 250, 246);
+  for (int i = 0; i < n; i++) {
+    const uint16_t c = (i & 1) ? white : blue;
+    const int x = MT_AWN_X + i * sw;
+    gfx->fillRect(x, MT_AWN_Y, sw, 14, c);
+    gfx->fillCircle(x + sw / 2, MT_AWN_Y + 14, sw / 2, c);   // the scalloped edge
+    gfx->drawCircle(x + sw / 2, MT_AWN_Y + 14, sw / 2, UI_INK);
+  }
+  gfx->fillRect(MT_AWN_X, MT_AWN_Y, n * sw, 14, blue);
+  for (int i = 1; i < n; i += 2) gfx->fillRect(MT_AWN_X + i * sw, MT_AWN_Y, sw, 14, white);
+  gfx->drawRect(MT_AWN_X, MT_AWN_Y, n * sw, 15, UI_INK);
+}
+static void martShelf() {
+  const uint16_t wood = C565(176, 116, 70), dark = C565(120, 74, 44);
+  const ItemKey top[3] = { IT_POTION, IT_POKEBALL, IT_ORANBERRY };
+  const ItemKey low[3] = { IT_GREATBALL, IT_SUPERPOTION, IT_SOAP };
+  for (int s = 0; s < 2; s++) {
+    const int y = 150 + s * 36;
+    for (int i = 0; i < 3; i++) drawItemIcon(s ? low[i] : top[i], 104 + i * 26, y - 14, 1);
+    gfx->fillRect(86, y, 84, 5, wood);
+    gfx->drawRect(86, y, 84, 5, dark);
+  }
+}
+static void martClerk(int x0, int y0, int s) {
+  for (int y = 0; y < MART_CLERK_H; y++)
+    for (int x = 0; x < MART_CLERK_W; x++) {
+      const uint8_t b = MART_CLERK_PX[(y * MART_CLERK_W + x) >> 1];
+      const uint8_t v = (x & 1) ? (b & 15) : (b >> 4);
+      if (v) gfx->fillRect(x0 + x * s, y0 + y * s, s, s, MART_CLERK_PAL[v]);
+    }
+}
+static void martCounter() {
+  const uint16_t top = C565(214, 160, 104), front = C565(176, 116, 70), dark = C565(120, 74, 44);
+  gfx->fillRect(MT_CARD_X + 8, MT_COUNTER_Y, MT_CARD_W - 16, 6, top);
+  gfx->fillRect(MT_CARD_X + 8, MT_COUNTER_Y + 6, MT_CARD_W - 16, 10, front);
+  gfx->drawRect(MT_CARD_X + 8, MT_COUNTER_Y, MT_CARD_W - 16, 16, dark);
+  gfx->drawFastHLine(MT_CARD_X + 9, MT_COUNTER_Y + 6, MT_CARD_W - 18, dark);
+}
+static void martBubble(const char *s) {
+  const int x = 290, y = 118, w = 104, h = 58;
+  advCard(x, y, w, h, UI_WHITE, UI_INK);
+  gfx->fillTriangle(x + 2, y + 34, x - 12, y + 44, x + 2, y + 44, UI_WHITE);
+  gfx->drawLine(x, y + 34, x - 12, y + 44, UI_INK);
+  gfx->drawLine(x - 12, y + 44, x, y + 44, UI_INK);
+  // in up to three lines, broken at the spaces nearest even thirds
+  char t[48];
+  snprintf(t, sizeof(t), "%s", s);
+  const int len = (int)strlen(t);
+  const int lines = len > 26 ? 3 : len > 11 ? 2 : 1;
+  int cut[3] = { 0 }, at = 0;
+  for (int l = 1; l < lines; l++) {
+    const int want = len * l / lines;
+    int best = -1;
+    for (int i = at; i < len; i++)
+      if (t[i] == ' ' && (best < 0 || abs(i - want) < abs(best - want))) best = i;
+    if (best < 0) break;
+    t[best] = 0;
+    cut[l] = best + 1;
+    at = best + 1;
+  }
+  const int lh = 16, top = y + (h - lines * lh) / 2;
+  for (int l = 0; l < lines; l++)
+    uiDrawTextCenter(x + w / 2, top + l * lh, lh, w - 10, UIT_MICRO, UIT_MICRO, t + cut[l], UI_INK);
+}
+static void martToast() {
+  if (!deadlinePending(martMsgUntil)) return;
+  const int w = 320;
+  advCard(CX - w / 2, MT_COUNTER_Y - 2, w, 30, UI_INK, UI_INK);
+  uiDrawTextCenter(CX, MT_COUNTER_Y - 2, 30, w - 20, UIT_SMALL, UIT_MICRO, martMsgText, UI_WHITE);
+}
+static void martOfferCard(uint8_t i, const MartOffer &o) {
+  const int y = MT_CARD_Y + i * MT_CARD_STEP;
+  const bool sold = martSold(martDay(), i);
+  advCard(MT_CARD_X, y, MT_CARD_W, MT_CARD_H, sold ? UI_TRACK : UI_WHITE, UI_INK);
+  if (o.kind == MO_FURN) roomThumb(o.what, MT_CARD_X + 6, y + 3, 40);
+  else drawItemIcon((ItemKey)o.what, MT_CARD_X + 26, y + MT_CARD_H / 2, 1);
+  char name[32], line[48];
+  martRewardName(o, name, sizeof(name));
+  const uint16_t ink = sold ? UI_INK_SOFT : UI_INK;
+  uiDrawTextLeft(MT_CARD_X + 54, y + 4, 18, 200, UIT_SMALL, UIT_MICRO, name, ink);
+  if (o.key) {
+    char any[24];
+    snprintf(any, sizeof(any), T(S_MART_ANY_FMT), (unsigned)martPrice(o, true));
+    snprintf(line, sizeof(line), "%s %s", any, itemEntry(o.key).name);
+  } else {
+    snprintf(line, sizeof(line), T(S_MART_ANY_FMT), (unsigned)martPrice(o, false));
+  }
+  uiDrawTextLeft(MT_CARD_X + 54, y + 24, 16, 206, UIT_MICRO, UIT_MICRO, line, UI_INK_SOFT);
+  if (sold) {
+    uiDrawTextCenter(MT_CARD_X + MT_CARD_W - 40, y, MT_CARD_H, 72, UIT_SMALL, UIT_MICRO, T(S_MART_SOLD), UI_INK);
+  } else if (o.key) {
+    snprintf(line, sizeof(line), T(S_MART_OR_FMT), (unsigned)martPrice(o, false));
+    uiDrawTextCenter(MT_CARD_X + MT_CARD_W - 40, y, MT_CARD_H, 74, UIT_MICRO, UIT_MICRO, line, UI_INK_SOFT);
+  }
+}
+static void renderMartPay();
+void renderMart() {
+  if (martSlot >= 0) { renderMartPay(); return; }
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  drawTitlePill(T(S_MART_TITLE));
+  martAwning();
+  martShelf();
+  martClerk(CX - MART_CLERK_W * 3 / 2, MT_CLERK_Y, 3);
+  martCounter();
+  if (!martClock()) {
+    advCard(MT_CARD_X, MT_CARD_Y + 20, MT_CARD_W, 70, UI_WHITE, UI_INK);
+    uiDrawTextCenter(CX, MT_CARD_Y + 30, 50, MT_CARD_W - 24, UIT_SMALL, UIT_TINY, T(S_MART_NOCLOCK), UI_INK);
+  } else {
+    martBubble(T(S_MART_HELLO));
+    MartOffer all[MART_OFFERS];
+    martOffers(martDay(), all);
+    for (uint8_t i = 0; i < MART_OFFERS; i++) martOfferCard(i, all[i]);
+  }
+  martToast();
+  uiDrawBackPill(MT_BACK_Y);
+  uiChrome();
+  gfx->flush();
+}
+
+static void martButton(int x, int y, int w, int h, const char *t, bool on, bool hot) {
+  advCard(x, y, w, h, hot && on ? UI_ACCENT : on ? UI_WHITE : UI_TRACK, on ? UI_INK : UI_INK_SOFT);
+  uiDrawTextCenter(x + w / 2, y, h, w - 8, UIT_SMALL, UIT_MICRO, t, hot && on ? UI_WHITE : on ? UI_INK : UI_INK_SOFT);
+}
+static void renderMartConfirm(const MartOffer &o) {
+  char name[32], b[48];
+  martRewardName(o, name, sizeof(name));
+  advCard(MC_X, MC_Y, MC_W, MC_H, UI_WHITE, UI_INK);
+  snprintf(b, sizeof(b), T(S_MART_CONFIRM_FMT), name);
+  uiDrawTextCenter(CX, MC_Y + 8, 26, MC_W - 24, UIT_SMALL, UIT_MICRO, b, UI_INK);
+  // what goes: the key, then the biggest amounts, as many lines as fit
+  int y = MC_Y + 40, lines = 0;
+  if (martPayNow.useKey) {
+    snprintf(b, sizeof(b), "-1 %s", itemEntry(o.key).name);
+    uiDrawTextCenter(CX, y, 18, MC_W - 30, UIT_MICRO, UIT_MICRO, b, UI_INK);
+    y += 20; lines++;
+  }
+  uint8_t left[ITEM_COUNT];
+  memcpy(left, martPayNow.n, sizeof(left));
+  int more = 0;
+  for (;;) {
+    ItemKey best = ITEM_NONE;
+    for (ItemKey k = 1; k < ITEM_COUNT; k++) if (left[k] && (!best || left[k] > left[best])) best = k;
+    if (!best) break;
+    if (lines < 5) {
+      snprintf(b, sizeof(b), "-%u %s", (unsigned)left[best], itemEntry(best).name);
+      uiDrawTextCenter(CX, y, 18, MC_W - 30, UIT_MICRO, UIT_MICRO, b, UI_INK);
+      y += 20; lines++;
+    } else more += left[best];
+    left[best] = 0;
+  }
+  if (more) {
+    snprintf(b, sizeof(b), "-%u ...", (unsigned)more);
+    uiDrawTextCenter(CX, y, 18, MC_W - 30, UIT_MICRO, UIT_MICRO, b, UI_INK_SOFT);
+  }
+  martButton(MC_X + 30, MC_Y + MC_H - 54, 120, 44, T(S_YES), true, true);
+  martButton(MC_X + MC_W - 150, MC_Y + MC_H - 54, 120, 44, T(S_NO), true, false);
+}
+static void renderMartPay() {
+  const MartOffer o = martOfferNow((uint8_t)martSlot);
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  char name[32], b[56];
+  drawTitlePill(martRewardName(o, name, sizeof(name)));
+  // the key: a switch, half price
+  if (o.key) {
+    const bool have = bag.count(o.key) > 0;
+    advCard(78, MP_KEY_Y, 310, 38, martPayNow.useKey ? C565(220, 240, 214) : UI_WHITE, UI_INK);
+    gfx->drawRect(88, MP_KEY_Y + 9, 20, 20, have ? UI_INK : UI_INK_SOFT);
+    if (martPayNow.useKey) {
+      gfx->drawLine(91, MP_KEY_Y + 19, 96, MP_KEY_Y + 24, UI_INK);
+      gfx->drawLine(96, MP_KEY_Y + 24, 105, MP_KEY_Y + 12, UI_INK);
+      gfx->drawLine(91, MP_KEY_Y + 20, 96, MP_KEY_Y + 25, UI_INK);
+      gfx->drawLine(96, MP_KEY_Y + 25, 105, MP_KEY_Y + 13, UI_INK);
+    }
+    drawItemIcon(o.key, 130, MP_KEY_Y + 19, 1);
+    snprintf(b, sizeof(b), T(have ? S_MART_KEY_FMT : S_MART_NO_KEY_FMT), itemEntry(o.key).name);
+    uiDrawTextLeft(150, MP_KEY_Y, 38, 230, UIT_MICRO, UIT_MICRO, b, have ? UI_INK : UI_INK_SOFT);
+  }
+  const unsigned price = martPrice(o, martPayNow.useKey), paid = martPaid(martPayNow);
+  snprintf(b, sizeof(b), T(S_MART_PAYING_FMT), paid, price);
+  uiDrawTextCenter(CX, MP_SUM_Y, 24, 300, UIT_SMALL, UIT_MICRO, b, paid == price ? C565(40, 150, 70) : UI_INK);
+  ItemKey l[ITEM_COUNT];
+  const uint8_t n = martList(o, l);
+  if (!n) uiDrawTextCenter(CX, MP_ROW_Y + 60, 30, 300, UIT_SMALL, UIT_MICRO, T(S_MART_NOTHING), UI_INK_SOFT);
+  for (uint8_t r = 0; r < MP_ROWS; r++) {
+    const int i = martPage * MP_ROWS + r;
+    if (i >= n) break;
+    const ItemKey k = l[i];
+    const int y = MP_ROW_Y + r * MP_ROW_STEP;
+    const uint8_t cap = martSpendCap(k, o, martPayNow.useKey), on = martPayNow.n[k];
+    advCard(MT_CARD_X, y, MT_CARD_W, MP_ROW_H, on ? C565(220, 240, 214) : UI_WHITE, UI_INK);
+    drawItemIcon(k, MT_CARD_X + 22, y + MP_ROW_H / 2, 1);
+    uiDrawTextLeft(MT_CARD_X + 44, y + 2, 20, 160, UIT_SMALL, UIT_MICRO, itemEntry(k).name, UI_INK);
+    snprintf(b, sizeof(b), T(S_MART_OF_FMT), (unsigned)bag.count(k));
+    uiDrawTextLeft(MT_CARD_X + 44, y + 22, 16, 120, UIT_MICRO, UIT_MICRO, b, UI_INK_SOFT);
+    martButton(MP_MINUS_X, y + 1, MP_BTN_W, MP_ROW_H - 2, "-", on > 0, false);
+    snprintf(b, sizeof(b), "%u", (unsigned)on);
+    uiDrawTextCenter((MP_MINUS_X + MP_BTN_W + MP_PLUS_X) / 2, y, MP_ROW_H, 40, UIT_SMALL, UIT_MICRO, b, UI_INK);
+    martButton(MP_PLUS_X, y + 1, MP_BTN_W, MP_ROW_H - 2, "+", on < cap && paid < price, false);
+  }
+  const uint8_t pages = martPages();
+  martButton(86, MP_CTL_Y, 46, MP_CTL_H, "<", martPage > 0, false);
+  martButton(138, MP_CTL_Y, 92, MP_CTL_H, T(S_MART_AUTO), true, false);
+  martButton(236, MP_CTL_Y, 92, MP_CTL_H, T(S_MART_CLEAR), paid > 0, false);
+  martButton(334, MP_CTL_Y, 46, MP_CTL_H, ">", martPage + 1 < pages, false);
+  martButton(CX - MP_TRADE_W / 2, MP_TRADE_Y, MP_TRADE_W, MP_TRADE_H, T(S_MART_TRADE), paid == price, true);
+  if (martConfirm) renderMartConfirm(o);
+  martToast();
+  uiChrome();
+  gfx->flush();
+}
+
+// ---- taps
+static bool inBox(int16_t x, int16_t y, int bx, int by, int bw, int bh) {
+  return x >= bx - 4 && x < bx + bw + 4 && y >= by - 3 && y < by + bh + 3;
+}
+static void martOpenPay(uint8_t slot) {
+  const MartOffer o = martOfferNow(slot);
+  martSlot = (int8_t)slot;
+  martPage = 0;
+  martConfirm = false;
+  martPayClear(martPayNow, o.key && bag.count(o.key) > 0);
+  martAutoFill(o, martPayNow);
+}
+// A row's - or + at (x, y): true if it was one (and it changed something).
+static bool martStepAt(int16_t x, int16_t y) {
+  if (martSlot < 0 || martConfirm) return false;
+  const MartOffer o = martOfferNow((uint8_t)martSlot);
+  ItemKey l[ITEM_COUNT];
+  const uint8_t n = martList(o, l);
+  for (uint8_t r = 0; r < MP_ROWS; r++) {
+    const int i = martPage * MP_ROWS + r;
+    if (i >= n) break;
+    const int ry = MP_ROW_Y + r * MP_ROW_STEP;
+    const ItemKey k = l[i];
+    if (inBox(x, y, MP_MINUS_X, ry, MP_BTN_W, MP_ROW_H)) {
+      if (!martPayNow.n[k]) return false;
+      martPayNow.n[k]--;
+      return true;
+    }
+    if (inBox(x, y, MP_PLUS_X, ry, MP_BTN_W, MP_ROW_H)) {
+      if (martPayNow.n[k] >= martSpendCap(k, o, martPayNow.useKey) ||
+          martPaid(martPayNow) >= martPrice(o, martPayNow.useKey)) return false;
+      martPayNow.n[k]++;
+      return true;
+    }
+  }
+  return false;
+}
+// Called while a finger stays down: a held - or + keeps going.
+bool martHoldStep(int16_t x, int16_t y) {
+  if (!martOpen || martSlot < 0 || martConfirm) return false;
+  if (martRepeatAt && (int32_t)(millis() - martRepeatAt) < 0) return true;
+  martRepeatAt = millis() + 90;
+  if (!martStepAt(x, y)) return false;
+  sfxPlay(SFX_TAP);
+  lastRender = 0;
+  return true;
+}
+static StrId martWhy(uint8_t r) {
+  return r == MR_SOLD ? S_MART_SOLD : r == MR_FULL ? S_MART_FULL : S_MART_SHORT;
+}
+static void martPayTap(int16_t x, int16_t y) {
+  const MartOffer o = martOfferNow((uint8_t)martSlot);
+  if (martConfirm) {
+    if (inBox(x, y, MC_X + 30, MC_Y + MC_H - 54, 120, 44)) {
+      martConfirm = false;
+      const uint8_t r = martTrade(martDay(), (uint8_t)martSlot, martPayNow);
+      if (r == MR_OK) {
+        martSlot = -1;
+        martSay(T(S_MART_THANKS), 2600);
+        sfxPlay(SFX_MEDAL);
+      } else {
+        martSay(T(martWhy(r)));
+        sfxPlay(SFX_DENY);
+      }
+    } else if (inBox(x, y, MC_X + MC_W - 150, MC_Y + MC_H - 54, 120, 44) || y < MC_Y || y > MC_Y + MC_H) {
+      martConfirm = false;
+      sfxPlay(SFX_TAP);
+    }
+    lastRender = 0;
+    return;
+  }
+  martRepeatAt = 0;
+  if (martStepAt(x, y)) { sfxPlay(SFX_TAP); lastRender = 0; return; }
+  if (o.key && inBox(x, y, 78, MP_KEY_Y, 310, 38)) {
+    if (!bag.count(o.key)) {
+      char b[48];
+      snprintf(b, sizeof(b), T(S_MART_NO_KEY_FMT), itemEntry(o.key).name);
+      martSay(b);
+      sfxPlay(SFX_DENY);
+      return;
+    }
+    martPayNow.useKey = !martPayNow.useKey;
+    martAutoFill(o, martPayNow);   // a new price: counted again from the top
+    martPage = 0;
+    sfxPlay(SFX_TAP);
+    lastRender = 0;
+    return;
+  }
+  const uint8_t pages = martPages();
+  if (inBox(x, y, 86, MP_CTL_Y, 46, MP_CTL_H)) { if (martPage) { martPage--; sfxPlay(SFX_TAP); } }
+  else if (inBox(x, y, 334, MP_CTL_Y, 46, MP_CTL_H)) { if (martPage + 1 < pages) { martPage++; sfxPlay(SFX_TAP); } }
+  else if (inBox(x, y, 138, MP_CTL_Y, 92, MP_CTL_H)) { martAutoFill(o, martPayNow); sfxPlay(SFX_TAP); }
+  else if (inBox(x, y, 236, MP_CTL_Y, 92, MP_CTL_H)) { martPayClear(martPayNow, martPayNow.useKey); sfxPlay(SFX_TAP); }
+  else if (inBox(x, y, CX - MP_TRADE_W / 2, MP_TRADE_Y, MP_TRADE_W, MP_TRADE_H)) {
+    const uint8_t r = martCheck(martDay(), (uint8_t)martSlot, o, martPayNow);
+    if (r == MR_OK) { martConfirm = true; sfxPlay(SFX_TAP); }
+    else { martSay(T(martWhy(r))); sfxPlay(SFX_DENY); }
+  }
+  lastRender = 0;
+}
+void martTap(int16_t x, int16_t y) {
+  if (martSlot >= 0) { martPayTap(x, y); return; }
+  if (y >= MT_BACK_Y - 2) { uiTileGo(TILE_PET); return; }
+  if (!martClock()) return;
+  for (uint8_t i = 0; i < MART_OFFERS; i++) {
+    if (!inBox(x, y, MT_CARD_X, MT_CARD_Y + i * MT_CARD_STEP, MT_CARD_W, MT_CARD_H)) continue;
+    if (martSold(martDay(), i)) { martSay(T(S_MART_SOLD)); sfxPlay(SFX_DENY); return; }
+    martOpenPay(i);
+    sfxPlay(SFX_TAP);
+    lastRender = 0;
+    return;
+  }
+}
+// Down: the confirm, then the payment, then home.
+void martBack() {
+  if (martConfirm) martConfirm = false;
+  else if (martSlot >= 0) martSlot = -1;
+  else { uiTileGo(TILE_PET); return; }
+  sfxPlay(SFX_TAP);
+  lastRender = 0;
+}
+
+// ===========================================================================
 // Fork: the trainer's room (room.h). Its own stop, right of the pet: the room
 // fills the round screen like the home screen's scene, drawn at 2x on a
 // ROOM_ART canvas, and the creature you look after lives in it with up to two
@@ -6800,11 +7233,7 @@ static void dstDarken(const RoomDst &d, int x, int y, int w, int h, int k) {
         }
 }
 
-static void furnPalette(const FurnShape &sh, uint8_t colour, uint16_t pal[16]) {
-  pal[0] = 0;
-  for (int i = 0; i < 5; i++) pal[1 + i] = FURN_COLOUR[colour < FURN_COLOURS ? colour : 0].ramp[i];
-  for (int i = 0; i < 10; i++) pal[6 + i] = sh.fixed[i];
-  if ((sh.flags & FURN_SKY) && gNight) { pal[6] = FURN_SKY_NIGHT0; pal[7] = FURN_SKY_NIGHT1; }
+static void furnGreyPal(uint16_t pal[16]) {
   if (roomGrey)   // not won yet: its own shading in grey, washed out, so a pattern still reads
     for (int i = 1; i < 16; i++) {
       const uint16_t c = pal[i];
@@ -6812,6 +7241,13 @@ static void furnPalette(const FurnShape &sh, uint8_t colour, uint16_t pal[16]) {
       const int y = (r * 77 + g * 150 + b * 29) >> 8, v = 96 + y * 100 / 255;
       pal[i] = C565(v, v, v + 4);
     }
+}
+static void furnPalette(const FurnShape &sh, uint8_t colour, uint16_t pal[16]) {
+  pal[0] = 0;
+  for (int i = 0; i < 5; i++) pal[1 + i] = FURN_COLOUR[colour < FURN_COLOURS ? colour : 0].ramp[i];
+  for (int i = 0; i < 10; i++) pal[6 + i] = sh.fixed[i];
+  if ((sh.flags & FURN_SKY) && gNight) { pal[6] = FURN_SKY_NIGHT0; pal[7] = FURN_SKY_NIGHT1; }
+  furnGreyPal(pal);
 }
 static inline uint8_t furnPixel(const FurnShape &sh, int x, int y) {
   if (!gFurnArt) return 0;   // fork: no art on the card, nothing to draw
@@ -6825,18 +7261,56 @@ static void blitShape(const RoomDst &d, const FurnShape &sh, const uint16_t *pal
       if (v) dstPut(d, x + c, y + r, pal[v]);
     }
 }
+// fork: a piece's picture (FurnPic, roomart.h): the card's pack picture for it or ours.
+static FurnPic furnPic(uint16_t kind) {
+  FurnPic p;
+  p.sh = &FURN_SHAPE[FURN_ENTRY[kind].shape];
+  p.sk = roomSkin(kind);
+  if (p.sk) { p.w = p.sk->w; p.h = p.sk->h; p.ox = p.sk->dx; p.oy = p.sk->dy; }
+  else { p.w = p.sh->aw; p.h = p.sh->ah; p.ox = 0; p.oy = 0; }
+  return p;
+}
+static inline uint8_t picPixel(const FurnPic &p, int x, int y) {
+  if (x < 0 || y < 0 || x >= p.w || y >= p.h) return 0;
+  if (!p.sk) return furnPixel(*p.sh, x, y);
+  const uint8_t *a = p.sk->px + (size_t)y * ((p.w + 1) / 2) + x / 2;
+  return (x & 1) ? (*a & 15) : (*a >> 4);
+}
+static void picPalette(const FurnPic &p, uint8_t colour, uint16_t pal[16]) {
+  if (!p.sk) { furnPalette(*p.sh, colour, pal); return; }
+  for (int i = 0; i < 16; i++) pal[i] = p.sk->pal[i];
+  if (gNight && p.sk->sky)   // a window's glass, gone dark: towards the night sky
+    for (int i = 1; i < 16; i++)
+      if ((p.sk->sky >> i) & 1) {
+        const uint16_t c = pal[i], n = FURN_SKY_NIGHT0;
+        const int r = (((c >> 11) & 31) + 3 * ((n >> 11) & 31)) / 4;
+        const int g = (((c >> 5) & 63) + 3 * ((n >> 5) & 63)) / 4;
+        const int b = ((c & 31) + 3 * (n & 31)) / 4;
+        pal[i] = (uint16_t)((r << 11) | (g << 5) | b);
+      }
+  furnGreyPal(pal);
+}
+// the picture with its own top-left at (x, y)
+static void blitPic(const RoomDst &d, const FurnPic &p, const uint16_t *pal, int x, int y) {
+  for (int r = 0; r < p.h; r++)
+    for (int c = 0; c < p.w; c++) {
+      const uint8_t v = picPixel(p, c, r);
+      if (v) dstPut(d, x + c, y + r, pal[v]);
+    }
+}
+
 // A tile pattern (wallpaper, trim, floor) over [x0, x1) x [y0, y1), lined up
 // with the room's columns so it does not slide when the room scrolls.
 static void tileShape(const RoomDst &d, uint16_t entry, int x0, int y0, int x1, int y1) {
   const FurnEntry &e = FURN_ENTRY[entry];
-  const FurnShape &sh = FURN_SHAPE[e.shape];
+  const FurnPic p = furnPic(entry);
   uint16_t pal[16];
-  furnPalette(sh, e.colour, pal);
+  picPalette(p, e.colour, pal);
   for (int y = y0; y < y1; y++) {
-    const int ty = ((y - y0) % sh.ah + sh.ah) % sh.ah;
+    const int ty = ((y - y0) % p.h + p.h) % p.h;
     for (int x = x0; x < x1; x++) {
-      const int tx = ((x - ROOM_X0) % sh.aw + sh.aw) % sh.aw;
-      const uint8_t v = furnPixel(sh, tx, ty);
+      const int tx = ((x - ROOM_X0) % p.w + p.w) % p.w;
+      const uint8_t v = picPixel(p, tx, ty);
       if (v) dstPut(d, x, y, pal[v]);
     }
   }
@@ -6898,7 +7372,10 @@ static void roomBox(int i, int *x, int *y, int *w, int *h) {
     *h = dollArt(furnDollDex(it.kind), &a) ? a.y1 - a.y0 + 1 + 4 : FURN_TILE;
   }
   else { const FurnShape &sh = FURN_SHAPE[FURN_ENTRY[it.kind].shape]; *w = sh.aw; *h = sh.ah; }
-  if (furnLayer(it.kind) == FL_WALL) { *y = ROOM_FLOOR_Y - FURN_TRIM_H - FURN_WALL_H; return; }
+  if (furnLayer(it.kind) == FL_WALL) {   // fork: or lower, hung on the trim
+    *y = ROOM_FLOOR_Y - FURN_TRIM_H - FURN_WALL_H + (it.y == ROOM_TRIM_ROW ? furnTrimDy(it.kind) : 0);
+    return;
+  }
   int bottom = roomTileY(it.y) + furnH(it.kind) * FURN_TILE;
   const int u = roomUnder(i);
   if (u >= 0) bottom -= furnLift(room().item[u].kind);
@@ -6915,8 +7392,9 @@ static void drawPiece(const RoomDst &d, int i) {
   if ((sh.flags & FURN_SHADOW) && roomUnder(i) < 0)
     dstDarken(d, x + 2, y + h - 3, w - 4, 3, 212);
   uint16_t pal[16];
-  furnPalette(sh, e.colour, pal);
-  blitShape(d, sh, pal, x, y);
+  const FurnPic p = furnPic(it.kind);
+  picPalette(p, e.colour, pal);
+  blitPic(d, p, pal, x + p.ox, y + p.oy);
   if (sh.flags & FURN_BADGES) {   // the player's best region's gym badges
     uint8_t best = 0, rg = 0;
     for (uint8_t r = 0; r < GYM_REGIONS; r++) {
@@ -7026,8 +7504,9 @@ static void roomSeatPoint(int i, int n, float *x, float *y) {
   int bx, by, bw, bh;
   roomBox(i, &bx, &by, &bw, &bh);
   const FurnShape &sh = FURN_SHAPE[FURN_ENTRY[room().item[i].kind].shape];
+  const RoomSkin *sk = roomSkin(room().item[i].kind);   // fork: a pack picture's own seat height
   *x = (float)(bx + (n ? sh.sx2 : sh.sx));
-  *y = (float)(by + sh.sy);
+  *y = (float)(by + (sk && sk->seatY != 255 ? sk->seatY : sh.sy));
 }
 static bool roomSeatTaken(int i, int n, int self) {
   for (int k = 0; k < roomActorN; k++)
@@ -7436,7 +7915,8 @@ static int roomPickList(uint8_t cat, int skip, uint16_t *out, int max) {
   }
   for (int pass = 0; pass < 2; pass++)
     for (uint16_t k = 0; k < FURN_COUNT; k++) {
-      if (furnCat(k) != cat) continue;
+      if (furnCat(k) != cat || !furnListed(k)) continue;
+      if (roomPickTy == ROOM_TRIM_ROW && furnLayer(k) == FL_WALL && !furnTrimOk(k)) continue;   // fork: the trim
       const bool own = furnOwned(k) > 0;
       if (pass == 0 ? !own : (own || !roomHow(k, nullptr))) continue;
       if (seen++ >= skip && n < max) out[n++] = k;
@@ -7459,13 +7939,13 @@ void roomThumb(uint16_t kind, int x, int y, int box) {
     return;
   }
   const FurnEntry &e = FURN_ENTRY[kind];
-  const FurnShape &sh = FURN_SHAPE[e.shape];
-  const int s = sh.aw * 2 <= box && sh.ah * 2 <= box ? 2 : 1;
+  const FurnPic p = furnPic(kind);
+  const int s = p.w * 2 <= box && p.h * 2 <= box ? 2 : 1;
   uint16_t pal[16];
-  furnPalette(sh, e.colour, pal);
-  RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, s, x + (box - sh.aw * s) / 2, y + (box - sh.ah * s) / 2);
+  picPalette(p, e.colour, pal);
+  RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, s, x + (box - p.w * s) / 2, y + (box - p.h * s) / 2);
   d.cx0 = x - 4; d.cy0 = y - 4; d.cx1 = x + box + 4; d.cy1 = y + box + 4;
-  blitShape(d, sh, pal, 0, 0);
+  blitPic(d, p, pal, 0, 0);
 }
 static void renderRoomPicker() {
   gfx->fillScreen(RGB565_BLACK);
@@ -7512,13 +7992,15 @@ static void renderRoomPicker() {
     } else {
       const FurnEntry &e = FURN_ENTRY[k[i]];
       const FurnShape &sh = FURN_SHAPE[e.shape];
-      const int s = sh.aw * 2 <= RP_CELL - 8 && sh.ah * 2 <= RP_CELL - 14 ? 2 : 1;
+      const FurnPic p = furnPic(k[i]);
+      const int s = p.w * 2 <= RP_CELL - 8 && p.h * 2 <= RP_CELL - 14 ? 2 : 1;
       uint16_t pal[16];
-      furnPalette(sh, e.colour, pal);
-      const int top = sh.layer == FL_WALL ? -12 * s : 0;   // a wall piece's box has room above it
-      const RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, s, x + (RP_CELL - sh.aw * s) / 2,
-                                y + RP_CELL - 14 - sh.ah * s - top / 2);
-      blitShape(d, sh, pal, 0, 0);
+      picPalette(p, e.colour, pal);
+      // a wall piece's box has room above it (a pack picture is just the piece)
+      const int top = sh.layer == FL_WALL && !p.sk ? -12 * s : 0;
+      const RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, s, x + (RP_CELL - p.w * s) / 2,
+                                y + RP_CELL - 14 - p.h * s - top / 2);
+      blitPic(d, p, pal, 0, 0);
     }
     roomGrey = false;
     char q[8];
@@ -7671,10 +8153,19 @@ void renderRoom() {
         const int sx = roomTileX(x) * 2, sy = (y ? roomTileY(y) : ROOM_FLOOR_Y - FURN_TRIM_H - FURN_TILE) * 2;
         for (int c = 0; c < 4; c++)
           gfx->fillRect(sx + (c & 1) * (FURN_TILE * 2 - 3) - 1 + 1, sy + (c >> 1) * (FURN_TILE * 2 - 3) - 1 + 1, 3, 3, UI_WHITE);
+        if (y == 0) {   // fork: the trim's spot below, marked at its foot
+          const int ty = (ROOM_FLOOR_Y - 3) * 2;
+          gfx->fillRect(sx + 1, ty, 3, 3, UI_WHITE);
+          gfx->fillRect(sx + FURN_TILE * 2 - 3, ty, 3, 3, UI_WHITE);
+        }
       }
     if (roomSel >= 0 && roomSel < room().n) {   // gold brackets round the selected piece
       int x, y, w, h;
       roomBox(roomSel, &x, &y, &w, &h);
+      int t0, t1;   // fork: a wall piece's, round its picture (its box runs far below it)
+      if (furnLayer(room().item[roomSel].kind) == FL_WALL && furnWallRows(room().item[roomSel].kind, &t0, &t1)) {
+        y += t0 - 1; h = t1 - t0 + 3;
+      }
       x *= 2; y *= 2; w *= 2; h *= 2;
       const int L = 14;
       const uint16_t gold = C565(255, 214, 80);
@@ -7727,7 +8218,8 @@ static bool roomTileAt(int16_t sx, int16_t sy, int *tx, int *ty) {
   if (ax < ROOM_X0 || ax >= ROOM_X0 + ROOM_W * FURN_TILE || ay < 0) return false;
   *tx = (ax - ROOM_X0) / FURN_TILE;
   *ty = ay < ROOM_FLOOR_Y ? 0 : 1 + (ay - ROOM_FLOOR_Y) / FURN_TILE;
-  return *ty < ROOM_H;
+  if (ay >= ROOM_FLOOR_Y - FURN_TRIM_H && ay < ROOM_FLOOR_Y) *ty = ROOM_TRIM_ROW;   // fork: the trim's spots
+  return *ty == ROOM_TRIM_ROW || *ty < ROOM_H;
 }
 
 // The piece drawn at a screen point, front first: what you see is what you
@@ -7739,10 +8231,10 @@ int roomPieceAt(int16_t sx, int16_t sy) {
   auto hit = [&](int i) {
     int x, y, w, h;
     roomBox(i, &x, &y, &w, &h);
-    if (ax < x || ay < y || ax >= x + w || ay >= y + h) return false;
     const uint16_t kind = room().item[i].kind;
-    if (furnIsDoll(kind)) return true;
-    return furnPixel(FURN_SHAPE[FURN_ENTRY[kind].shape], ax - x, ay - y) != 0;
+    if (furnIsDoll(kind)) return ax >= x && ay >= y && ax < x + w && ay < y + h;
+    const FurnPic p = furnPic(kind);   // fork: the picture drawn, a pack one included
+    return picPixel(p, ax - x - p.ox, ay - y - p.oy) != 0;
   };
   for (int k = n - 1; k >= 0; k--) if (hit(who[k])) return who[k];
   for (int i = 0; i < room().n; i++) if (furnLayer(room().item[i].kind) == FL_WALL && hit(i)) return i;
@@ -7760,11 +8252,15 @@ static uint8_t roomPlaceNear(uint16_t kind, int tx, int ty) {
     if (r == RF_FULL || r == RF_NONE_LEFT || r == RF_INVALID) return r;
   }
   int bx = -1, by = -1, bd = 1 << 30;
-  for (int y = 0; y < ROOM_H; y++)
+  // fork: the trim's spots too, a half row under the wall's
+  auto rowAt = [](int y) { return y == ROOM_TRIM_ROW ? 1 : y * 2; };
+  for (int y = 0; y <= ROOM_H; y++)
     for (int x = 0; x < ROOM_W; x++) {
-      if (roomCanPlace(kind, x, y) != RF_OK) continue;
-      const int d = (x - tx) * (x - tx) + (y - ty) * (y - ty);
-      if (d < bd) { bd = d; bx = x; by = y; }
+      const int yy = y == ROOM_H ? ROOM_TRIM_ROW : y;
+      if (roomCanPlace(kind, x, yy) != RF_OK) continue;
+      const int dy = rowAt(yy) - rowAt(ty);
+      const int d = (x - tx) * (x - tx) * 4 + dy * dy;
+      if (d < bd) { bd = d; bx = x; by = yy; }
     }
   return bx < 0 ? RF_OVERLAP : roomPlace(kind, bx, by);
 }
@@ -7888,9 +8384,10 @@ void roomTap(int16_t x, int16_t y) {
     return;
   }
   if (at >= 0) { roomSelect(at); sfxPlay(SFX_TAP); return; }
-  if (!roomUsable(tx, ty)) return;   // the room's edge, behind the glass's curve
+  if (!roomSpotUsable(tx, ty)) return;   // the room's edge, behind the glass's curve
   roomPickTx = (int8_t)tx; roomPickTy = (int8_t)ty;
-  if (ty == 0) { if (roomPickCat != FC_WINDOW) roomPickCat = FC_WALLART; }
+  if (ty == ROOM_TRIM_ROW) roomPickCat = FC_WALLART;   // fork: the trim takes wall art, no windows
+  else if (ty == 0) { if (roomPickCat != FC_WINDOW) roomPickCat = FC_WALLART; }
   else if (roomPickCat == FC_WALLART || roomPickCat == FC_WINDOW) roomPickCat = FC_DESK;
   roomPickPage = 0;
   roomPick = true;
@@ -8257,6 +8754,7 @@ void renderStandby() {
 void render() {
   crumbDrop();   // so a crash can name the screen it happened on
   gStandbyOn = false;   // fork: set again below while the standby clock is up
+  standbyGoHome(millis());   // fork: on the charger, an idle stop goes back to the pet (and its clock)
   if (transferMode()) {
     renderTransfer();
     return;
@@ -8307,10 +8805,6 @@ void render() {
     renderForkGame();
     return;
   }
-  if (memoOpen) {
-    renderMemo();
-    return;
-  }
   if (trainOpen) {
     renderTrain();
     return;
@@ -8350,6 +8844,7 @@ void render() {
   }
   if (towerOpen) { renderTower(); return; }      // fork
   if (chalOpen) { renderChallenge(); return; }   // fork
+  if (martOpen) { renderMart(); return; }        // fork
   if (roomOpen) { renderRoom(); return; }        // fork
   if (gymOpen) {
     if (gymPick) renderRegionPick(RPICK_FOR_GYMS);
@@ -8988,7 +9483,7 @@ int uiSettingsRows() { return SET_ROWS; }
 int uiBrightMax() { return BRIGHT_LEVELS; }
 int uiBrightDefault() { return BRIGHT_DEFAULT; }
 
-// The training menu and quiz geometry, published for hit_test
+// The training menu geometry, published for hit_test
 // so it holds them to the finger floor and the round bezel without keeping its own
 // copy of either -- a test that restates a layout proves the transcription and
 // then drifts from it.
@@ -9001,8 +9496,6 @@ int uiTrainPages() { return TRAIN_PAGES; }
 int uiTrainPanelTop() { return TRAIN_Y; }
 int uiTrainPanelBot() { return TRAIN_Y + TRAIN_H; }
 int uiTrainPanelHalfW() { return TRAIN_W / 2; }
-int uiQuizOpts() { return QUIZ_OPTS; }
-int uiQuizOptH() { return QUIZ_OPT_H; }
 
 static const char *const LANG_CODES[LANG_COUNT] = { "ES", "EN", "FR", "DE", "IT", "PT", "NL" };
 
@@ -11176,6 +11669,32 @@ static void btlHpBar(int x, int y, int w, const Combatant &c, uint16_t shown) {
   gfx->drawRoundRect(x, y, w, 14, 4, UI_INK);
 }
 
+// fork: the two marks the battle plate carries. Plain shapes, no art to ship.
+// A Poke Ball, about 11 px: red over white with a dark band and a button.
+static void drawOwnedBall(int cx, int cy) {
+  for (int dy = -5; dy <= 5; dy++) {
+    const int w = (int)(sqrtf((float)(25 - dy * dy)) + 0.5f);
+    const uint16_t col = (dy < -1) ? UI_BAR_BAD : (dy > 1 ? UI_WHITE : UI_INK);
+    gfx->fillRect(cx - w, cy + dy, 2 * w + 1, 1, col);
+  }
+  gfx->drawCircle(cx, cy, 5, UI_INK);
+  gfx->fillCircle(cx, cy, 2, UI_WHITE);
+  gfx->drawCircle(cx, cy, 2, UI_INK);
+}
+
+// A four-point sparkle in the shiny gold, with a dark rim so it reads on pale
+// and dark plates alike.
+static void drawShinySparkle(int cx, int cy) {
+  for (int d = 0; d < 2; d++) {                 // d 0 = rim, 1 = gold
+    const uint16_t col = d ? UI_BAR_WARN : UI_INK;
+    const int r = d ? 5 : 6, t = d ? 1 : 2;
+    gfx->fillTriangle(cx, cy - r, cx - t - 1, cy, cx + t + 1, cy, col);
+    gfx->fillTriangle(cx, cy + r, cx - t - 1, cy, cx + t + 1, cy, col);
+    gfx->fillTriangle(cx - r, cy, cx, cy - t - 1, cx, cy + t + 1, col);
+    gfx->fillTriangle(cx + r, cy, cx, cy - t - 1, cx, cy + t + 1, col);
+  }
+}
+
 static void btlSide(int tx, int ty, int sx, int sy, const Combatant &c, uint8_t who) {
   // the scenes are busy, so the name and bar sit on their own plate rather
   // than fighting the artwork for contrast
@@ -11185,7 +11704,14 @@ static void btlSide(int tx, int ty, int sx, int sy, const Combatant &c, uint8_t 
   char l[28];
   snprintf(l, sizeof(l), "%s Lv.%u", c.name, c.level);
   const ItemKey held = c.heldNow();   // fork: what it holds, at the plate's corner
-  uiDrawTextLeft(tx, ty - 3, 13, held ? 124 : 142, UIT_MICRO, UIT_MICRO, l, UI_INK);
+  // fork: two small marks before the name. A Poke Ball says "you already have
+  // this one" (a wild creature whose species is in the Pokedex), a gold sparkle
+  // says it is shiny. Either side, so your own shiny shows as well.
+  const bool owned = btlWild && who == 1 && pet.inDex(DEXV_COMPLETE, false, c.dex);
+  int mark = 0;
+  if (owned)   { drawOwnedBall(tx + 5, ty + 3); mark += 14; }
+  if (c.shiny) { drawShinySparkle(tx + mark + 5, ty + 3); mark += 14; }
+  uiDrawTextLeft(tx + mark, ty - 3, 13, (held ? 124 : 142) - mark, UIT_MICRO, UIT_MICRO, l, UI_INK);
   if (held) drawItemIcon(held, tx + 136, ty + 3, 1);
   uiDrawTextLeft(tx, ty + 12, 14, 20, UIT_MICRO, UIT_MICRO, "HP", UI_BAR_WARN);
   btlHpBar(tx + 20, ty + 12, 120, c, btlHpShown[who]);
@@ -12136,7 +12662,7 @@ void renderSpeed() {
 }
 
 // ===========================================================================
-// Fork (ryanstiltz): four more training games -- TILT (ATK), LANES and RHYTHM
+// Fork (ryanstiltz): more training games -- TILT (ATK), RHYTHM
 // (SPE), MEMORY (DEF). Drawn only with this firmware's own art: the habitat
 // scene, the creature's sprite, the Poke Ball, berry and candy icons, and
 // primitives. Rewards and their scaling live in pet.cpp (trainTilt & co).
@@ -12389,163 +12915,6 @@ void renderTilt() {
 
   forkHud(tiltScore, tiltUntil, TILT_MS);
   if (now - tiltStartMs < 2500) forkHint(S_TILT_HINT, 84);
-  gfx->flush();
-}
-
-// ---------- LANES (trains SPEED) ----------
-// Rocks fall down three lanes; tap left or right of the creature to step a lane
-// over. A row of rocks dodged is a point, a berry caught is two. There is no
-// clock: it runs until the first rock hits, and it keeps getting faster --
-// quicker rocks, closer rows, and more rows with two rocks -- so it always does.
-// (LANE_MS is only a backstop so a run cannot go on for ever.)
-#define LANE_MS 300000UL
-#define LANE_ROWS 8
-#define LANE_DX 92             // lane spacing
-#define LANE_TOP 92            // where rows appear
-#define LANE_PET_Y 394         // the creature's feet
-#define LANE_HIT_Y 330         // a row this low has reached the creature
-#define LANE_LIVES 1
-#define LANE_HURT_MS 700       // the hit is shown before the result card
-
-struct LaneRow { int16_t y; uint8_t rocks; int8_t berry; bool live; bool scored; };
-uint64_t laneUntil = 0, laneOverUntil = 0;
-LaneRow laneRow[LANE_ROWS];
-uint16_t laneScore = 0;
-uint8_t laneGain = 0, laneLives = 0, laneCur = 1;
-bool laneNewHi = false;
-float lanePetX = CX;
-uint32_t laneStartMs = 0, laneLastMs = 0, laneNextAt = 0, laneHurtAt = 0;
-float laneFrac[LANE_ROWS];      // sub-pixel fall, so slow frames do not lose speed
-
-static int laneX(int i) { return CX + (i - 1) * LANE_DX; }
-
-void startLanesGame() {
-  if (pet.isEgg() || pet.sleeping || pet.ceremony) return;
-  laneOpen = true;
-  laneUntil = deadlineIn(LANE_MS);
-  laneOverUntil = 0;
-  laneScore = 0; laneGain = 0; laneNewHi = false;
-  laneLives = LANE_LIVES; laneCur = 1; lanePetX = laneX(1);
-  for (int i = 0; i < LANE_ROWS; i++) { laneRow[i].live = false; laneFrac[i] = 0; }
-  laneStartMs = laneLastMs = millis();
-  laneNextAt = laneStartMs + 900;
-  laneHurtAt = 0;
-}
-
-static void laneFinish() {
-  if (laneOverUntil) return;
-  laneNewHi = laneScore > pet.laneHi;
-  laneGain = pet.trainLanes(laneScore);
-  sfxPlay(laneNewHi && laneScore ? SFX_MEDAL : SFX_PLAY);
-  laneOverUntil = deadlineIn(3500);
-}
-
-void laneTap(int16_t x, int16_t) {
-  if (laneOverUntil || !laneLives) return;
-  if (x < (int)lanePetX && laneCur > 0) { laneCur--; sfxPlay(SFX_TAP); }
-  else if (x >= (int)lanePetX && laneCur < 2) { laneCur++; sfxPlay(SFX_TAP); }
-}
-
-static void laneDrawRock(int x, int y) {
-  const uint16_t rock = C565(0x8a, 0x84, 0x7c), dark = C565(0x5e, 0x58, 0x52);
-  gfx->fillRoundRect(x - 30, y - 22, 60, 44, 16, rock);
-  gfx->fillRoundRect(x - 16, y - 18, 22, 10, 5, C565(0xae, 0xa8, 0x9e));
-  gfx->drawRoundRect(x - 30, y - 22, 60, 44, 16, dark);
-  gfx->drawLine(x + 4, y + 2, x + 14, y + 12, dark);
-}
-
-void renderLanes() {
-  drawGameScene();
-  if (laneOverUntil) {
-    if (!forkResultCard(laneOverUntil, laneScore, S_SPD_GAIN_FMT, laneGain, UI_BAR_WARN, laneNewHi, pet.laneHi))
-      laneOpen = false;
-    gfx->flush();
-    return;
-  }
-  const uint32_t now = millis();
-  if (!deadlinePending(laneUntil) || (laneLives == 0 && now - laneHurtAt >= LANE_HURT_MS)) {
-    laneFinish(); gfx->flush(); return;
-  }
-  const bool over = laneLives == 0;   // hit: everything stops while it shows
-  const uint32_t el = now - laneStartMs;
-  float dt = (now - laneLastMs) / 1000.0f;
-  laneLastMs = now;
-  if (dt > 0.06f) dt = 0.06f;
-  if (over) dt = 0;
-  // 210 px/s, +9 px/s every second, to 760; rows 0.9 s apart down to 0.38 s by
-  // ~26 s; two-rock rows from 4 s, 35% of rows rising to 75%.
-  float speed = 210.0f + el * 0.009f;
-  if (speed > 760.0f) speed = 760.0f;
-  const uint32_t gap = el < 26000 ? 900 - el / 50 : 380;
-  const int twoPct = el < 4000 ? 0 : (int)(35 + (el - 4000) / 650 > 75 ? 75 : 35 + (el - 4000) / 650);
-
-  if (!over && now >= laneNextAt) {
-    laneNextAt = now + gap;
-    for (int i = 0; i < LANE_ROWS; i++) {
-      if (laneRow[i].live) continue;
-      LaneRow &r = laneRow[i];
-      // One rock early on, often two later -- never all three.
-      uint8_t a = (uint8_t)random(3);
-      r.rocks = (uint8_t)(1u << a);
-      if ((int)random(100) < twoPct) r.rocks |= (uint8_t)(1u << ((a + 1 + random(2)) % 3));
-      r.berry = -1;
-      if (random(100) < 30) {
-        for (uint8_t b = 0; b < 3; b++) if (!(r.rocks & (1u << b))) { r.berry = b; if (random(2)) break; }
-      }
-      r.y = LANE_TOP; laneFrac[i] = 0; r.live = true; r.scored = false;
-      break;
-    }
-  }
-
-  float target = laneX(laneCur);
-  lanePetX += (target - lanePetX) * (dt * 14.0f > 1 ? 1 : dt * 14.0f);
-
-  for (int i = 0; i < LANE_ROWS; i++) {
-    LaneRow &r = laneRow[i];
-    if (!r.live) continue;
-    laneFrac[i] += speed * dt;
-    int step = (int)laneFrac[i];
-    laneFrac[i] -= step;
-    r.y += step;
-    if (!r.scored && r.y >= LANE_HIT_Y) {
-      r.scored = true;
-      if (r.rocks & (1u << laneCur)) {
-        laneLives--;
-        laneHurtAt = now;
-        sfxPlay(SFX_FAINT);
-        if (!laneLives) break;                   // the run ends on this rock
-        r.rocks &= (uint8_t)~(1u << laneCur);   // that rock is spent
-      } else {
-        laneScore++;
-      }
-      if (r.berry == (int8_t)laneCur) { laneScore += 2; r.berry = -1; sfxPlay(SFX_EAT); }
-    }
-    if (r.y > 430) r.live = false;
-  }
-
-  // lanes, as dashed lines down the sky
-  for (int k = 0; k < 2; k++) {
-    int x = CX - LANE_DX / 2 + k * LANE_DX;
-    for (int y = LANE_TOP + 14 + (int)((el / 8) % 24); y < 376; y += 24)
-      gfx->fillRect(x - 1, y, 3, 12, C565(0xff, 0xff, 0xff));
-  }
-  for (int i = 0; i < LANE_ROWS; i++) {
-    const LaneRow &r = laneRow[i];
-    if (!r.live) continue;
-    for (int b = 0; b < 3; b++) if (r.rocks & (1u << b)) laneDrawRock(laneX(b), r.y);
-    if (r.berry >= 0) drawMap(SPR_ICON_BERRY_B, 16, laneX(r.berry) - 24, r.y - 24, 3, false);
-  }
-  // the creature: knocked flat by the rock that ends it
-  if (over) {
-    drawGamePet((int)lanePetX, LANE_PET_Y, PMD_HURT, 3);
-  } else {
-    uint8_t act = (target > lanePetX + 4) ? PMD_WALKR : (target < lanePetX - 4) ? PMD_WALKL : PMD_IDLE;
-    drawGamePet((int)lanePetX, LANE_PET_Y, act, 3);
-  }
-
-  forkHud(laneScore, 0, 0);
-  forkRec(pet.laneHi, 72);
-  if (el < 2500) forkHint(S_LANE_HINT, 100);
   gfx->flush();
 }
 
@@ -13842,7 +14211,7 @@ void renderBalance() {
   gfx->flush();
 }
 
-// ---------- FISHING (happiness and care items) ----------
+// ---------- FISHING (trains SPEED) ----------
 // Fork: the rules are in fishing.h. Flick the watch to cast, wait, jerk up to
 // hook when the bobber goes under, then circle the wrist to reel, easing off
 // when the line goes red. Every motion has a finger fallback (hold and let go
@@ -13873,9 +14242,6 @@ float fishPower = 0, fishBobX = 0, fishBobY = 0;
 float fishPeakG = 0, fishPeakDps = 0, fishG = 1, fishDps = 0, fishReelLP = 0;
 float fishTouchA = 0, fishTouchRate = 0;
 bool fishTouchHad = false, fishNewHi = false;
-ItemKey fishFound = ITEM_NONE;
-ItemKey fishFinds[FISH_CASTS];
-uint8_t fishFindN = 0;
 FishFight fishFight;
 
 static void fishSetPhase(uint8_t ph, uint32_t now) {
@@ -13888,7 +14254,6 @@ void startFishingGame() {
   fishOpen = true;
   fishOverUntil = 0;
   fishCast = fishCaught = fishBestCm = 0; fishTotalCm = 0; fishGain = 0; fishNewHi = false;
-  fishFindN = 0; fishFound = ITEM_NONE;
   fishReelLP = 0; fishTouchHad = false;
   fishSetPhase(FP_READY, millis());
   tiltStartMs = millis();
@@ -13901,7 +14266,7 @@ static void fishFinish() {
   imuSetGyro(false);
   if (!gStepCounterEnabled) imuSetEnabled(false);
   fishNewHi = fishBestCm > pet.fishHi;
-  fishGain = pet.playFishing(fishCaught, fishTotalCm, fishBestCm);
+  fishGain = pet.trainFishing(fishCaught, fishTotalCm, fishBestCm);
   sfxPlay(fishNewHi ? SFX_MEDAL : SFX_PLAY);
   fishOverUntil = deadlineIn(4000);
 }
@@ -13934,14 +14299,11 @@ static void fishStartWait(uint32_t now) {
 
 static void fishEndCast(uint8_t result, uint32_t now) {
   fishResult = result;
-  fishFound = ITEM_NONE;
   if (result == FR_LANDED) {
     fishCaught++;
     fishTotalCm += fishSize;
     if (fishSize > fishBestCm) fishBestCm = fishSize;
-    fishFound = fishFind(fishSize, ((uint32_t)random(0x10000) << 16) | (uint32_t)random(0x10000));
-    if (fishFound != ITEM_NONE && bag.add(fishFound) && fishFindN < FISH_CASTS) fishFinds[fishFindN++] = fishFound;
-    sfxPlay(fishFound != ITEM_NONE ? SFX_MEDAL : SFX_HEART);
+    sfxPlay(SFX_HEART);
   } else {
     sfxPlay(SFX_DENY);
   }
@@ -14003,13 +14365,11 @@ void renderFishing() {
     char b[40];
     snprintf(b, sizeof(b), T(S_FISH_TOTAL_FMT), (unsigned)fishCaught, (unsigned)fishTotalCm);
     uiDrawTextCenter(CX, 120, 30, 340, UIT_MID, UIT_SMALL, b, ink);
-    snprintf(b, sizeof(b), T(S_PLUS_JOY_FMT), (unsigned)fishGain);
-    uiDrawTextCenter(CX, 160, 30, 340, UIT_MID, UIT_SMALL, b, UI_CARE_JOY);
-    for (uint8_t i = 0; i < fishFindN; i++) {
-      const int x = CX + (i * 2 - (fishFindN - 1)) * 40;
-      gfx->fillCircle(x, 236, 30, UI_WHITE);
-      drawItemIcon(fishFinds[i], x, 236, 2);
-    }
+    snprintf(b, sizeof(b), T(S_SPD_GAIN_FMT), (unsigned)fishGain);
+    uiDrawTextCenter(CX, 170, 36, 340, UIT_BIG, UIT_MID, b, UI_BAR_WARN);
+    // the stat is as high as this individual's IV lets it go: say so, so a
+    // small (or zero) gain is not read as a poor session
+    if (pet.trainAtCap) uiDrawTextCenter(CX, 222, 20, 320, UIT_SMALL, UIT_TINY, T(S_TRAIN_AT_LIMIT), UI_BAR_WARN);
     if (fishNewHi) snprintf(b, sizeof(b), "%s", T(S_NEW_RECORD));
     else snprintf(b, sizeof(b), T(S_FISH_BEST_FMT), (unsigned)pet.fishHi);
     uiDrawTextCenter(CX, 284, 24, 300, UIT_SMALL, UIT_TINY, b, fishNewHi ? UI_BAR_WARN : ink);
@@ -14187,11 +14547,6 @@ void renderFishing() {
         fishDrawFish(CX + 20, 150, fishSize, now);
         snprintf(b, sizeof(b), T(S_FISH_CM_FMT), (unsigned)fishSize);
         uiDrawTextCenter(CX, 64, 32, 300, UIT_MID, UIT_SMALL, b, ink);
-        if (fishFound != ITEM_NONE) {
-          gfx->fillCircle(CX - 60, 222, 26, UI_WHITE);
-          drawItemIcon(fishFound, CX - 60, 222, 2);
-          uiDrawTextLeft(CX - 26, 210, 24, 170, UIT_SMALL, UIT_TINY, itemEntry(fishFound).name, ink);
-        }
       } else {
         const StrId s = fishResult == FR_SNAPPED ? S_FISH_SNAP : S_FISH_AWAY;
         uiDrawTextCenter(CX, 66, 30, 320, UIT_MID, UIT_SMALL, T(s), UI_BAR_BAD);
@@ -14209,10 +14564,9 @@ void fishDbgShow(uint8_t which) {
   if (which == 1) fishStartWait(now);
   else if (which == 2) fishSetPhase(FP_BITE, now);
   else if (which == 3) { fishHook(now); fishFight.progress = 0.4f; fishFight.tension = 1.1f; }
-  else if (which == 4) { fishCast = 1; fishSize = 46; fishResult = FR_LANDED; fishFound = IT_ORANBERRY; fishSetPhase(FP_RESULT, now); }
+  else if (which == 4) { fishCast = 1; fishSize = 46; fishResult = FR_LANDED; fishSetPhase(FP_RESULT, now); }
   else if (which == 5) {
     fishCast = 3; fishCaught = 2; fishTotalCm = 71; fishBestCm = 46;
-    fishFinds[0] = IT_ORANBERRY; fishFinds[1] = IT_SOAP; fishFindN = 2;
     fishFinish();
   }
 }
@@ -14220,8 +14574,7 @@ void fishDbgShow(uint8_t which) {
 // ---------- the fork's games, as one ----------
 void forkGameTap(int16_t x, int16_t y) {
   // tilt, brace, catch and balance read the held finger instead of taps
-  if (laneOpen) laneTap(x, y);
-  else if (rhyOpen) rhyTap(x, y);
+  if (rhyOpen) rhyTap(x, y);
   else if (seqOpen) seqTap(x, y);
   else if (sumoOpen) sumoTap(x, y);
   else if (strikeOpen) strikeTap(x, y);
@@ -14231,7 +14584,6 @@ void forkGameTap(int16_t x, int16_t y) {
 // Leaving banks what was earned, as every other game does.
 void leaveForkGame() {
   if (tiltOpen) { tiltFinish(); tiltOpen = false; }
-  if (laneOpen) { laneFinish(); laneOpen = false; }
   if (rhyOpen) { rhyFinish(); rhyOpen = false; }
   if (seqOpen) { seqFinish(); seqOpen = false; }
   if (braceOpen) { braceFinish(); braceOpen = false; }
@@ -14244,7 +14596,6 @@ void leaveForkGame() {
 
 void renderForkGame() {
   if (tiltOpen) renderTilt();
-  else if (laneOpen) renderLanes();
   else if (rhyOpen) renderRhythm();
   else if (seqOpen) renderMemory();
   else if (braceOpen) renderBrace();
@@ -14253,237 +14604,6 @@ void renderForkGame() {
   else if (catchOpen) renderCatch();
   else if (balOpen) renderBalance();
   else if (fishOpen) renderFishing();
-}
-
-// ---------- type quiz (joy and bond, no stat) ----------
-//
-// The fourth thing to do with a creature, and deliberately NOT a fourth stat
-// trainer: the bag trains ATK, the reaction test SPE and the ball DEF. This one
-// pays in joy and bond. It replaces the colour-sequence memory game; its
-// score has its own checkpointed record because the scores are not comparable.
-//
-// One defending type is shown; three attacking types are offered and exactly
-// one of them is super effective against it. 20 seconds for the whole game, or
-// three mistakes. The score is the number of right answers.
-
-bool memoOver = false;
-uint32_t memoOverAt = 0;
-uint8_t memoBest = 0;        // right answers this session (the score)
-bool memoNewHi = false;
-uint8_t memoGain = 0;
-uint8_t quizDef = 0;                 // the defending type asked about
-uint8_t quizOpt[QUIZ_OPTS];          // the three attacking types offered
-uint8_t quizAns = 0;                 // which of them is the super effective one
-uint8_t quizLives = QUIZ_LIVES;
-uint32_t quizStartedAt = 0;
-bool quizFlashing = false;
-uint32_t quizFlashAt = 0;
-int8_t quizPicked = -1;              // what was tapped, while that shows
-
-// ONE answer for where an option is: the draw path and the tap path both ask.
-void quizOptRect(int i, int *x, int *y, int *w, int *h) {
-  if (x) *x = CX - QUIZ_OPT_W / 2;
-  if (y) *y = QUIZ_OPT_Y(i);
-  if (w) *w = QUIZ_OPT_W;
-  if (h) *h = QUIZ_OPT_H;
-}
-int quizOptAt(int16_t x, int16_t y) {
-  for (int i = 0; i < QUIZ_OPTS; i++) {
-    int bx, by, bw, bh;
-    quizOptRect(i, &bx, &by, &bw, &bh);
-    if (x >= bx && x < bx + bw && y >= by && y < by + bh) return i;
-  }
-  return -1;
-}
-
-// A question: a defending type (never the same twice in a row), one attacker
-// that is super effective against it and two that are not, in random places.
-// Every one of the 18 types has at least one weakness, so there is always one.
-void quizNextQuestion() {
-  uint8_t d;
-  do { d = (uint8_t)random(TYPE_COUNT); } while (d == quizDef);   // 0xFF on a fresh game
-  quizDef = d;
-  uint8_t good[TYPE_COUNT], bad[TYPE_COUNT], ng = 0, nb = 0;
-  for (uint8_t a = 0; a < TYPE_COUNT; a++) {
-    if (TYPE_FX[a][d] > 10) good[ng++] = a;
-    else bad[nb++] = a;
-  }
-  quizAns = (uint8_t)random(QUIZ_OPTS);
-  const uint8_t right = good[random(ng)];
-  const uint8_t b1 = bad[random(nb)];
-  uint8_t b2;
-  do { b2 = bad[random(nb)]; } while (b2 == b1);
-  uint8_t k = 0;
-  for (uint8_t i = 0; i < QUIZ_OPTS; i++)
-    quizOpt[i] = (i == quizAns) ? right : (k++ == 0 ? b1 : b2);
-  quizPicked = -1;
-}
-
-void startMemoGame() {
-  if (pet.isEgg() || pet.sleeping || pet.ceremony) return;
-  memoOpen = true;
-  memoOver = false;
-  memoBest = 0;
-  memoNewHi = false;
-  memoGain = 0;
-  quizLives = QUIZ_LIVES;
-  quizFlashing = false;
-  quizDef = 0xFF;
-  quizStartedAt = millis();
-  quizNextQuestion();
-}
-
-// Ends the session and banks what was earned. Its own function because three
-// paths reach it -- the clock, the third mistake, and walking away -- and the
-// reward must be applied exactly once however it ended.
-static void memoFinish() {
-  if (memoOver) return;
-  memoNewHi = (memoBest > pet.quizHi);
-  memoGain = pet.playQuiz(memoBest);
-  sfxPlay(memoNewHi && memoBest > 0 ? SFX_MEDAL : SFX_LEVEL);
-  memoOver = true;
-  memoOverAt = millis();
-}
-
-// Leaving early BANKS what was earned rather than voiding it, exactly as the
-// other three do.
-void leaveMemo() {
-  memoFinish();
-  memoOpen = false;
-}
-
-void memoTap(int16_t x, int16_t y) {
-  if (memoOver) return;
-  const uint32_t now = millis();
-  if (now - quizStartedAt >= QUIZ_MS) {
-    memoFinish();
-    return;
-  }
-  if (quizFlashing) return;
-  const int o = quizOptAt(x, y);
-  if (o < 0) return;
-  quizPicked = (int8_t)o;
-  quizFlashing = true;
-  quizFlashAt = now;
-  if (o == quizAns) {
-    memoBest++;
-    sfxPlay(SFX_TAP);
-  } else {
-    sfxPlay(SFX_DENY);
-    if (quizLives) quizLives--;
-  }
-}
-
-void renderMemo() {
-  const uint32_t now = millis();
-  drawGameScene();
-  const bool night = sceneHour() < 6 || sceneHour() >= 20;
-  const uint16_t ink = night ? UI_INK_NIGHT : UI_INK;
-
-  if (memoOver) {
-    if (now - memoOverAt >= 3500) { memoOpen = false; gfx->flush(); return; }
-    char b[24];
-    snprintf(b, sizeof(b), T(S_MEMO_FMT), memoBest);
-    gfx->setTextColor(ink);
-    gfx->setTextSize(4);
-    gfx->setCursor(CX - strlen(b) * 12, 150);
-    gfx->print(b);
-    char g[22];
-    snprintf(g, sizeof(g), T(S_PLUS_JOY_FMT), memoGain);
-    gfx->setTextColor(C565(0xd4, 0x52, 0x7e));
-    gfx->setTextSize(3);
-    gfx->setCursor(CX - strlen(g) * 9, 210);
-    gfx->print(g);
-    gfx->setTextSize(2);
-    if (memoNewHi && memoBest > 0) {
-      gfx->setTextColor(UI_BAR_WARN);
-      gfx->setCursor(CX - strlen(T(S_NEW_RECORD)) * 6, 256);
-      gfx->print(T(S_NEW_RECORD));
-    } else {
-      char r[22];
-      snprintf(r, sizeof(r), T(S_RECORD_FMT), pet.quizHi);
-      gfx->setTextColor(ink);
-      gfx->setCursor(CX - strlen(r) * 6, 256);
-      gfx->print(r);
-    }
-    gfx->flush();
-    return;
-  }
-
-  if (now - quizStartedAt >= QUIZ_MS) {
-    sfxPlay(SFX_PLAY);
-    memoFinish(); gfx->flush(); return;
-  }
-  // The third mistake ends the quiz after its answer has been shown.
-  if (quizFlashing && now - quizFlashAt >= QUIZ_FLASH_MS) {
-    quizFlashing = false;
-    if (!quizLives) { memoFinish(); gfx->flush(); return; }
-    quizNextQuestion();
-  }
-
-  // the question
-  gfx->setTextColor(ink);
-  gfx->setTextSize(2);
-  gfx->setCursor(CX - (int)strlen(T(S_MEMO_WATCH)) * 6, 62);
-  gfx->print(T(S_MEMO_WATCH));
-  {
-    const char *nm = typeName(quizDef);
-    const int w = (int)strlen(nm) * 18 + 36;
-    gfx->fillRoundRect(CX - w / 2, 92, w, 52, 14, typeColor(quizDef));
-    gfx->drawRoundRect(CX - w / 2, 92, w, 52, 14, ink);
-    gfx->setTextColor(typeColorIsLight(quizDef) ? UI_INK : UI_WHITE);
-    gfx->setTextSize(3);
-    gfx->setCursor(CX - (int)strlen(nm) * 9, 106);
-    gfx->print(nm);
-  }
-
-  // the three answers; after a tap the right one turns green, a wrong pick red
-  for (int i = 0; i < QUIZ_OPTS; i++) {
-    int bx, by, bw, bh;
-    quizOptRect(i, &bx, &by, &bw, &bh);
-    const uint8_t t = quizOpt[i];
-    uint16_t edge = ink;
-    if (quizFlashing) {
-      if (i == quizAns) edge = UI_BAR_OK;
-      else if (i == quizPicked) edge = UI_BAR_BAD;
-    }
-    gfx->fillRoundRect(bx, by, bw, bh, 12, typeColor(t));
-    gfx->drawRoundRect(bx, by, bw, bh, 12, edge);
-    if (edge != ink) {
-      gfx->drawRoundRect(bx + 1, by + 1, bw - 2, bh - 2, 11, edge);
-      gfx->drawRoundRect(bx + 2, by + 2, bw - 4, bh - 4, 10, edge);
-      gfx->drawRoundRect(bx + 3, by + 3, bw - 6, bh - 6, 9, edge);
-    }
-    const char *nm = typeName(t);
-    gfx->setTextColor(typeColorIsLight(t) ? UI_INK : UI_WHITE);
-    gfx->setTextSize(2);
-    gfx->setCursor(CX - (int)strlen(nm) * 6, by + bh / 2 - 7);
-    gfx->print(nm);
-  }
-
-  // the clock, the lives and the score
-  const uint32_t left = QUIZ_MS - (now - quizStartedAt);
-  const int tw = 200, tx = CX - tw / 2, ty = 366;
-  gfx->fillRoundRect(tx, ty, tw, 10, 4, UI_TRACK);
-  const int fw = (int)((uint32_t)(tw - 4) * left / QUIZ_MS);
-  if (fw > 0) gfx->fillRoundRect(tx + 2, ty + 2, fw, 6, 3, left < 5000 ? UI_BAR_BAD : UI_BAR_OK);
-  for (int i = 0; i < QUIZ_LIVES; i++) {
-    const int lx = CX - 70 + i * 22, ly = 396;
-    if (i < quizLives) gfx->fillCircle(lx, ly, 7, UI_BAR_BAD);
-    else gfx->drawCircle(lx, ly, 7, ink);
-  }
-  char sc[8];
-  snprintf(sc, sizeof(sc), "%u", memoBest);
-  gfx->setTextColor(ink);
-  gfx->setTextSize(3);
-  gfx->setCursor(CX + 40, 386);
-  gfx->print(sc);
-  char rec[22];
-  snprintf(rec, sizeof(rec), T(S_REC_FMT), pet.quizHi);
-  gfx->setTextSize(1);
-  gfx->setCursor(CX - (int)strlen(rec) * 3, 418);
-  gfx->print(rec);
-  gfx->flush();
 }
 
 // ---------- team select ----------
@@ -16227,7 +16347,7 @@ bool startWildBattle(uint8_t region, bool hard) {
   btlLungeUntil[0] = btlLungeUntil[1] = 0;
   btlHitUntil[0] = btlHitUntil[1] = 0;
   battleOpen = true;
-  btlSay(T(S_WILD_MET), DEX_TBL[dex].name);
+  btlSay(T(wildShiny ? S_WILD_MET_SHINY : S_WILD_MET), DEX_TBL[dex].name);
   return true;
 }
 
@@ -16267,7 +16387,7 @@ static uint8_t trainPct(uint8_t cur, uint8_t cap) {
 
 // Which page each game is on, and ONE answer for where its row is: the draw
 // path and the tap path both ask.
-static const uint8_t TG_PAGE[TG_COUNT] = { 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3 };
+static const uint8_t TG_PAGE[TG_COUNT] = { 0, 0, 0, 1, 1, 1, 2, 2, 2 };
 int trainPageOf(int i) { return TG_PAGE[i]; }
 void trainTileRect(int i, int *x, int *y, int *w, int *h) {
   int k = 0;
@@ -16316,12 +16436,11 @@ void renderTrain() {
   gfx->fillRoundRect(TRAIN_X, TRAIN_Y, TRAIN_W, TRAIN_H, 18, UI_WHITE);
   gfx->drawRoundRect(TRAIN_X, TRAIN_Y, TRAIN_W, TRAIN_H, 18, UI_INK);
 
-  // The page's stat and its progress toward the IV-capped ceiling. The quiz's
-  // page trains nothing, so it says what it pays in and has no bar.
+  // The page's stat and its progress toward the IV-capped ceiling.
   if (trainPage >= TRAIN_PAGES) trainPage = 0;
-  const char *title[TRAIN_PAGES] = { T(S_TR_ATK), T(S_TR_SPE), T(S_TR_DEF), T(S_PLUS_JOY) };
+  const char *title[TRAIN_PAGES] = { T(S_TR_ATK), T(S_TR_SPE), T(S_TR_DEF) };
   uiDrawTextCenter(CX, TRAIN_Y + 10, 24, TRAIN_W - 60, UIT_SMALL, UIT_TINY, title[trainPage], UI_INK);
-  if (trainPage < 3) {
+  {
     const uint8_t cur[3] = { pet.trAtk, pet.trSpe, pet.trDef };
     const uint8_t cap[3] = { pet.trMaxAtk(), pet.trMaxSpe(), pet.trMaxDef() };
     const uint8_t pct = trainPct(cur[trainPage], cap[trainPage]);
@@ -16334,11 +16453,11 @@ void renderTrain() {
 
   // The page's games: name on the left, record on the right.
   const StrId name[TG_COUNT] = { S_TG_TILT, S_TG_SUMO, S_TG_STRIKE,
-                                 S_TG_LANES, S_TG_RHYTHM, S_TG_CATCH,
-                                 S_TG_MEMORY, S_TG_BRACE, S_TG_BALANCE, S_TG_FISH, S_MEMO };
+                                 S_TG_FISH, S_TG_RHYTHM, S_TG_CATCH,
+                                 S_TG_MEMORY, S_TG_BRACE, S_TG_BALANCE };
   const uint16_t hi[TG_COUNT] = { pet.tiltHi, pet.sumoHi, pet.strikeHi,
-                                  pet.laneHi, pet.rhyHi, pet.catchHi,
-                                  pet.memoHi, pet.braceHi, pet.balHi, pet.fishHi, pet.quizHi };
+                                  pet.fishHi, pet.rhyHi, pet.catchHi,
+                                  pet.memoHi, pet.braceHi, pet.balHi };
   for (int i = 0; i < TG_COUNT; i++) {
     if (TG_PAGE[i] != trainPage) continue;
     int x, y, w, h;

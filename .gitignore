@@ -52,3 +52,9 @@ tamapoke.nvs.*
 tools/_*.svg
 backups/
 tools/.cache/
+
+# fork: the room's pack pictures (tools/gen_room_pack.py) come from bought
+# furniture packs whose licences do not allow passing them on: never commit one
+packart.bin
+**/packart.bin
+room-pack/

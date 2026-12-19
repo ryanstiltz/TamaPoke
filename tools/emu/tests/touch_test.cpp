@@ -37,7 +37,6 @@ void loop();
 extern Pet pet;   // defined in the sketch
 extern bool trainOpen, sackOpen, gameOpen, menuOpen, cardOpen, movePickOpen, spdOpen;
 extern bool fishOpen;
-extern bool memoOpen;
 extern bool bagOpen, playerOpen;
 int uiMenuRowCenterY(int i);
 // The training menu's geometry, read from the firmware rather than restated here.
@@ -46,7 +45,7 @@ void uiTrainNavRect(int dir, int *x, int *y, int *w, int *h);
 int uiTrainPageOf(int i);
 extern uint8_t trainPage;
 void onSwipe(int dir);
-extern bool tiltOpen, laneOpen, rhyOpen, seqOpen, braceOpen, sumoOpen, strikeOpen, catchOpen, balOpen;
+extern bool tiltOpen, rhyOpen, seqOpen, braceOpen, sumoOpen, strikeOpen, catchOpen, balOpen;
 int uiBagRowCenterY(int i);
 int uiBagUseCenterY();
 void onSwipe(int dir);
@@ -184,14 +183,12 @@ int main(int argc, char **argv) {
       { 0, &tiltOpen, "TILT routes to the tilt game" },
       { 1, &sumoOpen, "SUMO routes to the sumo game" },
       { 2, &strikeOpen, "STRIKE routes to precision strike" },
-      { 3, &laneOpen, "LANES routes to the lanes game" },
+      { 3, &fishOpen, "FISHING routes to the fishing game" },
       { 4, &rhyOpen,  "RHYTHM routes to the rhythm game" },
       { 5, &catchOpen, "CATCH routes to the catch game" },
       { 6, &seqOpen,  "MEMORY routes to the memory game" },
       { 7, &braceOpen, "BRACE routes to the brace game" },
       { 8, &balOpen, "BALANCE routes to the balance game" },
-      { 9, &fishOpen, "FISHING routes to the fishing game" },
-      { 10, &memoOpen, "TYPES routes to the type quiz" },
     };
     for (const Route &r : route) {
       if (!trainOpen) click(tbx, tby);

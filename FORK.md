@@ -20,8 +20,6 @@ eperdeme; features live on their own branches and are merged in from there.
   that use the gyroscope.
   - **Tilt** (Attack): tilt the watch to roll the Poke Ball into berries. A held
     finger pulls the ball if the accelerometer is not available.
-  - **Lanes** (Speed): dodge falling rocks across three lanes and catch berries.
-    No clock: the first rock that hits ends the run, and it keeps speeding up.
   - **Rhythm** (Speed): a three-lane note highway. Notes fall onto three pads;
     tap the pad as its note lands. The notes are charted from one of your
     unlocked jukebox songs (`rhythm_chart.h`), each note's pitch picks its lane
@@ -76,7 +74,7 @@ eperdeme; features live on their own branches and are merged in from there.
     of a flawless 68 is now the usual +7 (68 is +12); Balance was harder, so
     12 seconds steady is +7 (20 is +12, 30 the cap); Sumo pays double. The new records are in a v7 player checkpoint
     (92 bytes). `StrId` is now 16-bit, because the string table passed 255 entries.
-- **Fishing** (training menu, happiness page; rules in `fishing.h`): the
+- **Fishing** (training menu, Speed page; rules in `fishing.h`): the
   first game built on the motion sensor's gyroscope, which is switched on only
   while it is open. Flick the watch to cast (harder is further, and further out
   the fish run bigger), wait without twitching (nibbles tease; jerking early
@@ -85,8 +83,10 @@ eperdeme; features live on their own branches and are merged in from there.
   Every motion has a finger fallback: hold and let go to cast, tap to hook,
   circle a finger to reel. Three casts a session; each fish is measured in cm
   (the biggest is kept as the record, in a reserved byte of the v7 player
-  checkpoint), and bigger ones often bring up a care item or the odd Great
-  Ball. It pays in happiness and bond. `FISHLOG` on the console prints the
+  checkpoint). It trains SPEED (2 points a fish plus 1 per 15 cm, so two decent
+  fish are a usual session's +8) and pays a little joy; nothing is found on the
+  line any more. Lanes and the type quiz were removed on 2026-12-17 (their saved
+  records stay in the checkpoint, unused). `FISHLOG` on the console prints the
   peaks the sensor saw, for tuning the thresholds. `fish_test` pins the rules.
 - **Profile page** (swipe up from the pet): a summary layout. The nickname in
   a title pill with a level chip (tap it to rename, as the line under the rows
@@ -549,7 +549,7 @@ shows the picture unflipped.
 
 ```bash
 bash tools/render_gallery.sh            # every screen -> ../renders/index.html
-bash tools/render_gallery.sh ../renders train speed quiz   # just these
+bash tools/render_gallery.sh ../renders train speed   # just these
 tools/emu/tamapoke-emu --shot lanes --ms 6000 --out lanes.ppm  # a game, 6 s in
 bash tools/emu/build.sh && tools/emu/tamapoke-emu --scale 2   # play it: click = touch
 TP_NOROOMART=1 tools/emu/tamapoke-emu --shot room --out x.ppm  # as a card without the room's art

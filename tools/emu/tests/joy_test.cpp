@@ -85,7 +85,6 @@ int main(){
     const Case cs[] = {
       { "bag (ATK)",      0, 28, 200 },
       { "tilt (ATK)",     0,  7, 200 },   // fork: a target is a point
-      { "lanes (SPE)",    2, 42, 400 },   // endless, one hit ends it
       { "rhythm (SPE)",   2, 28, 200 },
       { "memory (DEF)",   1,  7, 200 },
       { "brace (DEF)",    1, 40, 200 },   // 34 rocks: 68 is flawless
@@ -98,17 +97,16 @@ int main(){
       switch (i) {
         case 0: return p.trainStrength(s);
         case 1: return p.trainTilt(s);
-        case 2: return p.trainLanes(s);
-        case 3: return p.trainRhythm(s);
-        case 4: return p.trainMemory(s);
-        case 5: return p.trainBrace(s);
-        case 6: return p.trainSumo(s);
-        case 7: return p.trainStrike(s);
-        case 8: return p.trainCatch(s);
+        case 2: return p.trainRhythm(s);   // (lanes was removed 2026-12-17; fishing is tested in fish_test)
+        case 3: return p.trainMemory(s);
+        case 4: return p.trainBrace(s);
+        case 5: return p.trainSumo(s);
+        case 6: return p.trainStrike(s);
+        case 7: return p.trainCatch(s);
         default: return p.trainBalance(s);
       }
     };
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 9; i++) {
       Pet p; p.begin(); p.dbgHatchAs(25, false);
       p.ivAtk = p.ivDef = p.ivSpe = p.ivHp = 31;
       p.trAtk = p.trDef = p.trSpe = 0;

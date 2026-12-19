@@ -387,7 +387,7 @@ bool sdSerialCommand(const String &line) {
     // must not cancel it.
     if (remaining == 0) {
       if (isRoom) {
-        if (path == ROOM_ART_PATH) sdRoomArtDirty = true;
+        if (path == ROOM_ART_PATH || path == ROOM_PACK_PATH) sdRoomArtDirty = true;
       } else if (!isCry) {
         sdDirty = true;
         sdArtDirty = true;
@@ -551,5 +551,25 @@ bool roomArtLoad() {
   }
   const RoomArtState st = roomArtAdopt(b, n);
   Serial.printf("room art: %s\n", st == RA_READY ? "ready" : st == RA_OLD ? "for another build, resend it" : "damaged");
+  roomPackLoad();   // fork: and the pack pictures, if the card has them
   return st == RA_READY;
+}
+
+// fork: the optional pack pictures (roomart.h). No file: ours everywhere.
+bool roomPackLoad() {
+  if (!sdReady) { roomPackForget(); return false; }
+  File f = SD_MMC.open(ROOM_PACK_PATH, FILE_READ);
+  if (!f || f.isDirectory()) {
+    if (f) f.close();
+    if (roomPackCount()) roomPackForget();
+    return false;
+  }
+  const size_t n = f.size();
+  uint8_t *b = (n >= ROOM_PACK_HDR && n <= 2048UL * 1024UL) ? (uint8_t *)ps_malloc(n) : nullptr;
+  const bool whole = b && f.read(b, n) == n;
+  f.close();
+  if (!whole) { free(b); Serial.println("room pack: unreadable"); return false; }
+  const uint16_t k = roomPackAdopt(b, n);
+  Serial.printf("room pack: %u pieces\n", (unsigned)k);
+  return k > 0;
 }

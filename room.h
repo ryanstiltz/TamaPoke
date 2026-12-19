@@ -21,7 +21,9 @@
 //   FL_FURN   furniture; nothing else stands on its tiles, except ...
 //   FL_SMALL  1x1 things (cushions, dolls, TVs): on a free floor tile, or on a
 //             SURFACE (a desk, a table), one to a tile
-//   FL_WALL   on the wall row
+//   FL_WALL   on the wall row; or (fork) a short one, not a window, hung on
+//             the trim below it (y = ROOM_TRIM_ROW), so a column can have two;
+//             a door, standing on the floor's line there
 //   FL_PAPER / FL_TRIM / FL_GROUND  the wallpaper, the trim along the wall's
 //             foot and the floor: applied, not placed
 //
@@ -55,6 +57,9 @@ inline int roomTileX(int x) { return ROOM_X0 + x * FURN_TILE; }
 inline int roomTileY(int y) { return ROOM_FLOOR_Y + (y - 1) * FURN_TILE; }
 // Wholly inside the round glass (and clear of the controls along the bottom).
 bool roomUsable(int x, int y);
+// fork: the trim's spots, under the wall row's: a wall piece's y there
+#define ROOM_TRIM_ROW 64
+inline bool roomSpotUsable(int x, int y) { return roomUsable(x, y == ROOM_TRIM_ROW ? 0 : y); }
 
 // ---- what a kind is
 bool furnValid(uint16_t kind);            // a catalogue entry, or a doll of a real species
@@ -65,6 +70,12 @@ uint8_t furnLayer(uint16_t kind);
 uint8_t furnW(uint16_t kind);
 uint8_t furnH(uint16_t kind);
 uint8_t furnLift(uint16_t kind);          // a surface's height in art px; 0: not a surface
+bool furnHidden(uint16_t kind);           // fork: out of the picker (FURN_HIDE); a room that has one keeps it
+bool furnListed(uint16_t kind);           // fork: the picker offers it (not hidden; a pack piece only with its picture)
+bool furnTrimOk(uint16_t kind);           // fork: a wall piece that hangs on the trim (short enough, not a window)
+int furnTrimDy(uint16_t kind);            // fork: how far down its box goes to hang there
+bool furnWallRows(uint16_t kind, int *top, int *bottom);   // fork: a wall piece's picture's rows in its box
+bool roomOnTrim(int i);                   // fork: room piece i hangs on the trim
 inline bool furnSurface(uint16_t kind) { return furnLift(kind) > 0; }
 inline bool furnApplied(uint16_t kind) {  // the wallpaper, trim or floor
   const uint8_t l = furnLayer(kind);
@@ -138,6 +149,7 @@ bool roomHow(uint16_t entry, RoomHow *how);
 uint8_t roomRewardCount();          // the table's size, for the tests
 bool roomRewardPaid(uint8_t i);
 uint16_t roomRewardEntry(uint8_t i);
+uint8_t roomRewardSrc(uint8_t i);    // fork: RoomRewardSrc (the Mart sells no trophies)
 
 // ---- found on an Adventure (fork)
 // A long trip now and then brings back a piece (adventure.h: advFurnPct). Each

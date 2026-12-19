@@ -6,6 +6,8 @@
   python3 tools/send_sd.py --ls             # lista lo que hay en la SD
   python3 tools/send_sd.py --only thumbs    # send just the files matching
   python3 tools/send_sd.py --only furniture # just the room's art (fork: room/furniture.bin)
+  python3 tools/send_sd.py --pack FILE      # fork: your pack pictures as room/packart.bin
+                                            # (tools/gen_room_pack.py; never in the repo)
 
 --only exists because thumbs.bin changes every time the dex grows, and it is
 one 415 KB file against ~105 MB of sprites. Without it the only way to fix a
@@ -42,6 +44,7 @@ def main():
     ap.add_argument('--port')
     ap.add_argument('--ls', action='store_true')
     ap.add_argument('--only', help='only send files whose name contains this')
+    ap.add_argument('--pack', help="fork: send this file as the card's room/packart.bin, and nothing else")
     args = ap.parse_args()
 
     port = args.port or find_port()
@@ -56,6 +59,11 @@ def main():
         return
 
     here = os.path.dirname(__file__)
+    if args.pack:
+        if not os.path.isfile(args.pack):
+            sys.exit(f"no file {args.pack}")
+        send(ser, [(args.pack, 'room/packart.bin')])
+        return
     files = sorted(glob.glob(os.path.join(here, 'sdcard', 'mons', '*.bin')))
     # fork: the room's furniture art lives on the card too (room/furniture.bin)
     files += sorted(glob.glob(os.path.join(here, 'sdcard', 'room', '*.bin')))
@@ -67,9 +75,12 @@ def main():
             sys.exit(f"nothing matches --only {args.only}")
         print(f"--only {args.only}: {len(files)} file(s)")
 
-    for path in files:
+    send(ser, [(f, f"{os.path.basename(os.path.dirname(f))}/{os.path.basename(f)}") for f in files])
+
+
+def send(ser, files):
+    for path, name in files:
         size = os.path.getsize(path)
-        name = f"{os.path.basename(os.path.dirname(path))}/{os.path.basename(path)}"
         print(f"-> {name} ({size/1024:.0f} KB)")
         ser.write(f"PUT {name} {size}\n".encode())
         if not wait_line(ser, 'OK', 5):

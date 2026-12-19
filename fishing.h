@@ -1,8 +1,7 @@
 #pragma once
 #include <stdint.h>
-#include "items.h"
 
-// Fork (ryanstiltz): FISHING, the happiness page's motion game. Pure rules (no
+// Fork (ryanstiltz): FISHING, the SPEED page's motion game. Pure rules (no
 // hardware, no drawing), so the tests can pin them; the sketch feeds in what
 // the motion sensor and the finger did.
 //
@@ -17,9 +16,9 @@
 //          burst runs the line tension into the red, and too long in the red
 //          snaps it. Stop reeling and the fish swims back out, and gets away.
 //
-// A session is FISH_CASTS casts. Each catch is a fish with a size in cm; a
-// bigger fish is likelier to come up with something tangled on the line, a
-// care item (or rarely a ball). It pays in happiness and bond, like the quiz.
+// A session is FISH_CASTS casts. Each catch is a fish with a size in cm. It
+// trains SPE (see Pet::trainFishing): more and bigger fish, more points. It no
+// longer finds items on the line: there are plenty of other ways to get them.
 
 #define FISH_CASTS 3
 
@@ -92,21 +91,4 @@ inline uint8_t fishFightStep(FishFight &f, float reel, float dt, uint32_t now, u
   if (f.progress >= 1.0f) return FISH_LANDED;
   if (f.progress <= FISH_LOST) return FISH_ESCAPED;
   return FISH_FIGHTING;
-}
-
-// What came up tangled on the line with a landed fish, if anything. Bigger fish
-// are likelier to bring something: 25% at 12 cm, ~60% at 70 cm. `roll` is any
-// 32-bit random number: its low part picks whether, its high half what.
-inline ItemKey fishFind(uint8_t sizeCm, uint32_t roll) {
-  const uint16_t chance = (uint16_t)(250 + sizeCm * 5);   // per mille
-  if (roll % 1000 >= chance) return ITEM_NONE;
-  static const struct { ItemKey k; uint8_t w; } T[] = {
-    { IT_ORANBERRY, 30 }, { IT_LUMBERRY, 16 }, { IT_SOAP, 16 }, { IT_SPONGE, 16 },
-    { IT_SWEETAPPLE, 10 }, { IT_SWEETHEART, 8 }, { IT_GREATBALL, 4 },
-  };
-  uint16_t total = 0;
-  for (const auto &e : T) total += e.w;
-  uint16_t r = (uint16_t)((roll >> 16) % total);
-  for (const auto &e : T) { if (r < e.w) return e.k; r -= e.w; }
-  return ITEM_NONE;
 }

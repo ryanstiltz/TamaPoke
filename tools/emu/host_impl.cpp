@@ -276,5 +276,19 @@ bool roomArtLoad() {
   if (!b) { if (!roomArtReady()) gRoomArtState = RA_MISSING; Serial.println("emu: no room art"); return false; }
   const RoomArtState st = roomArtAdopt(b, size);
   if (st != RA_READY) Serial.printf("emu: room art %s\n", st == RA_OLD ? "for another build" : "damaged");
+  roomPackLoad();
   return st == RA_READY;
+}
+
+// fork: the pack pictures: only from TP_ROOMPACK (a file outside the repo; the
+// packs' art is never in it)
+bool roomPackLoad() {
+  const char *path = getenv("TP_ROOMPACK");
+  if (!path || !*path) { if (roomPackCount()) roomPackForget(); return false; }
+  uint32_t size = 0;
+  uint8_t *b = slurp(path, &size);
+  if (!b) { Serial.println("emu: no room pack"); return false; }
+  const uint16_t k = roomPackAdopt(b, size);
+  Serial.printf("emu: room pack %u pieces\n", (unsigned)k);
+  return k > 0;
 }

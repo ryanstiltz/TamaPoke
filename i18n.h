@@ -280,6 +280,8 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_ROOM_ART_MISSING, S_ROOM_ART_OLD, S_ROOM_ART_BAD, S_ROOM_ART_HINT,   // fork: the room's art, on the SD card
   S_ASLEEP_NO_GROW,  // fork: stats card, in place of the next-level countdown while it sleeps
   S_DOLLS_HOW,       // fork: the room's empty doll list: how dolls are earned
+  S_MART, S_MART_TITLE, S_MART_HELLO, S_MART_ANY_FMT, S_MART_OR_FMT, S_MART_SOLD, S_MART_NOCLOCK, S_MART_PAYING_FMT, S_MART_AUTO, S_MART_CLEAR, S_MART_TRADE, S_MART_KEY_FMT, S_MART_NO_KEY_FMT, S_MART_SHORT, S_MART_FULL, S_MART_THANKS, S_MART_CONFIRM_FMT, S_MART_OF_FMT, S_MART_NOTHING,   // fork: the Poke Mart (mart.h)
+  S_WILD_MET_SHINY,  // fork: "A wild SHINY %s appeared!"
   STR_COUNT
 };
 

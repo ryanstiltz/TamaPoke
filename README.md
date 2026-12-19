@@ -126,9 +126,9 @@ until you actually raise it.
 |---|---|---|
 | <img src="docs/screens/player.png" width="240"> | <img src="docs/screens/player2.png" width="240"> | <img src="docs/screens/box.png" width="240"> |
 
-| Today's goals | Creature medals | Type quiz |
-|---|---|---|
-| <img src="docs/screens/today.png" width="240"> | <img src="docs/screens/medals.png" width="240"> | <img src="docs/screens/quiz.png" width="240"> |
+| Today's goals | Creature medals |
+|---|---|
+| <img src="docs/screens/today.png" width="240"> | <img src="docs/screens/medals.png" width="240"> |
 
 ### Companion, steps & settings
 
@@ -384,6 +384,10 @@ that could only ever draw as a dex number would be a permanent defect.
   Evolved forms only appear once their full evolution line's level gates are met.
 - **Shiny**: exactly **1/4096** per encounter, flooring every IV at 20 without
   capping one that already rolled higher.
+- **Name-plate marks**: a battle name plate carries a **gold sparkle** when that
+  creature is shiny (either side), and a wild shiny opens with *"A wild SHINY X
+  appeared!"*. A wild creature whose species is already in your Pokédex (raised,
+  hatched or caught) also shows a small **Poké Ball**; no ball means it is new to you.
 - Ordinary IVs roll **8–31**, independently.
 
 **Catching.** Pick a ball from the battle **BAG**. It spends your turn either way,
@@ -530,8 +534,7 @@ the games: **they cap training.**
 Training: **STRENGTH** ← the bag, **SPEED** ← the reaction test, **DEFENSE** ← the
 ball game (and still 1 h of wellbeing passively). **VIT** can't be trained. All three
 live in the training menu now; the ball moved off the home row when it became
-defence's trainer. The **type quiz** shares that menu and trains nothing — it
-pays in joy and bond, which is why it is the one row with no progress bar.
+defence's trainer. (The type quiz, which trained nothing, was removed on 2026-12-17.)
 
 **TMs unlock at level 40**, all of them, and nothing before. A TM carries no level
 requirement in the data — true of the games, wrong here, because a young creature

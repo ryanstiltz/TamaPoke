@@ -46,16 +46,6 @@ const char *personalityName();
 int uiGoalCount();
 bool uiGoalMet(int i);
 int uiGoalsMet();
-// the type quiz, driven as the panel drives it
-extern bool memoOpen, memoOver, quizFlashing;
-extern uint8_t memoBest, quizDef, quizOpt[], quizAns, quizLives;
-void startMemoGame();
-void memoTap(int16_t x, int16_t y);
-void leaveMemo();
-void quizNextQuestion();
-void quizOptRect(int i, int *x, int *y, int *w, int *h);
-void renderMemo();
-int uiQuizOpts();
 struct PetBeh { uint8_t mode; uint8_t act; uint32_t t0; uint64_t until; float x, targetX; };
 extern PetBeh beh; extern bool galleryOpen;
 bool mainPetHold(int16_t x, int16_t y); void drawPetPMD();
@@ -479,144 +469,6 @@ int main(){
     ck(!uiGoalMet(0), "tomorrow the care line is open again, with nothing to clear");
   }
 
-  // ------------------------------------------------------------ the type quiz
-  //
-  // Driven through the real thing -- startMemoGame(), memoTap() and render() --
-  // rather than through pet.playQuiz() alone: the questions, the clock, the
-  // lives and the reward being applied exactly once all live in the caller.
-  {
-    // Every question is answerable: one super effective option, the others not,
-    // across many questions so every defending type comes up.
-    {
-      int bad = 0, repeats = 0, impossible = 0;
-      std::set<int> seen;
-      for (int d = 0; d < TYPE_COUNT; d++) {
-        int good = 0;
-        for (int a = 0; a < TYPE_COUNT; a++)
-          if (TYPE_FX[a][d] > 10) good++;
-        if (good < 1 || TYPE_COUNT - good < 2) impossible++;
-      }
-      startMemoGame();
-      uint8_t prev = quizDef;
-      for (int q = 0; q < 2000; q++) {
-        quizNextQuestion();
-        seen.insert(quizDef);
-        if (q && quizDef == prev) repeats++;
-        prev = quizDef;
-        int good = 0;
-        for (int i = 0; i < uiQuizOpts(); i++)
-          if (TYPE_FX[quizOpt[i]][quizDef] > 10) good++;
-        if (good != 1 || TYPE_FX[quizOpt[quizAns]][quizDef] <= 10) bad++;
-        if (quizOpt[0] == quizOpt[1] || quizOpt[0] == quizOpt[2] || quizOpt[1] == quizOpt[2]) bad++;
-      }
-      leaveMemo();
-      ck(impossible == 0, "every defending type has a correct answer and two distractors");
-      ck(seen.size() == TYPE_COUNT, "every one of the 18 types comes up as the question");
-      ck(bad == 0, "each question has exactly one super effective answer, all three different");
-      ck(repeats == 0, "and the same type is never asked twice in a row");
-    }
-
-    pet.dbgHatchAs(6, false);
-    while (pet.hasLearnOffer()) pet.declineLearn();
-    pet.joy = 40; pet.energy = 80; pet.fullness = 80;
-    pet.memoHi = 9;
-    pet.quizHi = 0;
-    pet.saveNow();
-
-    auto tapOpt = [](int i) {
-      int x, y, w, h; quizOptRect(i, &x, &y, &w, &h);
-      memoTap((int16_t)(x + w / 2), (int16_t)(y + h / 2));
-    };
-    auto settle = []() { while (quizFlashing && !memoOver) { emuAdvanceMs(50); render(); } };
-
-    startMemoGame();
-    ck(memoOpen && quizLives == 3 && memoBest == 0, "the quiz opens with three lives and no score");
-    tapOpt(quizAns);
-    const uint8_t afterOne = memoBest;
-    tapOpt(quizAns);   // while the answer is still showing: ignored
-    ck(afterOne == 1 && memoBest == 1, "a right answer scores, and a second tap while it shows does nothing");
-    settle();
-    for (int i = 0; i < 4; i++) { tapOpt(quizAns); settle(); }
-    ck(memoBest == 5 && quizLives == 3 && !memoOver, "right answers keep scoring without costing lives");
-    tapOpt((quizAns + 1) % uiQuizOpts()); settle();
-    ck(quizLives == 2 && memoBest == 5 && !memoOver, "a wrong answer costs a life, not the score");
-    tapOpt((quizAns + 1) % uiQuizOpts()); settle();
-    const uint8_t joyWas = pet.joy;
-    tapOpt((quizAns + 2) % uiQuizOpts()); settle();
-    ck(memoOver && quizLives == 0, "the third mistake ends it");
-    ck(pet.joy > joyWas, "which pays out in JOY");
-    ck(pet.quizHi == 5 && pet.memoHi == 9, "and records the score without changing the old memory record");
-    const uint8_t joyAfter = pet.joy;
-    const uint16_t hiAfter = pet.quizHi;
-    for (int i = 0; i < 10; i++) render();
-    ck(pet.joy == joyAfter && pet.quizHi == hiAfter,
-       "and holding the results screen does not pay twice");
-    leaveMemo();
-    ck(pet.joy == joyAfter, "nor does leaving it");
-    ck(!memoOpen, "and the game is closed");
-
-    // The clock: 20 seconds for the whole game, then it ends by itself and pays.
-    {
-      pet.joy = 40; pet.energy = 80; pet.fullness = 80;
-      startMemoGame();
-      tapOpt(quizAns); settle();
-      const uint8_t j = pet.joy;
-      for (int t = 0; t < 21000 / 100 && !memoOver; t++) { emuAdvanceMs(100); render(); }
-      ck(memoOver && quizLives == 3, "the 20-second clock ends it with lives to spare");
-      ck(pet.joy > j, "and still pays what was earned");
-      ck(pet.quizHi == hiAfter, "a lower score leaves the record alone");
-      leaveMemo();
-    }
-
-    // Both touch and render enforce the same deadline, including an answer flash.
-    {
-      emuSetClockPaused(true);
-      startMemoGame();
-      emuAdvanceMs(19999);
-      tapOpt(quizAns);
-      ck(memoBest == 1 && !memoOver, "an answer just before the deadline counts");
-      emuAdvanceMs(1);
-      render();
-      ck(memoOver && memoBest == 1, "the deadline ends the game even during an answer flash");
-      leaveMemo();
-
-      startMemoGame();
-      emuAdvanceMs(20000);
-      tapOpt(quizAns);
-      ck(memoOver && memoBest == 0, "a tap at the deadline cannot earn an extra answer");
-      leaveMemo();
-      emuSetClockPaused(false);
-    }
-
-    // The records are independent and player-wide.
-    { Pet r; r.begin();
-      ck(r.quizHi == hiAfter && r.memoHi == 9,
-         "both the quiz and old memory records survive a reload"); }
-
-    // It pays in joy and bond, and trains NO stat: all three trainable stats
-    // already have a game, and a fourth grind is not what this is for.
-    {
-      pet.dbgHatchAs(1, false);
-      while (pet.hasLearnOffer()) pet.declineLearn();
-      pet.trAtk = 20; pet.trDef = 21; pet.trSpe = 22;
-      pet.joy = 10; pet.bond = 10;
-      const uint8_t a = pet.trAtk, d = pet.trDef, sp = pet.trSpe;
-      pet.playQuiz(6);
-      ck(pet.trAtk == a && pet.trDef == d && pet.trSpe == sp,
-         "it trains no stat at all");
-      ck(pet.joy > 10 && pet.bond > 10, "but it does raise joy and bond");
-      ck(pet.caredToday() || pet.lastCareDay == 0,
-         "and it counts as caring for the creature");
-    }
-    // An egg cannot play, and a ceremony must not be interrupted.
-    {
-      Pet e; e.begin(); e.newEgg();
-      const uint16_t recWas = e.quizHi;
-      ck(e.playQuiz(5) == 0, "an egg cannot play");
-      ck(e.quizHi == recWas, "and cannot set a record either");
-    }
-  }
-
   // ------------------------------------------- the game ASKS for a cry, and when
   //
   // How a cry sounds cannot be judged here -- cry_test covers everything about it
@@ -690,25 +542,6 @@ int main(){
     pet.sleeping = false;
     emuSetClockPaused(true);
     emuAdvanceMs(UINT32_MAX - 100U - millis());
-    auto tapOpt = [](int i) {
-      int x, y, w, h; quizOptRect(i, &x, &y, &w, &h);
-      memoTap((int16_t)(x + w / 2), (int16_t)(y + h / 2));
-    };
-    startMemoGame();
-    renderMemo();
-    ck(!memoOver, "a quiz started before millis wraps does not end immediately");
-    emuAdvanceMs(101);
-    renderMemo();
-    tapOpt(quizAns);
-    ck(!memoOver && memoBest == 1, "an answer after millis wraps still counts");
-    emuAdvanceMs(450);
-    renderMemo();
-    ck(!memoOver && !quizFlashing, "the answer flash also finishes across the wrap");
-    emuAdvanceMs(20000 - 101 - 450);
-    tapOpt(quizAns);
-    ck(memoOver && memoBest == 1, "the same deadline is enforced across the wrap");
-    leaveMemo();
-
     // Companion behavior deadlines (beh.until) must also survive millis() wrapping.
     galleryOpen = false;
     pet.dbgHatchAs(4, false);

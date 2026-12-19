@@ -1,9 +1,8 @@
-// Fishing (fork): the rules in fishing.h and the reward in Pet::playFishing.
+// Fishing (fork): the rules in fishing.h and the reward in Pet::trainFishing.
 // What matters: a harder flick casts further and further out the fish run
 // bigger; the fight is won by reeling steadily and easing off in the red,
-// lost by reeling flat out (snaps) or not at all (escapes); bigger fish bring
-// up more finds, all of them real items; and fishing pays in happiness and
-// keeps its record across a reload.
+// lost by reeling flat out (snaps) or not at all (escapes); and fishing trains
+// SPEED (no items any more), a little joy, and keeps its record across a reload.
 #include "Arduino.h"
 #include "Preferences.h"
 #include "pet.h"
@@ -80,35 +79,29 @@ int main(){
     ck(ran, "every size there is, up to the biggest, is landed by stopping in the red");
     ck(fight(70, steady) == FISH_SNAPPED, "a big fish snaps the line if you never ease off");
   }
-  // the finds
-  {
-    int small = 0, big = 0; bool valid = true; bool seen[ITEM_COUNT] = {};
-    for (uint32_t r = 0; r < 200000; r++) {
-      const uint32_t roll = r * 2654435761u;
-      const ItemKey a = fishFind(12, roll), b = fishFind(70, roll);
-      if (a != ITEM_NONE) small++;
-      if (b != ITEM_NONE) { big++; if (!itemValid(b)) valid = false; else seen[b] = true; }
-    }
-    printf("  finds: %d%% of 12 cm fish, %d%% of 70 cm ones\n", small / 2000, big / 2000);
-    ck(big > small, "bigger fish bring up more finds");
-    ck(valid, "every find is a real item");
-    ck(seen[IT_ORANBERRY] && seen[IT_LUMBERRY] && seen[IT_SOAP] && seen[IT_SPONGE] &&
-       seen[IT_SWEETAPPLE] && seen[IT_SWEETHEART] && seen[IT_GREATBALL], "every item on the list can come up");
-  }
-  // the reward, and its record across a reload
+  // the reward: SPEED training, no items, and the record across a reload
   {
     Pet p; p.begin(); p.dbgHatchAs(25, false); p.sleeping = false;
-    p.joy = 40; p.fishHi = 0;
-    const uint8_t g = p.playFishing(2, 71, 46);
-    ck(g > 0 && p.joy == 40 + g, "fishing raises happiness");
+    p.trAtk = 10; p.trDef = 10; p.trSpe = 0; p.ivSpe = 31; p.joy = 40; p.fishHi = 0;
+    const uint8_t cap = p.trMaxSpe();
+    const uint8_t g = p.trainFishing(2, 71, 46);
+    ck(g == 8 && p.trSpe == 8 && cap >= 8, "two fish, 71 cm together, are a usual session: SPEED +8");
+    ck(p.trAtk == 10 && p.trDef == 10, "and it trains no other stat");
+    ck(p.joy > 40, "a little joy comes with the calm");
     ck(p.fishHi == 46, "the biggest fish is the record");
-    p.playFishing(1, 20, 20);
+    p.trainFishing(1, 20, 20);
     ck(p.fishHi == 46, "a smaller fish does not lower it");
     Pet q; q.begin();
     ck(q.fishHi == 46, "the record survives a reload");
-    Pet e; e.begin(); e.dbgHatchAs(25, false);
-    const uint8_t none = e.playFishing(0, 0, 0);
-    ck(none > 0, "even an empty session is a nice time by the water");
+    Pet big; big.begin(); big.dbgHatchAs(25, false); big.sleeping = false; big.trSpe = 0; big.ivSpe = 31;
+    ck(big.trainFishing(3, 150, 60) > 8, "three big fish are worth more than two");
+    Pet none; none.begin(); none.dbgHatchAs(25, false); none.sleeping = false; none.trSpe = 0;
+    ck(none.trainFishing(0, 0, 0) == 0 && none.trSpe == 0, "a session with nothing landed trains nothing");
+    Pet one; one.begin(); one.dbgHatchAs(25, false); one.sleeping = false; one.trSpe = 0; one.ivSpe = 31;
+    ck(one.trainFishing(1, 12, 12) >= TRAIN_MIN_GAIN, "one tiny fish still counts for the minimum");
+    Pet e; e.begin(); e.newEgg();
+    const uint16_t hiWas = e.fishHi;
+    ck(e.trainFishing(3, 150, 99) == 0 && e.fishHi == hiWas, "an egg cannot fish, or set a record");
   }
   printf("%s\n", bad ? "FAILURES" : "all good");
   return bad;

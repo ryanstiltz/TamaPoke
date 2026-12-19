@@ -2330,13 +2330,6 @@ uint8_t Pet::trainStrength(uint16_t hits) {
   return gain;
 }
 
-// The type quiz. JOY AND BOND, no stat -- see the note in pet.h. Modelled on
-// play() rather than on the three trainers, and it obeys the same contract they
-// all do: nothing while an egg or a ceremony is in progress, the daily bond cap
-// still applies, the day is registered, and it saves.
-// Fishing (fork): happiness and bond, no stat, like the quiz. `caught` fish
-// this session, `totalCm` of them together, the biggest `bestCm`. Sitting by
-// the water is restful: a little energy, a little food, no weight burnt.
 bool Pet::exploreSpend() {
   if (!exploreCanStart()) return false;
   energy -= EXPLORE_ENERGY;
@@ -2371,41 +2364,17 @@ void Pet::exploreResult(bool won, uint8_t pct, uint8_t *dJoy, uint8_t *dBond) {
   if (dBond) *dBond = bd;
 }
 
-uint8_t Pet::playFishing(uint8_t caught, uint16_t totalCm, uint8_t bestCm) {
+// Fishing (fork) trains SPE. `caught` fish this session, `totalCm` of them
+// together, the biggest `bestCm` (kept as the record, in cm). A fish landed is
+// worth 2 points and every 15 cm of fish one more, so two decent fish (~70 cm)
+// are a usual session's 8, and three big ones about 16. It is calm work: a
+// little energy, a little food, no weight burnt, and a little joy for each fish
+// (the joy it used to pay in full). Nothing is found on the line.
+uint8_t Pet::trainFishing(uint8_t caught, uint16_t totalCm, uint8_t bestCm) {
   if (ceremony != CER_NONE || isEgg()) return 0;
-  uint16_t g = (uint16_t)(6 + caught * 6 + totalCm / 12);
-  if (g > 40) g = 40;
-  const uint8_t before = joy;
-  joy = clamp100(joy + g);
-  energy = dropTo(energy, 5, 5);
-  fullness = dropTo(fullness, 3, 5);
-  if (caught >= 2) heartUntil = deadlineIn(HEART_MS);
   if (bestCm > fishHi) fishHi = bestCm;
-  addBond((uint8_t)(2 + caught));
-  registerCare();
-  save();
-  return joy - before;
-}
-
-uint8_t Pet::playQuiz(uint16_t best) {
-  if (ceremony != CER_NONE || isEgg()) return 0;
-  // More correct answers are worth more, up to the existing reward ceiling.
-  uint8_t gain = (uint8_t)(best * 4);
-  if (gain > 40) gain = 40;
-  const uint8_t before = joy;
-  joy = clamp100(joy + gain);
-  gain = joy - before;
-  // Concentration is tiring but not physical -- it costs less than the bag and
-  // burns no weight, which is what keeps this the game you play when the creature
-  // is too worn out for the others.
-  energy = dropTo(energy, 4, 5);
-  fullness = dropTo(fullness, 2, 5);
-  if (best >= 4) heartUntil = deadlineIn(HEART_MS);
-  if (best > quizHi) quizHi = best;
-  addBond((uint8_t)(2 + best / 3));
-  registerCare();
-  save();
-  return gain;
+  const uint16_t pts = (uint16_t)(caught * 2 + totalCm / 15);
+  return applyTraining(2, (uint8_t)min<uint16_t>(pts, 255), 5, 3, 0, (uint8_t)(4 + caught * 2), caught > 0);
 }
 
 // ---- the fork's trainers ----
@@ -2450,14 +2419,6 @@ uint8_t Pet::trainTilt(uint16_t score) {
   if (ceremony != CER_NONE || isEgg()) return 0;
   if (score > tiltHi) tiltHi = score;
   return applyTraining(0, (uint8_t)min<uint16_t>(score, 255), 11, 5, score / 3, 5, score > 0);
-}
-
-// Lanes, endless until the first hit, getting faster: a row dodged is 1, a berry
-// 2. ~42 is usual (about 25 s survived), so 6 = 1 point.
-uint8_t Pet::trainLanes(uint16_t score) {
-  if (ceremony != CER_NONE || isEgg()) return 0;
-  if (score > laneHi) laneHi = score;
-  return applyTraining(2, (uint8_t)min<uint16_t>(score / 6, 255), 10, 4, score / 6, 4, score > 0);
 }
 
 // Rhythm, 28 beats: PERFECT 2, GOOD 1, so 56 is flawless; ~28 is usual.

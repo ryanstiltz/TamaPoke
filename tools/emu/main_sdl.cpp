@@ -13,6 +13,7 @@
 #include "tower.h"
 #include "room.h"
 #include "challenge.h"
+#include "mart.h"
 #include "trainers.h"
 #include "deadline.h"
 #include "i18n.h"
@@ -171,11 +172,9 @@ extern uint8_t pickTrainer, pickPage;
 void pickDefault(uint8_t cap);
 extern bool pickHard;
 void startSpeedGame();
-void startMemoGame();
 void startGame();
 void startSack();
 void startTiltGame();
-void startLanesGame();
 void startRhythmGame();
 void startMemoryGame();
 void startBraceGame();
@@ -300,6 +299,32 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     extern void roomRewardTick(); pet.newMedal = 0;
     roomClearAll(); roomRewardTick();
   }
+  else if (!strncmp(screen, "mart", 4)) {   // fork: the Poke Mart: mart, martpay, martconfirm, martsold
+    extern bool martOpen, roomOpen; extern int8_t martSlot; void martTap(int16_t, int16_t); void uiTileGo(int);
+    if (!pet.lastSeenEpoch) pet.lastSeenEpoch = 1767349037u;   // a fixed day, so the offers hold still
+    if (getenv("TP_EPOCH")) pet.lastSeenEpoch = (uint32_t)strtoul(getenv("TP_EPOCH"), nullptr, 10);
+    bag.clear();   // a bag like a real one a few weeks in
+    const struct { ItemKey k; uint8_t n; } B[] = {
+      { IT_POKEBALL, 14 }, { IT_GREATBALL, 15 }, { IT_ULTRABALL, 9 }, { IT_MASTERBALL, 2 }, { IT_POTION, 27 },
+      { IT_SUPERPOTION, 18 }, { IT_HYPERPOTION, 6 }, { IT_FULLHEAL, 9 }, { IT_PROTEIN, 10 }, { IT_IRON, 8 },
+      { IT_CARBOS, 3 }, { IT_SWEETAPPLE, 5 }, { IT_ORANBERRY, 13 }, { IT_LUMBERRY, 2 }, { IT_SWEETHEART, 4 },
+      { IT_SOAP, 3 }, { IT_SPONGE, 2 }, { IT_JUDGELENS, 1 }, { IT_SITRUSBERRY, 1 }, { IT_FOCUSSASH, 1 } };
+    for (auto &b : B) bag.add(b.k, b.n);
+    martClearAll();
+    roomClearAll(); roomCheckRewards();
+    uiTileGo(4);   // the room's stop
+    martOpen = true; roomOpen = false; martSlot = -1;
+    const int slot = getenv("TP_SLOT") ? atoi(getenv("TP_SLOT")) : 1;
+    if (!strcmp(screen, "martsold")) {
+      MartPay p; martPayClear(p, false);
+      MartOffer o[MART_OFFERS]; martOffers(advNow() / 86400, o);
+      martPayClear(p, o[0].key && bag.count(o[0].key)); martAutoFill(o[0], p);
+      martTrade(advNow() / 86400, 0, p);
+    }
+    if (!strcmp(screen, "martpay") || !strcmp(screen, "martconfirm"))
+      martTap(200, 216 + 50 * slot + 20);                 // the offer's card
+    if (!strcmp(screen, "martconfirm")) martTap(233, 394 + 22);   // TRADE
+  }
   else if (!strncmp(screen, "room", 4)) {   // fork: the trainer's room: room, roomnight, roomedit, roompick, roomdolls, roomwall, roomfriends, roomstart
     extern bool roomOpen, roomEdit, roomPick, roomFriends; extern int8_t roomSel; extern uint8_t roomPickCat, roomPickPage;
     void roomActorsSimulate(uint32_t ms);
@@ -415,6 +440,22 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
       roomApply(WALL[v]); roomApply(FLOOR[v]);
       roomPlace(A[v], 2, 0); roomPlace(FURN_PINK_WINDOW, 3, 0); roomPlace(C[v], 4, 0); roomPlace(B[v], 5, 0);
       roomActorsSimulate(6000);
+    }
+    if (!strncmp(screen, "roomtrim", 8)) {   // fork: wall art on the trim too (roomtrim, roomtrimedit, roomtrimpick)
+      for (int i = room().n - 1; i >= 0; i--) if (room().item[i].kind == FURN_OAK_DESK) roomStore(i);   // the desk and what is on it: the trim behind it shows
+      furnGive(FURN_RED_CALENDAR); furnGive(FURN_OAK_WALL_SHELF); furnGive(FURN_OAK_MAP); furnGive(FURN_OAK_CLOCK);
+      roomPlace(FURN_RED_CALENDAR, 2, ROOM_TRIM_ROW);   // behind the bookshelf: the floor's front row stands in front
+      roomPlace(FURN_OAK_WALL_SHELF, 3, ROOM_TRIM_ROW);
+      roomPlace(FURN_OAK_MAP, 5, ROOM_TRIM_ROW);
+      if (!strcmp(screen, "roomtrimdoor")) {   // the round door, standing on the floor's line
+        for (int i = room().n - 1; i >= 0; i--) if (room().item[i].kind == FURN_OAK_MAP) roomStore(i);
+        for (int i = room().n - 1; i >= 0; i--) if (room().item[i].kind == FURN_RED_POSTER || room().item[i].kind == FURN_WALNUT_BADGE_CASE) roomStore(i);
+        furnGive(FURN_MOSS_ROUND_DOOR); roomPlace(FURN_MOSS_ROUND_DOOR, 5, ROOM_TRIM_ROW);
+        roomActorsSimulate(9000);
+      }
+      if (!strcmp(screen, "roomtrim")) roomActorsSimulate(9000);
+      if (!strcmp(screen, "roomtrimedit")) { roomEdit = true; roomSel = (int8_t)(room().n - 2); }
+      if (!strcmp(screen, "roomtrimpick")) { extern int8_t roomPickTx, roomPickTy; roomEdit = true; roomPick = true; roomPickCat = FC_WALLART; roomPickTx = 4; roomPickTy = ROOM_TRIM_ROW; }
     }
     if (!strcmp(screen, "roompoke")) {   // fork: the Pokemon world's things
       for (uint16_t k = 0; k < FURN_COUNT; k++) if (!furnOwned(k)) furnGive(k);
@@ -568,8 +609,8 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     pet.setStepsToday(4321);
   }
   else if (!strcmp(screen, "train"))   trainOpen = true;
-  else if (!strncmp(screen, "train", 5) && screen[5] >= '2' && screen[5] <= '4' && !screen[6]) {
-    extern uint8_t trainPage;          // fork: train2..train4 are the later pages
+  else if (!strncmp(screen, "train", 5) && screen[5] >= '2' && screen[5] <= '3' && !screen[6]) {
+    extern uint8_t trainPage;          // fork: train2 and train3 are the later pages
     trainOpen = true; trainPage = (uint8_t)(screen[5] - '1');
   }
   else if (!strcmp(screen, "moves"))   { cardOpen = true; cardPage = 2; }
@@ -586,6 +627,11 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   }
   else if (!strcmp(screen, "battle2")) { startBattle(9, 50); }
   else if (!strcmp(screen, "wild")) { startWildBattle(currentExploreRegion(), false); }
+  else if (!strcmp(screen, "wildshiny")) {               // both name-plate marks: a shiny you already own
+    startWildBattle(currentExploreRegion(), false);
+    pet.noteCaught(btlFoe.dex, false);
+    btlFoe.shiny = true; btlYou.shiny = true; btlMsgCount = 0;
+  }
   else if (!strcmp(screen, "btlmenu")) { startTrainerBattle(3, false); }
   else if (!strcmp(screen, "btlswitch")) { startTrainerBattle(3, false); btlMenu = 2; }
   else if (!strcmp(screen, "btlmoves")) { startTrainerBattle(3, false); btlMenu = 1; }
@@ -752,14 +798,12 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   }
   else if (!strcmp(screen, "gymshard")) { gymOpen = true; gymHard = true; pet.badgesHard = 0x03; }
   else if (!strcmp(screen, "speed")) { startSpeedGame(); }
-  else if (!strcmp(screen, "quiz")) { startMemoGame(); }
   else if (!strcmp(screen, "ball")) { startGame(); }     // ball rally (DEF)
   else if (!strcmp(screen, "bag")) { startSack(); }      // training bag (ATK)
   // the fork's four; pass --ms to see them mid-game rather than on frame one
   else if (!strcmp(screen, "tilt")) {                     // a finger held up-right steers
     startTiltGame(); gGameTouch = true; gGameTX = 330; gGameTY = 170;
   }
-  else if (!strcmp(screen, "lanes")) { startLanesGame(); }
   else if (!strcmp(screen, "rhythm")) { startRhythmGame(); }
   else if (!strcmp(screen, "memory")) { startMemoryGame(); }
   else if (!strcmp(screen, "brace")) {                    // braced, finger held mid-screen

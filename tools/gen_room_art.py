@@ -129,7 +129,7 @@ class Art:
 # ---------------------------------------------------------------- shapes
 CATS = ['DESK', 'CHAIR', 'PLANT', 'ORNAMENT', 'MAT', 'CUSHION', 'DOLL', 'WALLART', 'WINDOW', 'WALLPAPER', 'TRIM', 'FLOOR']
 LAYERS = ['MAT', 'FURN', 'SMALL', 'WALL', 'PAPER', 'TRIM', 'GROUND']
-FLAG_SHADOW, FLAG_SKY, FLAG_BADGES, FLAG_HIDDEN = 1, 2, 4, 8
+FLAG_SHADOW, FLAG_SKY, FLAG_BADGES, FLAG_HIDDEN, FLAG_PACK = 1, 2, 4, 8, 16
 
 SHAPES = []
 SK = {}    # a shape's index, by key
@@ -2199,6 +2199,44 @@ GROUP_IDX = {}
 for g, items in GROUPS.items():
     GROUP_IDX[g] = [add(sk, c) for sk, c in items]
 
+# ---- pack pieces (fork): a second version of a piece, drawn by the SD card's
+# /room/packart.bin (tools/gen_room_pack.py builds it from furniture packs you
+# own; their pictures never go in this repo). Each is a copy of the original's
+# shape, so without the card's file it draws as the original (its picture is
+# the original's, at the same offset: the art does not grow), and the picker
+# only offers it when the file has its picture. Owned whenever its original is
+# (FURN_TWIN), never won on its own. (shape key, twin key, twin name, every
+# colour of the original or only its first)
+TWINS = [
+    ('DESK', 'WRITING DESK', 'WRITING DESK', False),
+    ('PLAIN RUG', 'COZY RUG', 'COZY RUG', False),
+    ('PANEL TRIM', 'WAINSCOT', 'WAINSCOT', False),
+    ('PLANK FLOOR', 'COZY PLANKS', 'COZY PLANKS', False),
+    ('ARMCHAIR', 'COZY ARMCHAIR', 'COZY ARMCHAIR', True),
+    ('SOFA', 'COZY SOFA', 'COZY SOFA', True),
+    ('FLORAL WALL', 'ROSE PAPER', 'ROSE PAPER', False),
+    ('STRIPE RUG', 'BRAIDED RUG', 'BRAIDED RUG', False),
+    ('CHECKER FLOOR', 'COZY CHECKER', 'COZY CHECKER', False),
+    ('DOUBLE WINDOW', 'COZY WINDOW', 'COZY WINDOW', False),
+    ('STONE FLOOR', 'COZY STONE', 'COZY STONE', False),
+    ('DIAMOND RUG', 'PATTERNED RUG', 'PATTERNED RUG', False),
+    ('CHEVRON FLOOR', 'HERRINGBONE', 'HERRINGBONE', False),
+]
+TWIN = []   # (twin entry, original entry): owned when the original is
+for ok, tk, tname, every in TWINS:
+    orig = SHAPES[SK[ok]]
+    SK[tk] = len(SHAPES)
+    SHAPES.append(dict(orig, key=tk, name=tname, flags=orig['flags'] | FLAG_PACK))
+    origs = [i for i, (si, ci) in enumerate(CATALOGUE) if si == SK[ok]]
+    if every:
+        for i in origs: TWIN.append((add(tk, COLOURS[CATALOGUE[i][1]][0]), i))
+    else:
+        t = add(tk, COLOURS[CATALOGUE[origs[0]][1]][0])
+        TWIN += [(t, i) for i in origs]
+# Taken out of the picker (fork): a room that has one still shows it.
+HIDE = [add_e for add_e in (CATALOGUE.index((SK[k], CI[c])) for k, c in
+        (('ORANGE TREE', 'OAK'), ('MUSHROOM CUSHION', 'BLUE'), ('PALM TREE', 'OAK')))]
+
 # ---------------------------------------------------------------- emit
 def rgb565(c):
     r, g, b = c
@@ -2224,7 +2262,11 @@ def entry_name(si, ci):
 def main():
     art = bytearray()
     offs = []
+    at = {}   # a twin shares its original's picture
     for sh in SHAPES:
+        if id(sh['art']) in at:
+            offs.append(at[id(sh['art'])]); continue
+        at[id(sh['art'])] = len(art)
         offs.append(len(art))
         art += pack(sh['art'])
     L = []
@@ -2238,6 +2280,7 @@ def main():
           '#define FURN_SKY %d      // fixed colours 6 and 7 are the sky: night swaps them' % FLAG_SKY,
           '#define FURN_BADGES %d   // the badge case: its slots show the badges won' % FLAG_BADGES,
           '#define FURN_HIDDEN %d   // drawn, never in the catalogue' % FLAG_HIDDEN,
+          '#define FURN_PACK %d     // a pack piece: offered only with the card\'s picture for it' % FLAG_PACK,
           '#define FURN_TILE %d' % T, '#define FURN_WALL_H %d' % WALL_H, '#define FURN_TRIM_H %d' % TRIM_H,
           '#define FURN_BADGE_X %d' % BADGE_SLOT[0], '#define FURN_BADGE_Y %d' % BADGE_SLOT[1],
           '#define FURN_BADGE_DX %d' % BADGE_SLOT[2], '#define FURN_BADGE_DY %d' % BADGE_SLOT[3],
@@ -2264,7 +2307,18 @@ def main():
         L.append('  { "%s", FC_%s, %d, %d, FL_%s, %d, %d, %d, %d, %d, { %s }, %d, %d, %d, %d },' % (
             sh['name'], sh['cat'], sh['w'], sh['h'], sh['layer'], sh['lift'], sh['flags'], a.w, a.h, off,
             ', '.join('0x%04X' % v for v in fx), st[0], st[2], st[1], st[3] if len(st) > 3 else 0))
-    L += ['};', '#define FURN_SHAPES %d' % len(SHAPES), 'enum : uint8_t {']
+    L += ['};', '#define FURN_SHAPES %d' % len(SHAPES)]
+    # fork: a wall piece's picture, its first and last rows in its box (the
+    # room hangs the short ones on the trim, and keeps two in a column apart);
+    # 255 255 for the rest
+    span = []
+    for sh in SHAPES:
+        bb = sh['art'].im.getbbox() if sh['layer'] == 'WALL' else None
+        span.append('{ %d, %d }' % ((bb[1], bb[3] - 1) if bb else (255, 255)))
+    L += ['struct FurnSpan { uint8_t top, bottom; };',
+          'inline const FurnSpan FURN_WALL_SPAN[FURN_SHAPES] = {']
+    L += ['  ' + ', '.join(span[i:i + 8]) + ',' for i in range(0, len(span), 8)]
+    L += ['};', 'enum : uint8_t {']
     for sh in SHAPES:
         L.append('  FS_%s = %d,' % (ident(sh['key']), SK[sh['key']]))
     L += ['};', '', 'struct FurnEntry { uint8_t shape, colour; };', 'inline const FurnEntry FURN_ENTRY[] = {']
@@ -2280,6 +2334,13 @@ def main():
     L += ['};', '']
     for g, idx in GROUP_IDX.items():
         L.append('inline const uint16_t FURN_GROUP_%s[] = { %s };' % (g.upper(), ', '.join(str(i) for i in idx)))
+    L += ['', '// a pack piece and its original (one row each original): owned when that is',
+          'struct FurnTwin { uint16_t twin, orig; };', 'inline const FurnTwin FURN_TWIN[] = {']
+    L += ['  { %d, %d },   // %s <- %s' % (t, o, entry_name(*CATALOGUE[t]), entry_name(*CATALOGUE[o])) for t, o in TWIN]
+    L += ['};', '#define FURN_TWINS %d' % len(TWIN), '',
+          '// out of the picker (a room that has one still shows it)',
+          'inline const uint16_t FURN_HIDE[] = { %s };' % ', '.join(str(i) for i in HIDE),
+          '#define FURN_HIDES %d' % len(HIDE)]
     crc = zlib.crc32(bytes(art)) & 0xFFFFFFFF
     L += ['', '// The art: 4 bits a pixel, two to a byte, high nibble first, row by row (rows',
           '// padded to even), FURN_ART_BYTES of it. NOT in the firmware: it is the SD card\'s',

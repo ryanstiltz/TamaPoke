@@ -1,6 +1,7 @@
 #include "room.h"
 #include "roomart.h"
 #include <stdlib.h>
+#include <string.h>
 #include <Preferences.h>
 #include "pet.h"
 #include "dex.h"
@@ -25,6 +26,7 @@ static Preferences s_prefs;
 static bool s_opened = false;
 static const Pet *s_pet = nullptr;
 static Room s_room;
+static bool s_loading = false;   // fork: a saved room loads as it was saved
 static uint8_t s_count[FURN_COUNT];
 static uint32_t s_rev = 1;
 static uint32_t s_pin[ROOM_GUESTS];   // pinned party members' prints, 0 = none
@@ -57,7 +59,62 @@ uint8_t furnLayer(uint16_t kind) {
 }
 uint8_t furnW(uint16_t kind) { return furnIsDoll(kind) || kind >= FURN_COUNT ? 1 : shapeOf(kind).w; }
 uint8_t furnH(uint16_t kind) { return furnIsDoll(kind) || kind >= FURN_COUNT ? 1 : shapeOf(kind).h; }
-uint8_t furnLift(uint16_t kind) { return furnIsDoll(kind) || kind >= FURN_COUNT ? 0 : shapeOf(kind).lift; }
+uint8_t furnLift(uint16_t kind) {
+  if (furnIsDoll(kind) || kind >= FURN_COUNT) return 0;
+  const RoomSkin *sk = roomSkin(kind);   // fork: a pack picture's own top
+  return sk && sk->lift != 255 ? sk->lift : shapeOf(kind).lift;
+}
+// fork: a pack piece (FURN_PACK), offered only with the card's picture for it
+static bool furnIsTwin(uint16_t kind) { return kind < FURN_COUNT && (shapeOf(kind).flags & FURN_PACK); }
+bool furnHidden(uint16_t kind) {
+  for (uint16_t i = 0; i < FURN_HIDES; i++) if (FURN_HIDE[i] == kind) return true;
+  return false;
+}
+// fork: the trim. A wall piece hangs there when its picture is no taller than
+// TRIM_FIT (a little may reach up over the paper); a window never does. It is
+// centred on the trim, or a taller one stands on its foot, one pixel up. A
+// door, whatever its height, stands on the floor's line itself (and, so tall,
+// leaves no room above it in its columns).
+#define TRIM_FIT 30
+#define WALL_BOX_Y (ROOM_FLOOR_Y - FURN_TRIM_H - FURN_WALL_H)
+// The rows the picture covers in its box: ours, or a pack picture's (a pack
+// picture is cropped to the piece, and placed at its own dy).
+static FurnSpan wallSpan(uint16_t kind) {
+  if (furnIsDoll(kind) || kind >= FURN_COUNT) return { 255, 255 };
+  if (const RoomSkin *sk = roomSkin(kind))
+    if (sk->h && sk->dy >= 0) return { (uint8_t)sk->dy, (uint8_t)(sk->dy + sk->h - 1) };
+  return FURN_WALL_SPAN[FURN_ENTRY[kind].shape];
+}
+static bool wallDoor(uint16_t kind) {
+  return !furnIsDoll(kind) && kind < FURN_COUNT && strstr(FURN_SHAPE[FURN_ENTRY[kind].shape].name, "DOOR") != nullptr;
+}
+bool furnTrimOk(uint16_t kind) {
+  if (furnIsDoll(kind) || kind >= FURN_COUNT || furnLayer(kind) != FL_WALL || furnCat(kind) == FC_WINDOW) return false;
+  const FurnSpan s = wallSpan(kind);
+  return s.top != 255 && (wallDoor(kind) || s.bottom - s.top + 1 <= TRIM_FIT);
+}
+int furnTrimDy(uint16_t kind) {
+  const FurnSpan s = wallSpan(kind);
+  if (s.top == 255) return 0;
+  const int bh = s.bottom - s.top + 1, trimTop = ROOM_FLOOR_Y - FURN_TRIM_H;
+  const int top = wallDoor(kind) ? ROOM_FLOOR_Y - bh
+                : bh <= FURN_TRIM_H - 2 ? trimTop + (FURN_TRIM_H - bh) / 2 : ROOM_FLOOR_Y - 1 - bh;
+  return top - (WALL_BOX_Y + s.top);
+}
+// The picture's rows on the screen's art canvas, hung up high or on the trim.
+static int wallTop(uint16_t kind, bool trim) { return WALL_BOX_Y + wallSpan(kind).top + (trim ? furnTrimDy(kind) : 0); }
+static int wallBottom(uint16_t kind, bool trim) { return WALL_BOX_Y + wallSpan(kind).bottom + (trim ? furnTrimDy(kind) : 0); }
+bool furnWallRows(uint16_t kind, int *top, int *bottom) {
+  const FurnSpan s = wallSpan(kind);
+  if (s.top == 255) return false;
+  *top = s.top; *bottom = s.bottom;
+  return true;
+}
+bool roomOnTrim(int i) { return i >= 0 && i < s_room.n && s_room.item[i].y == ROOM_TRIM_ROW; }
+bool furnListed(uint16_t kind) {
+  if (!furnValid(kind) || furnHidden(kind)) return false;
+  return !furnIsTwin(kind) || roomSkin(kind) != nullptr;
+}
 
 const char *furnName(uint16_t kind, char *buf, size_t n) {
   if (!n) return buf;
@@ -73,6 +130,12 @@ const char *furnName(uint16_t kind, char *buf, size_t n) {
 uint8_t furnOwned(uint16_t kind) {
   if (!furnValid(kind)) return 0;
   if (furnIsDoll(kind)) return s_pet && s_pet->hasDoll(furnDollDex(kind)) ? 1 : 0;
+  if (furnIsTwin(kind)) {   // fork: as many as of its original (the most of any colour it stands for)
+    uint8_t best = 0;
+    for (uint16_t i = 0; i < FURN_TWINS; i++)
+      if (FURN_TWIN[i].twin == kind && s_count[FURN_TWIN[i].orig] > best) best = s_count[FURN_TWIN[i].orig];
+    return best;
+  }
   return s_count[kind];
 }
 uint8_t furnPlaced(uint16_t kind) {
@@ -136,6 +199,72 @@ void roomArtForget(uint8_t state) {
   gFurnArt = nullptr;
   gRoomArtState = state;
   s_rev++;
+}
+
+// ---- the pack pictures (fork; roomart.h): optional, and never trusted further
+// than their own header and CRC
+static uint8_t *s_packBlob = nullptr;
+static RoomSkin *s_skins = nullptr;
+static int16_t s_skinAt[FURN_COUNT];
+static uint16_t s_skinN = 0;
+static bool s_skinInit = false;
+static void skinIndexClear() {
+  for (uint16_t i = 0; i < FURN_COUNT; i++) s_skinAt[i] = -1;
+  s_skinInit = true;
+}
+uint16_t roomPackAdopt(uint8_t *blob, size_t n) {
+  const int count = roomPackCheck(blob, n);
+  if (count <= 0) { free(blob); return 0; }
+  RoomSkin *sk = (RoomSkin *)malloc(sizeof(RoomSkin) * (size_t)count);
+  if (!sk) { free(blob); return 0; }
+  const uint8_t *pay = blob + ROOM_PACK_HDR;
+  uint32_t bytes;
+  memcpy(&bytes, blob + 8, 4);
+  int16_t at[FURN_COUNT];
+  for (uint16_t i = 0; i < FURN_COUNT; i++) at[i] = -1;
+  uint16_t k = 0;
+  for (int i = 0; i < count; i++) {
+    const uint8_t *r = pay + (size_t)i * ROOM_PACK_REC;
+    uint16_t entry;
+    uint32_t off;
+    memcpy(&entry, r, 2);
+    memcpy(&off, r + 44, 4);
+    RoomSkin s;
+    s.w = r[2]; s.h = r[3]; s.dx = (int8_t)r[4]; s.dy = (int8_t)r[5]; s.lift = r[6]; s.seatY = r[7];
+    memcpy(&s.sky, r + 8, 2);
+    memcpy(s.pal, r + 12, 32);
+    const size_t need = (size_t)s.h * ((s.w + 1) / 2);
+    // an entry this build does not know, a doll, or pixels past the end: skipped
+    if (entry >= FURN_COUNT || !s.w || !s.h || off < (uint32_t)count * ROOM_PACK_REC || off + need > bytes) continue;
+    s.px = pay + off;
+    sk[k] = s;
+    at[entry] = (int16_t)k++;
+  }
+  if (!k) { free(sk); free(blob); return 0; }
+  free(s_skins);
+  free(s_packBlob);
+  s_skins = sk;
+  s_packBlob = blob;
+  memcpy(s_skinAt, at, sizeof(s_skinAt));
+  s_skinInit = true;
+  s_skinN = k;
+  s_rev++;
+  return k;
+}
+void roomPackForget() {
+  free(s_skins);
+  free(s_packBlob);
+  s_skins = nullptr;
+  s_packBlob = nullptr;
+  skinIndexClear();
+  s_skinN = 0;
+  s_rev++;
+}
+uint16_t roomPackCount() { return s_skinN; }
+const RoomSkin *roomSkin(uint16_t kind) {
+  if (!s_skins || kind >= FURN_COUNT || !s_skinInit) return nullptr;
+  const int16_t i = s_skinAt[kind];
+  return i >= 0 ? &s_skins[i] : nullptr;
 }
 
 // ---- found on an Adventure (fork): each destination's pieces
@@ -224,7 +353,7 @@ uint8_t roomThemeOwned(uint8_t t) {
   const uint16_t *p;
   const uint8_t n = roomThemePieces(t, &p);
   uint8_t have = 0;
-  for (uint8_t i = 0; i < n; i++) have += furnOwned(p[i]) > 0;
+  for (uint8_t i = 0; i < n; i++) have += furnOwned(p[i]) > 0 || furnHidden(p[i]);   // fork: a hidden one is not missed
   return have;
 }
 // The place's set under way: its first one not yet whole; all whole, its last.
@@ -253,7 +382,7 @@ uint8_t roomTripPool(uint8_t site, const uint16_t **out) {
 #undef TRIP_N
 // Not owned yet, of p[0..n), and (backdrop) only wallpaper, trim and floor.
 static bool freshOk(uint16_t k, int8_t backdrop) {
-  return furnOwned(k) == 0 && (backdrop < 0 || furnApplied(k) == (backdrop > 0));
+  return furnOwned(k) == 0 && !furnHidden(k) && (backdrop < 0 || furnApplied(k) == (backdrop > 0));
 }
 static uint8_t freshIn(const uint16_t *p, uint8_t n, int8_t backdrop = -1) {
   uint8_t f = 0;
@@ -287,13 +416,19 @@ uint16_t roomTripPiece(uint8_t site, uint32_t roll) {
   if (fresh) return nthFresh(p, n, roll, fresh);
   uint16_t total = n;
   for (uint8_t i = 0; i < THEME_COUNT; i++) if (THEMES[i].site == site) total += THEMES[i].n;
-  uint16_t k = (uint16_t)(roll % total);
-  if (k < n) return p[k];
-  k -= n;
-  for (uint8_t i = 0; i < THEME_COUNT; i++) {
-    if (THEMES[i].site != site) continue;
-    if (k < THEMES[i].n) return THEMES[i].pieces[k];
-    k -= THEMES[i].n;
+  // fork: a hidden piece is passed over for the next one along
+  for (uint16_t tries = 0; tries < total; tries++) {
+    uint16_t k = (uint16_t)((roll + tries) % total), got = FURN_NONE;
+    if (k < n) got = p[k];
+    else {
+      k -= n;
+      for (uint8_t i = 0; i < THEME_COUNT && got == FURN_NONE; i++) {
+        if (THEMES[i].site != site) continue;
+        if (k < THEMES[i].n) got = THEMES[i].pieces[k];
+        else k -= THEMES[i].n;
+      }
+    }
+    if (got != FURN_NONE && !furnHidden(got)) return got;
   }
   return FURN_NONE;
 }
@@ -321,15 +456,28 @@ static Occ occAt(int x, int y, uint32_t skip) {
 static uint8_t fits(uint16_t kind, int x, int y, uint32_t skip) {
   if (!furnValid(kind) || furnApplied(kind)) return RF_INVALID;
   const uint8_t layer = furnLayer(kind), w = furnW(kind), h = furnH(kind);
-  if (x < 0 || x + w > ROOM_W || y < 0 || y + h > ROOM_H) return RF_OUT;
-  if (layer == FL_WALL ? (y != 0 || h != 1) : y < 1) return RF_OUT;
+  const bool trim = y == ROOM_TRIM_ROW;   // fork: hung on the trim
+  if (x < 0 || x + w > ROOM_W || (!trim && (y < 0 || y + h > ROOM_H))) return RF_OUT;
+  if (layer == FL_WALL ? (h != 1 || (trim ? !furnTrimOk(kind) : y != 0)) : (y < 1 || trim)) return RF_OUT;
   for (int ty = y; ty < y + h; ty++)
     for (int tx = x; tx < x + w; tx++) {
-      if (!roomUsable(tx, ty)) return RF_OUT;
+      if (!roomSpotUsable(tx, ty)) return RF_OUT;
       const Occ o = occAt(tx, ty, skip);
       switch (layer) {
         case FL_MAT: if (o.mat >= 0) return RF_OVERLAP; break;
-        case FL_WALL: if (o.wall >= 0) return RF_OVERLAP; break;
+        case FL_WALL: {
+          if (o.wall >= 0) return RF_OVERLAP;
+          // the other spot in the column: the two pictures may not run into
+          // each other (a pixel or two is fine: a frame's edge)
+          const Occ other = occAt(tx, trim ? 0 : ROOM_TRIM_ROW, skip);
+          if (other.wall >= 0 && !s_loading) {
+            const uint16_t ok = s_room.item[other.wall].kind;
+            const int up = trim ? wallBottom(ok, false) : wallBottom(kind, false);
+            const int down = trim ? wallTop(kind, true) : wallTop(ok, true);
+            if (up > down + 2) return RF_OVERLAP;
+          }
+          break;
+        }
         case FL_FURN: if (o.furn >= 0 || o.small >= 0) return RF_OVERLAP; break;
         case FL_SMALL:
           if (o.small >= 0) return RF_OVERLAP;
@@ -419,8 +567,9 @@ bool roomSnap(uint16_t kind, int tx, int ty, int *x, int *y) {
   int px = tx, py = ty;
   if (px + w > ROOM_W) px = ROOM_W - w;
   if (px < 0) px = 0;
-  if (furnLayer(kind) == FL_WALL) py = 0;
+  if (furnLayer(kind) == FL_WALL) py = ty == ROOM_TRIM_ROW && furnTrimOk(kind) ? ROOM_TRIM_ROW : 0;
   else {
+    if (py == ROOM_TRIM_ROW) py = 1;   // fork: the trim takes wall pieces only
     if (py < 1) py = 1;
     if (py + h > ROOM_H) py = ROOM_H - h;
   }
@@ -530,6 +679,7 @@ static uint8_t s_paid[(ROOM_REWARDS + 7) / 8];
 uint8_t roomRewardCount() { return (uint8_t)ROOM_REWARDS; }
 bool roomRewardPaid(uint8_t i) { return i < ROOM_REWARDS && (s_paid[i / 8] >> (i % 8)) & 1; }
 uint16_t roomRewardEntry(uint8_t i) { return i < ROOM_REWARDS ? ROOM_REWARD[i].entry : FURN_NONE; }
+uint8_t roomRewardSrc(uint8_t i) { return i < ROOM_REWARDS ? ROOM_REWARD[i].src : 0xFF; }   // fork: the Mart's
 
 // Where the player stands against a row: the count it is measured in, and the
 // count it needs. A yes/no row (a champion, a rematch) is 0 or 1 of 1.
@@ -566,6 +716,11 @@ static bool earned(const RoomReward &r) {
 }
 
 bool roomHow(uint16_t entry, RoomHow *how) {
+  if (furnIsTwin(entry)) {   // fork: a pack piece comes with its original: that one's way
+    for (uint16_t i = 0; i < FURN_TWINS; i++)
+      if (FURN_TWIN[i].twin == entry && roomHow(FURN_TWIN[i].orig, how)) return true;
+    return false;
+  }
   for (uint8_t i = 0; i < ROOM_REWARDS; i++) {
     const RoomReward &r = ROOM_REWARD[i];
     if (r.entry != entry || roomRewardPaid(i)) continue;
@@ -607,16 +762,18 @@ static void furnishStarter() {
 
 uint8_t roomCheckRewards(uint16_t *last) {
   const bool first = !roomRewardPaid(0);
-  uint8_t n = 0;
+  uint8_t n = 0, paid = 0;   // fork: n counts what the banner tells of (a hidden piece is paid quietly)
   for (uint8_t i = 0; i < ROOM_REWARDS; i++) {
     if (roomRewardPaid(i) || !earned(ROOM_REWARD[i])) continue;
     s_paid[i / 8] |= (uint8_t)(1 << (i % 8));
     const uint16_t v = (uint16_t)s_count[ROOM_REWARD[i].entry] + 1;
     s_count[ROOM_REWARD[i].entry] = v > 99 ? 99 : (uint8_t)v;
+    paid++;
+    if (furnHidden(ROOM_REWARD[i].entry)) continue;
     if (last) *last = ROOM_REWARD[i].entry;
     n++;
   }
-  if (n) {
+  if (paid) {
     s_rev++;
     if (s_opened) {
       // the paid bits first: a reset between the two loses a piece rather
@@ -653,7 +810,9 @@ static void loadRoom() {
   const uint8_t n = (uint8_t)((len - ROOM_HDR) / 4);
   for (uint8_t i = 0; i < n && i < b[7] && i < ROOM_MAX; i++) {
     const uint16_t kind = (uint16_t)(b[ROOM_HDR + 4 * i] | (b[ROOM_HDR + 4 * i + 1] << 8));
+    s_loading = true;
     roomPlace(kind, b[ROOM_HDR + 4 * i + 2], b[ROOM_HDR + 4 * i + 3]);
+    s_loading = false;
   }
 }
 

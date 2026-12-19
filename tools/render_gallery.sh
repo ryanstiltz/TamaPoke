@@ -24,7 +24,7 @@ bash tools/emu/build.sh >/dev/null
 SHOTS="$*"
 if [ -z "$SHOTS" ]; then
   # the player-facing --shot names in tools/emu/main_sdl.cpp
-  SHOTS="main egg region starter menu settings clock train speed quiz game steps today
+  SHOTS="main egg region starter menu settings clock train speed game steps today
          medals medals2 profile progress player player2 party box gallery gallery2 dexpick
          jukebox dance explore wild battle btlmenu btlmoves btlswitch gympick gyms gymfight
          win learn evopick movepick lan lanready lanbattle"

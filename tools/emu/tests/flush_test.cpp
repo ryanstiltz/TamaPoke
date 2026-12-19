@@ -32,9 +32,9 @@ extern bool bagOpen;
 // minigames were NEVER covered here, which is a gap in the one test that exists
 // because a screen shipped frozen -- and every one of them advances real state
 // from its render path, so a missing flush there is worse than a still picture.
-extern bool gameOpen, sackOpen, spdOpen, memoOpen, jukeOpen;
+extern bool gameOpen, sackOpen, spdOpen, jukeOpen;
 extern uint8_t clockPage, playerPage, medalsPage, jukePage;
-void startGame(); void startSack(); void startSpeedGame(); void startMemoGame();
+void startGame(); void startSack(); void startSpeedGame(); void startFishingGame();
 extern Party party;
 void startBattle(int16_t dex, uint8_t lvl);
 extern uint32_t sdTransferAt;
@@ -47,7 +47,7 @@ static void clearAll(){
   exploreOpen=false;
   boxOpen=releaseConfirm=false;
   bagOpen=false;
-  gameOpen=sackOpen=spdOpen=memoOpen=jukeOpen=false;
+  gameOpen=sackOpen=spdOpen=jukeOpen=false;
   clockPage=0; playerPage=0; medalsPage=0; jukePage=0;
   partyDetail=boxDetail=0;
 }
@@ -112,7 +112,6 @@ int main(){
   clearAll(); startGame();      check("ball");
   clearAll(); startSack();      check("sack");
   clearAll(); startSpeedGame(); check("speed");
-  clearAll(); startMemoGame();  check("memo");
   for (uint8_t p=0;p<4;p++){ clearAll(); cardOpen=true; cardPage=p;
     char n[16]; snprintf(n,sizeof(n),"card%u",p); check(n); }
   clearAll(); startBattle(9,50); check("battle");
@@ -154,7 +153,7 @@ int main(){
   clearAll(); bagOpen=true;         crumbIs("bag");
   clearAll(); jukeOpen=true;        crumbIs("jukebox");
   clearAll(); startBattle(9,50);    crumbIs("battle");
-  clearAll(); startMemoGame();      crumbIs("minigame");
+  clearAll(); startSack();          crumbIs("minigame");
   clearAll();
 
   printf("%s\n", bad ? "FAILURES" : "every screen flushes");

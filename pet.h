@@ -455,13 +455,8 @@ public:
   uint16_t spdHi = 0;    // best reaction-test score
   // The old memory record remains in the checkpoint for save compatibility.
   uint16_t memoHi = 0;
-  uint16_t quizHi = 0;    // player-wide type-quiz record
+  uint16_t quizHi = 0;    // RETIRED (the type quiz was removed 2026-12-17): kept, saved and loaded, so the checkpoint layout is unchanged
   uint16_t fishHi = 0;    // fork: the biggest fish landed, in cm
-  // The type quiz's reward. Deliberately joy and bond rather than a stat: all
-  // three trainable stats already have a game (the bag trains ATK, the reaction
-  // test SPE, the ball DEF), so a fourth would be another grind rather than
-  // another thing to do. Returns the joy actually gained.
-  uint8_t playQuiz(uint16_t best);
   // Fork: Explore has a cost and stakes. Starting one takes EXPLORE_ENERGY;
   // winning (or catching) cheers the pet up, losing (your whole team fainted)
   // gets it down, each scaled to `pct` of the full amount (exploreCredit()).
@@ -471,17 +466,20 @@ public:
   bool exploreCanStart() const { return !isEgg() && ceremony == CER_NONE && energy >= EXPLORE_ENERGY; }
   bool exploreSpend();
   void exploreResult(bool won, uint8_t pct, uint8_t *dJoy, uint8_t *dBond);
-  uint8_t playFishing(uint8_t caught, uint16_t totalCm, uint8_t bestCm);   // fork: joy and bond
+  // Fork: fishing trains SPE (it moved from the joy page when the quiz and Lanes
+  // went, 2026-12-17). A calm game: a fish landed is worth 2, plus a point per
+  // 15 cm of it, so two decent fish (~70 cm together) are a usual session's 8.
+  // Nothing is found on the line any more. Returns the SPE gained.
+  uint8_t trainFishing(uint8_t caught, uint16_t totalCm, uint8_t bestCm);
   // Fork (ryanstiltz): four more trainers, two per stat that had one. Each is
   // scaled against the bag, where ~28 hits -> 7 points is a usual session, so a
   // usual session of any of them is worth about the same. Same per-session cap
   // (18) and the same IV ceiling as the original three. Return the stat gained.
   uint8_t trainTilt(uint16_t score);     // ATK: roll the ball into targets
-  uint8_t trainLanes(uint16_t score);    // SPE: dodge down three lanes
   uint8_t trainRhythm(uint16_t score);   // SPE: tap on the beat
   uint8_t trainMemory(uint16_t best);    // DEF: repeat the colour sequence (record: memoHi)
   uint16_t tiltHi = 0;
-  uint16_t laneHi = 0;
+  uint16_t laneHi = 0;    // RETIRED (Lanes was removed 2026-12-17): kept, saved and loaded, so the checkpoint layout is unchanged
   uint16_t rhyHi = 0;
   // The second batch: same contract, same scaling reference.
   uint8_t trainBrace(uint16_t score);    // DEF: harden as the rocks land

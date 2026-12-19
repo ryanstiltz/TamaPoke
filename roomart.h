@@ -51,3 +51,64 @@ RoomArtState roomArtAdopt(uint8_t *blob, size_t n);
 void roomArtForget(uint8_t state = RA_MISSING);
 // (Re)read the card's file: sdmon.cpp on the board, host_impl.cpp in the emulator.
 bool roomArtLoad();
+
+// ---- pack pictures (fork): /room/packart.bin, optional ----
+// Pictures from furniture packs the player owns, built on their own computer
+// by tools/gen_room_pack.py and copied to the card: never part of this repo or
+// the web installer (the packs' licences). With the file, a piece it has a
+// picture for draws that picture instead of ours (and a FURN_PACK piece is
+// offered at all); without it, or with a bad one, everything is ours. A
+// catalogue entry keeps its meaning forever (append-only), so the file does
+// not have to match the build: entries it does not know are skipped.
+//
+// The file: "TPRS", u16 version (1), u16 count, u32 payload bytes, u32 CRC-32
+// of the payload. The payload: count records of ROOM_PACK_REC bytes
+//   u16 entry, u8 w, u8 h, i8 dx, i8 dy (where the picture sits in the piece's
+//   box), u8 lift (255: the shape's), u8 seatY (255: the shape's), u16 sky
+//   (palette indices that darken at night), u16 0, u16 pal[16] (RGB565, 0 is
+//   clear), u32 offset of the pixels from the payload's start
+// then the pixels: 4 bits each, high nibble first, rows padded to even widths.
+#define ROOM_PACK_PATH "/room/packart.bin"
+#define ROOM_PACK_HDR 16
+#define ROOM_PACK_VERSION 1
+#define ROOM_PACK_REC 48
+
+struct RoomSkin {
+  uint8_t w, h;
+  int8_t dx, dy;
+  uint8_t lift, seatY;
+  uint16_t sky;
+  uint16_t pal[16];
+  const uint8_t *px;
+};
+
+// The records a file holds, or -1 if it is not one (or is damaged). Nothing is
+// kept: room.cpp's roomPackAdopt() does that.
+inline int roomPackCheck(const uint8_t *b, size_t n) {
+  if (!b || n < ROOM_PACK_HDR || memcmp(b, "TPRS", 4) != 0) return -1;
+  uint16_t ver, count;
+  uint32_t bytes, crc;
+  memcpy(&ver, b + 4, 2);
+  memcpy(&count, b + 6, 2);
+  memcpy(&bytes, b + 8, 4);
+  memcpy(&crc, b + 12, 4);
+  if (ver != ROOM_PACK_VERSION || (size_t)ROOM_PACK_HDR + bytes != n) return -1;
+  if ((size_t)count * ROOM_PACK_REC > bytes) return -1;
+  if (crc32Update(0, b + ROOM_PACK_HDR, bytes) != crc) return -1;
+  return count;
+}
+// Take a whole file read into a malloc'd buffer: the pieces with a picture,
+// kept (the old file freed); 0 and freed if it is no good (the old one kept).
+uint16_t roomPackAdopt(uint8_t *blob, size_t n);
+void roomPackForget();
+uint16_t roomPackCount();                 // pieces with a pack picture now
+const RoomSkin *roomSkin(uint16_t kind);   // a piece's pack picture, or null: ours
+// (Re)read the card's file (sdmon.cpp on the board, host_impl.cpp in the emulator).
+bool roomPackLoad();
+
+// A piece's picture as drawn (TamaPoke.ino's furnPic()): the pack's, or ours.
+// w x h, sitting at (ox, oy) in the piece's box (a pack picture may be another
+// size than the box, and pokes out of it). Here, not in the .ino: the Arduino
+// build declares the .ino's functions before anything the .ino defines.
+struct FurnShape;
+struct FurnPic { const FurnShape *sh; const RoomSkin *sk; int w, h, ox, oy; };

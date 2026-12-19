@@ -62,7 +62,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "RELOJ", "FORMATO DE HORA", "RELOJ EN REPOSO", "Enchufado y sin tocar 90 s", "Un toque trae a tu companero",
     "ESTILO", "COLOR", "PUNTOS", "ESFERA", "ORBITA", "CIELO", "LCD", "RETRATO", "BLANCO", "TIPO", "AMBAR", "MENTA", "AZUL", "ROSA",
     "EN VIAJES LARGOS: %s",
-    "FALTA EL ARTE DEL CUARTO EN LA SD", "EL ARTE DEL CUARTO EN LA SD ES DE OTRA VERSION", "EL ARTE DEL CUARTO EN LA SD ESTA DANADO", "Envia este archivo a la tarjeta SD:", "Dormido: no crece", "NADA AUN: SE GANAN EN LA DESPEDIDA",},
+    "FALTA EL ARTE DEL CUARTO EN LA SD", "EL ARTE DEL CUARTO EN LA SD ES DE OTRA VERSION", "EL ARTE DEL CUARTO EN LA SD ESTA DANADO", "Envia este archivo a la tarjeta SD:", "Dormido: no crece", "NADA AUN: SE GANAN EN LA DESPEDIDA",
+    "TIENDA", "TIENDA POKEMON", "OFERTAS NUEVAS CADA DIA", "%u CUALQ. +", "O %u CUALQ.", "VENDIDO", "AJUSTA LA HORA PARA ABRIR LA TIENDA", "PAGAS %u / %u", "AUTO", "BORRAR", "CAMBIAR", "%s: MITAD DE PRECIO", "NO TIENES %s", "AUN FALTAN OBJETOS", "NO CABEN MAS", "GRACIAS! VUELVE PRONTO!", "CAMBIAR POR %s?", "de %u", "NADA QUE CAMBIAR", "Aparece un %s salvaje SHINY!",},
   // ---------------- EN ----------------
   {
     "Evolving!", "Yum yum!", "It likes it!", "It's hungry!", "Needs a bath!",
@@ -117,7 +118,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "CLOCK", "TIME FORMAT", "STANDBY CLOCK", "Plugged in, untouched for 90 s", "A touch brings your pet back",
     "STYLE", "COLOUR", "DOTS", "DIAL", "ORBIT", "SKY", "LCD", "PORTRAIT", "WHITE", "TYPE", "AMBER", "MINT", "BLUE", "ROSE",
     "FOUND ON LONG TRIPS: %s",
-    "THE ROOM'S ART IS NOT ON THE SD CARD", "THE ROOM ART ON THE SD CARD IS FOR ANOTHER VERSION", "THE ROOM ART ON THE SD CARD IS DAMAGED", "Send this file to the SD card:", "Asleep: not growing", "NONE YET: EARNED AT A FAREWELL",},
+    "THE ROOM'S ART IS NOT ON THE SD CARD", "THE ROOM ART ON THE SD CARD IS FOR ANOTHER VERSION", "THE ROOM ART ON THE SD CARD IS DAMAGED", "Send this file to the SD card:", "Asleep: not growing", "NONE YET: EARNED AT A FAREWELL",
+    "MART", "POKE MART", "NEW DEALS EVERY DAY", "%u ANY +", "OR %u ANY", "SOLD", "SET THE CLOCK TO OPEN THE MART", "PAYING %u / %u", "AUTO", "CLEAR", "TRADE", "%s: HALF PRICE", "NO %s IN THE BAG", "NOT ENOUGH ITEMS YET", "YOU CAN'T CARRY MORE", "THANK YOU! COME AGAIN!", "TRADE FOR %s?", "of %u", "NOTHING YOU CAN TRADE", "A wild SHINY %s appeared!",},
   // ---------------- FR ----------------
   {
     "Il evolue!", "Miam miam!", "Il aime ca!", "Il a faim!", "Besoin d'un bain!",
@@ -171,7 +173,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "HORLOGE", "FORMAT DE L HEURE", "HORLOGE EN VEILLE", "Branche, sans toucher 90 s", "Une touche ramene ton compagnon",
     "STYLE", "COULEUR", "POINTS", "CADRAN", "ORBITE", "CIEL", "LCD", "PORTRAIT", "BLANC", "TYPE", "AMBRE", "MENTHE", "BLEU", "ROSE",
     "EN LONGUE SORTIE: %s",
-    "LES IMAGES DE LA CHAMBRE MANQUENT SUR LA SD", "LES IMAGES DE LA CHAMBRE SUR LA SD SONT D'UNE AUTRE VERSION", "LES IMAGES DE LA CHAMBRE SUR LA SD SONT ABIMEES", "Envoie ce fichier sur la carte SD :", "Dort: ne grandit pas", "RIEN ENCORE: GAGNES AUX ADIEUX",},
+    "LES IMAGES DE LA CHAMBRE MANQUENT SUR LA SD", "LES IMAGES DE LA CHAMBRE SUR LA SD SONT D'UNE AUTRE VERSION", "LES IMAGES DE LA CHAMBRE SUR LA SD SONT ABIMEES", "Envoie ce fichier sur la carte SD :", "Dort: ne grandit pas", "RIEN ENCORE: GAGNES AUX ADIEUX",
+    "BOUTIQUE", "BOUTIQUE POKEMON", "NOUVELLES OFFRES CHAQUE JOUR", "%u AU CHOIX +", "OU %u AU CHOIX", "VENDU", "REGLE L'HEURE POUR OUVRIR LA BOUTIQUE", "PAYE %u / %u", "AUTO", "VIDER", "ECHANGER", "%s: MOITIE PRIX", "PAS DE %s DANS LE SAC", "PAS ENCORE ASSEZ D'OBJETS", "PLUS DE PLACE", "MERCI! A BIENTOT!", "ECHANGER CONTRE %s?", "sur %u", "RIEN A ECHANGER", "Un %s sauvage SHINY apparait!",},
   // ---------------- DE ----------------
   {
     "Entwickelt sich!", "Mampf mampf!", "Gefaellt ihm!", "Hat Hunger!", "Braucht ein Bad!",
@@ -225,7 +228,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "UHR", "ZEITFORMAT", "STANDBY-UHR", "Am Strom, 90 s unberuehrt", "Antippen holt dein Wesen zurueck",
     "STIL", "FARBE", "PUNKTE", "ZEIGER", "ORBIT", "HIMMEL", "LCD", "PORTRAET", "WEISS", "TYP", "BERNSTEIN", "MINZE", "BLAU", "ROSA",
     "LANGE AUSFLUEGE: %s",
-    "DIE ZIMMERGRAFIK FEHLT AUF DER SD-KARTE", "DIE ZIMMERGRAFIK AUF DER SD-KARTE IST VON EINER ANDEREN VERSION", "DIE ZIMMERGRAFIK AUF DER SD-KARTE IST BESCHAEDIGT", "Sende diese Datei auf die SD-Karte:", "Schlaeft: waechst nicht", "NOCH NICHTS: KOMMEN BEIM ABSCHIED",},
+    "DIE ZIMMERGRAFIK FEHLT AUF DER SD-KARTE", "DIE ZIMMERGRAFIK AUF DER SD-KARTE IST VON EINER ANDEREN VERSION", "DIE ZIMMERGRAFIK AUF DER SD-KARTE IST BESCHAEDIGT", "Sende diese Datei auf die SD-Karte:", "Schlaeft: waechst nicht", "NOCH NICHTS: KOMMEN BEIM ABSCHIED",
+    "LADEN", "POKEMON-MARKT", "JEDEN TAG NEUE ANGEBOTE", "%u BELIEBIG +", "ODER %u BELIEBIG", "VERKAUFT", "STELLE DIE UHR, DANN OEFFNET DER LADEN", "BEZAHLT %u / %u", "AUTO", "LEEREN", "TAUSCHEN", "%s: HALBER PREIS", "KEIN %s IM BEUTEL", "NOCH NICHT GENUG ITEMS", "KEIN PLATZ MEHR", "DANKE! BIS BALD!", "GEGEN %s TAUSCHEN?", "von %u", "NICHTS ZUM TAUSCHEN", "Ein wildes SHINY %s erscheint!",},
   // ---------------- IT ----------------
   {
     "Si evolve!", "Gnam gnam!", "Gli piace!", "Ha fame!", "Vuole un bagno!",
@@ -279,7 +283,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "OROLOGIO", "FORMATO ORA", "OROLOGIO A RIPOSO", "In carica, non toccato 90 s", "Un tocco riporta il compagno",
     "STILE", "COLORE", "PUNTI", "QUADRANTE", "ORBITA", "CIELO", "LCD", "RITRATTO", "BIANCO", "TIPO", "AMBRA", "MENTA", "BLU", "ROSA",
     "IN GITE LUNGHE: %s",
-    "MANCA LA GRAFICA DELLA STANZA SULLA SD", "LA GRAFICA DELLA STANZA SULLA SD E DI UN'ALTRA VERSIONE", "LA GRAFICA DELLA STANZA SULLA SD E DANNEGGIATA", "Invia questo file alla scheda SD:", "Dorme: non cresce", "ANCORA NIENTE: ARRIVANO ALL ADDIO",},
+    "MANCA LA GRAFICA DELLA STANZA SULLA SD", "LA GRAFICA DELLA STANZA SULLA SD E DI UN'ALTRA VERSIONE", "LA GRAFICA DELLA STANZA SULLA SD E DANNEGGIATA", "Invia questo file alla scheda SD:", "Dorme: non cresce", "ANCORA NIENTE: ARRIVANO ALL ADDIO",
+    "MARKET", "POKEMON MARKET", "NUOVE OFFERTE OGNI GIORNO", "%u A SCELTA +", "O %u A SCELTA", "VENDUTO", "IMPOSTA L'ORA PER APRIRE IL MARKET", "PAGHI %u / %u", "AUTO", "SVUOTA", "SCAMBIA", "%s: META PREZZO", "NESSUN %s NELLA BORSA", "ANCORA POCHI OGGETTI", "NON C'E PIU POSTO", "GRAZIE! TORNA PRESTO!", "SCAMBIARE PER %s?", "di %u", "NIENTE DA SCAMBIARE", "Appare un %s selvatico SHINY!",},
   // ---------------- PT ----------------
   {
     "Evoluindo!", "Nham nham!", "Ele gosta!", "Esta com fome!", "Precisa de banho!",
@@ -333,7 +338,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "RELOGIO", "FORMATO DA HORA", "RELOGIO EM ESPERA", "Ligado, sem toque por 90 s", "Um toque traz o parceiro de volta",
     "ESTILO", "COR", "PONTOS", "MOSTRADOR", "ORBITA", "CEU", "LCD", "RETRATO", "BRANCO", "TIPO", "AMBAR", "MENTA", "AZUL", "ROSA",
     "EM VIAGENS LONGAS: %s",
-    "FALTA A ARTE DO QUARTO NO CARTAO SD", "A ARTE DO QUARTO NO CARTAO SD E DE OUTRA VERSAO", "A ARTE DO QUARTO NO CARTAO SD ESTA DANIFICADA", "Envie este arquivo para o cartao SD:", "Dormindo: nao cresce", "NADA AINDA: GANHE NA DESPEDIDA",},
+    "FALTA A ARTE DO QUARTO NO CARTAO SD", "A ARTE DO QUARTO NO CARTAO SD E DE OUTRA VERSAO", "A ARTE DO QUARTO NO CARTAO SD ESTA DANIFICADA", "Envie este arquivo para o cartao SD:", "Dormindo: nao cresce", "NADA AINDA: GANHE NA DESPEDIDA",
+    "LOJA", "LOJA POKEMON", "OFERTAS NOVAS TODO DIA", "%u QUAISQUER +", "OU %u QUAISQUER", "VENDIDO", "ACERTA O RELOGIO PARA ABRIR A LOJA", "PAGAS %u / %u", "AUTO", "LIMPAR", "TROCAR", "%s: METADE DO PRECO", "SEM %s NA MOCHILA", "AINDA FALTAM ITENS", "NAO CABE MAIS", "OBRIGADO! VOLTA SEMPRE!", "TROCAR POR %s?", "de %u", "NADA PARA TROCAR", "Um %s selvagem SHINY aparece!",},
   // ---------------- NL ----------------
   {
     "Evolueert!", "Mmm lekker!", "Hij vindt het lekker!", "Hij heeft honger!", "Wil in bad!",
@@ -388,7 +394,8 @@ static const char *const STRINGS[LANG_COUNT][STR_COUNT] = {
     "KLOK", "TIJDNOTATIE", "STANDBY-KLOK", "Aan de lader, 90 s niet aangeraakt", "Een tik haalt je maatje terug",
     "STIJL", "KLEUR", "STIPPEN", "WIJZERS", "BAAN", "LUCHT", "LCD", "PORTRET", "WIT", "TYPE", "AMBER", "MINT", "BLAUW", "ROZE",
     "OP LANGE TOCHTEN: %s",
-    "DE KAMERAFBEELDINGEN STAAN NIET OP DE SD-KAART", "DE KAMERAFBEELDINGEN OP DE SD-KAART ZIJN VAN EEN ANDERE VERSIE", "DE KAMERAFBEELDINGEN OP DE SD-KAART ZIJN BESCHADIGD", "Stuur dit bestand naar de SD-kaart:", "Slaapt: groeit niet", "NOG NIETS: TE KRIJGEN BIJ AFSCHEID",},
+    "DE KAMERAFBEELDINGEN STAAN NIET OP DE SD-KAART", "DE KAMERAFBEELDINGEN OP DE SD-KAART ZIJN VAN EEN ANDERE VERSIE", "DE KAMERAFBEELDINGEN OP DE SD-KAART ZIJN BESCHADIGD", "Stuur dit bestand naar de SD-kaart:", "Slaapt: groeit niet", "NOG NIETS: TE KRIJGEN BIJ AFSCHEID",
+    "WINKEL", "POKE MART", "ELKE DAG NIEUWE AANBIEDINGEN", "%u NAAR KEUZE +", "OF %u NAAR KEUZE", "VERKOCHT", "ZET DE KLOK OM DE WINKEL TE OPENEN", "BETAALD %u / %u", "AUTO", "LEEG", "RUILEN", "%s: HALVE PRIJS", "GEEN %s IN DE TAS", "NOG NIET GENOEG SPULLEN", "GEEN PLEK MEER", "BEDANKT! TOT ZIENS!", "RUILEN VOOR %s?", "van %u", "NIETS OM TE RUILEN", "Een wilde SHINY %s verschijnt!",},
 };
 
 // Nombres de medalla en sus tres longitudes [idioma][medalla].

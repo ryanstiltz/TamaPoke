@@ -767,10 +767,10 @@ int main(){
   // wraps; off the row it does nothing; with the screen off it only wakes it;
   // a double-click puts the page back and turns the screen off.
   {
-    extern bool screenOff, laneOpen;
+    extern bool screenOff, rhyOpen;
     void pwrButton(uint8_t act, uint32_t now);
     int uiTileCount();
-    void startLanesGame();
+    void startRhythmGame();
     void leaveForkGame();
     clearAll(); screenOff = false;
     const int home = uiTileIndex();
@@ -790,9 +790,9 @@ int main(){
     else printf("PASS  %-10s with the screen off, a click only wakes it\n", "pwr");
 
     pet.energy = 100; pet.sleeping = false;
-    startLanesGame();
+    startRhythmGame();
     pwrButton(PWR_SINGLE, 40000);
-    if (!laneOpen) { printf("FAIL  pwr        a click quit a minigame\n"); bad++; }
+    if (!rhyOpen) { printf("FAIL  pwr        a click quit a minigame\n"); bad++; }
     else printf("PASS  %-10s a click in a minigame does nothing\n", "pwr");
     leaveForkGame();
     clearAll();

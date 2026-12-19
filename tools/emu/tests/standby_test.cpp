@@ -177,6 +177,32 @@ int main() {
   render();
   ck(!gStandbyOn, "another screen open: it stays as it is");
   clockOpen = false;
+  // fork: left on another stop of the row, on the charger: back to the pet, and its clock
+  {
+    extern bool roomOpen, roomEdit, martOpen, bagOpen, trainOpen; extern int8_t martSlot;
+    bool standbyGoHome(uint32_t now); void uiTileGo(int i);
+    uiTileGo(4);   // the room
+    idle(60000); render();
+    ck(roomOpen && !gStandbyOn, "the room, a minute untouched: still the room");
+    idle(95000); render();
+    ck(!roomOpen && gStandbyOn && !strcmp(SCREEN_NAME[uiCurrentScreen()], "main"), "past 90 s on USB: back to the pet, the clock up");
+    uiTileGo(4); roomEdit = true;
+    idle(120000); render();
+    ck(roomOpen && roomEdit && !gStandbyOn, "decorating: left as it is");
+    roomEdit = false;
+    g_emuUsb = false; idle(120000); render();
+    ck(roomOpen, "on battery: the room stays");
+    g_emuUsb = true;
+    gStandbyClock = false; render();
+    ck(roomOpen, "the clock set off: the room stays");
+    gStandbyClock = true;
+    uiTileGo(1); idle(120000); render();
+    ck(!bagOpen && gStandbyOn, "the bag too");
+    trainOpen = true; idle(120000); render();
+    ck(trainOpen && !gStandbyOn, "training (off the row): left open");
+    trainOpen = false;
+    uiTileGo(3);   // the pet
+  }
   pet.sleeping = true;
   render();
   ck(gStandbyOn, "asleep: the clock, with the creature asleep under it");

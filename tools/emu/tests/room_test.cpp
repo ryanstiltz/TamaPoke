@@ -113,6 +113,7 @@ int main() {
         const uint8_t tn = roomThemePieces(s, &t);
         for (uint8_t i = 0; i < tn; i++) if (t[i] == k) paid = true;
       }
+      for (uint16_t i = 0; i < FURN_TWINS; i++) if (FURN_TWIN[i].twin == k) paid = true;   // fork: comes with its original
       if (!paid) { every = false; printf("      %s is never won\n", furnName(k, buf, sizeof buf)); }
     }
     ck(every, "every catalogue entry is some reward, or a themed set's piece found on trips");
@@ -442,6 +443,142 @@ int main() {
     roomBindPet(&p);
     for (int i = 0; i < PARTY_SLOTS; i++) q.releaseAt(i);
     for (uint16_t i = 0; i < BOX_SLOTS; i++) q.boxReleaseAt(i);
+  }
+
+  // ---- pack pictures (fork): the card's optional /room/packart.bin
+  {
+    // two pictures: a 3x2 one for an OAK CHAIR, and one for an entry no build knows
+    const uint16_t chair = FURN_OAK_CHAIR;
+    std::vector<uint8_t> f(ROOM_PACK_HDR + 2 * ROOM_PACK_REC + 4 + 2, 0);
+    auto rec = [&](int i, uint16_t entry, uint8_t w, uint8_t h, int8_t dx, int8_t dy, uint8_t lift, uint32_t off) {
+      uint8_t *r = &f[ROOM_PACK_HDR + i * ROOM_PACK_REC];
+      memcpy(r, &entry, 2); r[2] = w; r[3] = h; r[4] = (uint8_t)dx; r[5] = (uint8_t)dy; r[6] = lift; r[7] = 255;
+      const uint16_t pal1 = 0xF800; memcpy(r + 14, &pal1, 2);
+      memcpy(r + 44, &off, 4);
+    };
+    rec(0, chair, 3, 2, -1, 2, 255, 2 * ROOM_PACK_REC);
+    rec(1, 9999, 1, 1, 0, 0, 255, 2 * ROOM_PACK_REC);
+    uint8_t *px = &f[ROOM_PACK_HDR + 2 * ROOM_PACK_REC];
+    px[0] = 0x10; px[1] = 0x00; px[2] = 0x01; px[3] = 0x10;   // row 0: 1 0 (0); row 1: 0 1 (0)... padded rows
+    auto seal = [&](std::vector<uint8_t> &b) {
+      memcpy(b.data(), "TPRS", 4);
+      const uint16_t v = ROOM_PACK_VERSION, n = 2;
+      const uint32_t bytes = (uint32_t)(b.size() - ROOM_PACK_HDR);
+      memcpy(&b[4], &v, 2); memcpy(&b[6], &n, 2); memcpy(&b[8], &bytes, 4);
+      const uint32_t c = crc32Update(0, b.data() + ROOM_PACK_HDR, bytes);
+      memcpy(&b[12], &c, 4);
+    };
+    seal(f);
+    ck(roomPackCheck(f.data(), f.size()) == 2, "a pack file checks");
+    std::vector<uint8_t> bad1 = f; bad1[ROOM_PACK_HDR + 100] ^= 1;
+    ck(roomPackCheck(bad1.data(), bad1.size()) < 0, "a damaged one does not");
+    ck(roomPackCheck(f.data(), f.size() - 1) < 0, "nor a short one");
+    auto give = [&](const std::vector<uint8_t> &b) {
+      uint8_t *m = (uint8_t *)malloc(b.size()); memcpy(m, b.data(), b.size()); return roomPackAdopt(m, b.size());
+    };
+    ck(give(bad1) == 0 && roomPackCount() == 0 && !roomSkin(chair), "taking a damaged one: nothing, ours");
+    ck(give(f) == 1, "taken: the entry this build does not know is skipped");
+    const RoomSkin *sk = roomSkin(chair);
+    ck(sk && sk->w == 3 && sk->h == 2 && sk->dx == -1 && sk->dy == 2 && sk->pal[1] == 0xF800, "the chair has its picture");
+    ck(!roomSkin(FURN_OAK_DESK), "and nothing else does");
+    ck(furnLift(chair) == 0 && furnLift(FURN_OAK_DESK) > 0, "a lift of 255 keeps the shape's");
+    // a bad file afterwards keeps the good one
+    ck(give(bad1) == 0 && roomSkin(chair), "a bad file later leaves the good one");
+    // a surface's own lift
+    std::vector<uint8_t> g = f;
+    rec(0, FURN_OAK_DESK, 3, 2, 0, 0, 9, 2 * ROOM_PACK_REC);
+    g = f; seal(g);
+    ck(give(g) == 1 && furnLift(FURN_OAK_DESK) == 9 && !roomSkin(chair), "a new file replaces the old; its lift counts");
+    roomPackForget();
+    ck(!roomSkin(FURN_OAK_DESK) && roomPackCount() == 0 && furnLift(FURN_OAK_DESK) != 9, "forgotten: ours again");
+  }
+
+  // ---- twins and hidden pieces (fork)
+  {
+    roomClearAll();
+    const uint16_t twin = FURN_OAK_WRITING_DESK;
+    ck(furnOwned(twin) == furnOwned(FURN_OAK_DESK), "the writing desk goes by the desk");
+    furnGive(FURN_OAK_DESK);
+    ck(furnOwned(twin) == furnOwned(FURN_OAK_DESK) && furnOwned(twin) > 0, "a desk: the writing desk too");
+    ck(!furnListed(twin), "but the picker offers it only with its pack picture");
+    std::vector<uint8_t> f(ROOM_PACK_HDR + ROOM_PACK_REC + 2, 0);
+    uint8_t *r = &f[ROOM_PACK_HDR];
+    memcpy(r, &twin, 2); r[2] = 2; r[3] = 2; r[6] = 255; r[7] = 255;
+    const uint32_t off = ROOM_PACK_REC; memcpy(r + 44, &off, 4);
+    memcpy(f.data(), "TPRS", 4);
+    const uint16_t v = ROOM_PACK_VERSION, n = 1; const uint32_t bytes = (uint32_t)(f.size() - ROOM_PACK_HDR);
+    memcpy(&f[4], &v, 2); memcpy(&f[6], &n, 2); memcpy(&f[8], &bytes, 4);
+    const uint32_t c = crc32Update(0, f.data() + ROOM_PACK_HDR, bytes); memcpy(&f[12], &c, 4);
+    uint8_t *m = (uint8_t *)malloc(f.size()); memcpy(m, f.data(), f.size());
+    ck(roomPackAdopt(m, f.size()) == 1 && furnListed(twin), "with it, offered");
+    emptyRoom();
+    ck(roomPlace(twin, 3, 3) == RF_OK, "and it is placed like any piece");
+    roomPackForget();
+    // every colour of an armchair has its own twin
+    furnGive(FURN_BLUE_ARMCHAIR);
+    ck(furnOwned(FURN_BLUE_COZY_ARMCHAIR) > 0 && furnOwned(FURN_RED_COZY_ARMCHAIR) == furnOwned(FURN_RED_ARMCHAIR),
+       "an armchair's twin goes by its own colour");
+    ck(furnHidden(FURN_OAK_ORANGE_TREE) && furnHidden(FURN_BLUE_MUSHROOM_CUSHION) && furnHidden(FURN_OAK_PALM_TREE),
+       "the three hidden pieces");
+    ck(!furnHidden(FURN_RED_MUSHROOM_CUSHION) && furnListed(FURN_RED_MUSHROOM_CUSHION), "the red cushion stays");
+    ck(!furnListed(FURN_OAK_ORANGE_TREE), "hidden: not in the picker");
+  }
+
+  // ---- the trim (fork): a second spot in each wall column, for short wall art
+  {
+    roomClearAll(); emptyRoom();
+    furnGive(FURN_RED_POSTER, 3); furnGive(FURN_OAK_CLOCK, 2); furnGive(FURN_PINK_WINDOW, 2);
+    furnGive(FURN_CREAM_HANGING_PLANT); furnGive(FURN_OAK_DESK);
+    ck(furnTrimOk(FURN_RED_POSTER) && furnTrimOk(FURN_OAK_CLOCK), "a poster and a clock hang on the trim");
+    ck(!furnTrimOk(FURN_PINK_WINDOW) && !furnTrimOk(FURN_YELLOW_ROUND_WINDOW), "a window never does, short or not");
+    ck(!furnTrimOk(FURN_CREAM_HANGING_PLANT), "a hanging plant is too tall");
+    ck(!furnTrimOk(FURN_OAK_DESK), "nor anything off the wall");
+    ck(roomPlace(FURN_PINK_WINDOW, 3, 0) == RF_OK, "a window up high");
+    ck(roomPlace(FURN_RED_POSTER, 3, ROOM_TRIM_ROW) == RF_OK, "and a poster under it, on the trim");
+    ck(roomOnTrim(1) && !roomOnTrim(0), "which is the one on the trim");
+    ck(roomPlace(FURN_OAK_CLOCK, 3, ROOM_TRIM_ROW) == RF_OVERLAP, "one to a trim spot");
+    ck(roomPlace(FURN_PINK_WINDOW, 4, ROOM_TRIM_ROW) == RF_OUT, "a window on the trim: no");
+    ck(roomPlace(FURN_CREAM_HANGING_PLANT, 4, ROOM_TRIM_ROW) == RF_OUT, "a tall one on the trim: no");
+    ck(roomPlace(FURN_OAK_DESK, 4, ROOM_TRIM_ROW) == RF_OUT, "a desk on the trim: no");
+    ck(roomPlace(FURN_RED_POSTER, 0, ROOM_TRIM_ROW) == RF_OUT, "the trim's spots are the wall's columns");
+    ck(furnTrimDy(FURN_RED_POSTER) > 0, "it hangs lower than up high");
+    int t, b;
+    ck(furnWallRows(FURN_RED_POSTER, &t, &b) && b > t, "its picture's rows");
+    const int top = ROOM_FLOOR_Y - FURN_TRIM_H - FURN_WALL_H + t + furnTrimDy(FURN_RED_POSTER);
+    const int bot = top + (b - t);
+    ck(bot < ROOM_FLOOR_Y && bot >= ROOM_FLOOR_Y - 3, "standing on the floor's line, inside the trim");
+    ck(top >= ROOM_FLOOR_Y - 30, "reaching up no more than a little");
+    int sx, sy;
+    ck(roomSnap(FURN_OAK_CLOCK, 5, ROOM_TRIM_ROW, &sx, &sy) && sy == ROOM_TRIM_ROW, "a tap on the trim snaps there");
+    ck(roomSnap(FURN_PINK_WINDOW, 5, ROOM_TRIM_ROW, &sx, &sy) && sy == 0, "a window, tapped there, goes up high");
+    ck(roomSnap(FURN_OAK_DESK, 5, ROOM_TRIM_ROW, &sx, &sy) && sy == 1, "a desk, to the floor");
+    ck(roomMove(1, 5, ROOM_TRIM_ROW) == RF_OK && room().item[1].x == 5, "moved along the trim");
+    ck(roomMove(1, 5, 0) == RF_OK && !roomOnTrim(1), "and up onto the wall");
+    ck(roomMove(1, 5, ROOM_TRIM_ROW) == RF_OK && roomOnTrim(1), "and back down");
+    ck(roomPlace(FURN_RED_POSTER, 5, 0) == RF_OK, "a poster above a poster");
+    ck(roomPlace(FURN_OAK_CLOCK, 6, ROOM_TRIM_ROW) == RF_OK, "a clock on the trim");
+    const uint8_t n = room().n;
+    roomBegin();   // re-read NVS
+    int onTrim = 0;
+    for (int i = 0; i < room().n; i++) onTrim += roomOnTrim(i);
+    ck(room().n == n && onTrim == 2, "the trim's pieces load back where they were");
+    ck(furnFree(FURN_RED_POSTER) == 1, "and count as placed");
+    // a door: tall, but it stands on the floor's line
+    emptyRoom();
+    furnGive(FURN_MOSS_ROUND_DOOR);
+    ck(furnTrimOk(FURN_MOSS_ROUND_DOOR), "a door goes on the trim, tall as it is");
+    ck(roomPlace(FURN_MOSS_ROUND_DOOR, 3, 0) == RF_OK, "a door up high, as before");
+    ck(roomMove(0, 3, ROOM_TRIM_ROW) == RF_OK && roomOnTrim(0), "moved down onto the trim");
+    ck(furnWallRows(FURN_MOSS_ROUND_DOOR, &t, &b), "its rows");
+    const int dtop = ROOM_FLOOR_Y - FURN_TRIM_H - FURN_WALL_H + t + furnTrimDy(FURN_MOSS_ROUND_DOOR);
+    ck(dtop + (b - t) == ROOM_FLOOR_Y - 1, "its step on the floor's line");
+    ck(dtop >= 0, "and its top still on the wall");
+    ck(roomPlace(FURN_RED_POSTER, 3, 0) == RF_OVERLAP && roomPlace(FURN_RED_POSTER, 4, 0) == RF_OVERLAP,
+       "nothing hangs over it, in either of its columns");
+    ck(roomPlace(FURN_RED_POSTER, 5, 0) == RF_OK, "beside it, yes");
+    int sx2, sy2;
+    ck(roomSnap(FURN_MOSS_ROUND_DOOR, 2, ROOM_TRIM_ROW, &sx2, &sy2) && sy2 == ROOM_TRIM_ROW, "a tap on the trim snaps it there");
+    roomClearAll();
   }
 
   printf(bad ? "room_test: %d FAILED\n" : "room_test: all passed\n", bad);

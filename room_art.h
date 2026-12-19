@@ -14,6 +14,7 @@ enum FurnLayer : uint8_t {
 #define FURN_SKY 2      // fixed colours 6 and 7 are the sky: night swaps them
 #define FURN_BADGES 4   // the badge case: its slots show the badges won
 #define FURN_HIDDEN 8   // drawn, never in the catalogue
+#define FURN_PACK 16     // a pack piece: offered only with the card's picture for it
 #define FURN_TILE 24
 #define FURN_WALL_H 46
 #define FURN_TRIM_H 23
@@ -288,8 +289,53 @@ inline const FurnShape FURN_SHAPE[] = {
   { "WOODPILE", FC_ORNAMENT, 1, 1, FL_FURN, 0, 1, 24, 28, 121092, { 0xFFDF, 0x6A45, 0xA536, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 0, 0, 0, 0 },
   { "HOT COCOA", FC_ORNAMENT, 1, 1, FL_SMALL, 0, 0, 24, 24, 121428, { 0x7A46, 0xFFDE, 0xCEDD, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 0, 0, 0, 0 },
   { "SKIS", FC_ORNAMENT, 1, 1, FL_FURN, 0, 1, 24, 44, 121716, { 0x39E8, 0x7BD0, 0xCEDD, 0xFFDF, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 0, 0, 0, 0 },
+  { "WRITING DESK", FC_DESK, 2, 1, FL_FURN, 19, 17, 48, 32, 0, { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 0, 0, 0, 0 },
+  { "COZY RUG", FC_MAT, 2, 2, FL_MAT, 0, 16, 48, 48, 12432, { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 0, 0, 0, 0 },
+  { "WAINSCOT", FC_TRIM, 1, 1, FL_TRIM, 0, 16, 24, 23, 35064, { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 0, 0, 0, 0 },
+  { "COZY PLANKS", FC_FLOOR, 2, 2, FL_GROUND, 0, 16, 48, 48, 36168, { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 0, 0, 0, 0 },
+  { "COZY ARMCHAIR", FC_CHAIR, 1, 1, FL_FURN, 0, 17, 24, 28, 2016, { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 1, 12, 18, 0 },
+  { "COZY SOFA", FC_CHAIR, 2, 1, FL_FURN, 0, 17, 48, 30, 3000, { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 1, 14, 20, 34 },
+  { "ROSE PAPER", FC_WALLPAPER, 1, 1, FL_PAPER, 0, 16, 24, 24, 33048, { 0xF64D, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 0, 0, 0, 0 },
+  { "BRAIDED RUG", FC_MAT, 2, 2, FL_MAT, 0, 16, 48, 48, 14736, { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 0, 0, 0, 0 },
+  { "COZY CHECKER", FC_FLOOR, 2, 2, FL_GROUND, 0, 16, 48, 48, 38472, { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 0, 0, 0, 0 },
+  { "COZY WINDOW", FC_WINDOW, 2, 1, FL_WALL, 0, 18, 48, 46, 30528, { 0x967D, 0xBF1E, 0x94B2, 0xFFDE, 0xF7DF, 0x936A, 0x0000, 0x0000, 0x0000, 0x0000 }, 0, 0, 0, 0 },
+  { "COZY STONE", FC_FLOOR, 2, 2, FL_GROUND, 0, 16, 48, 48, 44232, { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 0, 0, 0, 0 },
+  { "PATTERNED RUG", FC_MAT, 2, 2, FL_MAT, 0, 16, 48, 48, 13584, { 0xF64D, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 0, 0, 0, 0 },
+  { "HERRINGBONE", FC_FLOOR, 2, 2, FL_GROUND, 0, 16, 48, 48, 51264, { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 0, 0, 0, 0 },
 };
-#define FURN_SHAPES 213
+#define FURN_SHAPES 226
+struct FurnSpan { uint8_t top, bottom; };
+inline const FurnSpan FURN_WALL_SPAN[FURN_SHAPES] = {
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 18, 41 }, { 18, 41 }, { 16, 41 }, { 14, 41 }, { 18, 40 }, { 14, 36 }, { 19, 40 }, { 16, 40 },
+  { 17, 31 }, { 11, 42 }, { 15, 34 }, { 11, 42 }, { 16, 38 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 17, 41 }, { 17, 41 }, { 17, 41 }, { 17, 41 }, { 18, 39 },
+  { 18, 39 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 13, 42 }, { 13, 39 }, { 8, 39 }, { 14, 40 }, { 9, 39 }, { 15, 28 }, { 10, 39 },
+  { 10, 42 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 14, 43 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 15, 41 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 1, 45 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 10, 36 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 12, 34 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 4, 41 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 8, 43 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 9, 42 }, { 6, 39 }, { 255, 255 }, { 10, 37 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 4, 45 }, { 7, 29 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 0, 29 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 255, 255 }, { 11, 42 }, { 255, 255 },
+  { 255, 255 }, { 255, 255 },
+};
 enum : uint8_t {
   FS_DESK = 0,
   FS_SMALL_TABLE = 1,
@@ -504,6 +550,19 @@ enum : uint8_t {
   FS_WOODPILE = 210,
   FS_COCOA = 211,
   FS_SKIS = 212,
+  FS_WRITING_DESK = 213,
+  FS_COZY_RUG = 214,
+  FS_WAINSCOT = 215,
+  FS_COZY_PLANKS = 216,
+  FS_COZY_ARMCHAIR = 217,
+  FS_COZY_SOFA = 218,
+  FS_ROSE_PAPER = 219,
+  FS_BRAIDED_RUG = 220,
+  FS_COZY_CHECKER = 221,
+  FS_COZY_WINDOW = 222,
+  FS_COZY_STONE = 223,
+  FS_PATTERNED_RUG = 224,
+  FS_HERRINGBONE = 225,
 };
 
 struct FurnEntry { uint8_t shape, colour; };
@@ -793,8 +852,37 @@ inline const FurnEntry FURN_ENTRY[] = {
   { 210, 0 },   // OAK WOODPILE
   { 211, 3 },   // RED HOT COCOA
   { 212, 4 },   // BLUE SKIS
+  { 213, 0 },   // OAK WRITING DESK
+  { 214, 4 },   // BLUE COZY RUG
+  { 215, 0 },   // OAK WAINSCOT
+  { 216, 1 },   // PINE COZY PLANKS
+  { 217, 3 },   // RED COZY ARMCHAIR
+  { 217, 6 },   // YELLOW COZY ARMCHAIR
+  { 217, 5 },   // GREEN COZY ARMCHAIR
+  { 217, 4 },   // BLUE COZY ARMCHAIR
+  { 217, 12 },   // BLACK COZY ARMCHAIR
+  { 217, 7 },   // PINK COZY ARMCHAIR
+  { 217, 8 },   // PURPLE COZY ARMCHAIR
+  { 217, 9 },   // ORANGE COZY ARMCHAIR
+  { 217, 10 },   // TEAL COZY ARMCHAIR
+  { 218, 3 },   // RED COZY SOFA
+  { 218, 6 },   // YELLOW COZY SOFA
+  { 218, 5 },   // GREEN COZY SOFA
+  { 218, 4 },   // BLUE COZY SOFA
+  { 218, 12 },   // BLACK COZY SOFA
+  { 218, 7 },   // PINK COZY SOFA
+  { 218, 8 },   // PURPLE COZY SOFA
+  { 218, 9 },   // ORANGE COZY SOFA
+  { 218, 10 },   // TEAL COZY SOFA
+  { 219, 16 },   // ROSE ROSE PAPER
+  { 220, 12 },   // BLACK BRAIDED RUG
+  { 221, 12 },   // BLACK COZY CHECKER
+  { 222, 4 },   // BLUE COZY WINDOW
+  { 223, 18 },   // STONE COZY STONE
+  { 224, 3 },   // RED PATTERNED RUG
+  { 225, 0 },   // OAK HERRINGBONE
 };
-#define FURN_COUNT 285
+#define FURN_COUNT 314
 enum : uint16_t {
   FURN_OAK_DESK = 0,
   FURN_OAK_CHAIR = 1,
@@ -1081,6 +1169,35 @@ enum : uint16_t {
   FURN_OAK_WOODPILE = 282,
   FURN_RED_COCOA = 283,
   FURN_BLUE_SKIS = 284,
+  FURN_OAK_WRITING_DESK = 285,
+  FURN_BLUE_COZY_RUG = 286,
+  FURN_OAK_WAINSCOT = 287,
+  FURN_PINE_COZY_PLANKS = 288,
+  FURN_RED_COZY_ARMCHAIR = 289,
+  FURN_YELLOW_COZY_ARMCHAIR = 290,
+  FURN_GREEN_COZY_ARMCHAIR = 291,
+  FURN_BLUE_COZY_ARMCHAIR = 292,
+  FURN_BLACK_COZY_ARMCHAIR = 293,
+  FURN_PINK_COZY_ARMCHAIR = 294,
+  FURN_PURPLE_COZY_ARMCHAIR = 295,
+  FURN_ORANGE_COZY_ARMCHAIR = 296,
+  FURN_TEAL_COZY_ARMCHAIR = 297,
+  FURN_RED_COZY_SOFA = 298,
+  FURN_YELLOW_COZY_SOFA = 299,
+  FURN_GREEN_COZY_SOFA = 300,
+  FURN_BLUE_COZY_SOFA = 301,
+  FURN_BLACK_COZY_SOFA = 302,
+  FURN_PINK_COZY_SOFA = 303,
+  FURN_PURPLE_COZY_SOFA = 304,
+  FURN_ORANGE_COZY_SOFA = 305,
+  FURN_TEAL_COZY_SOFA = 306,
+  FURN_ROSE_ROSE_PAPER = 307,
+  FURN_BLACK_BRAIDED_RUG = 308,
+  FURN_BLACK_COZY_CHECKER = 309,
+  FURN_BLUE_COZY_WINDOW = 310,
+  FURN_STONE_COZY_STONE = 311,
+  FURN_RED_PATTERNED_RUG = 312,
+  FURN_OAK_HERRINGBONE = 313,
 };
 
 inline const uint16_t FURN_GROUP_STREAK[] = { 56, 57, 58, 59, 60, 61, 62, 63 };
@@ -1101,6 +1218,47 @@ inline const uint16_t FURN_GROUP_ELVEN[] = { 232, 233, 234, 235, 236, 237, 238, 
 inline const uint16_t FURN_GROUP_ASHEN[] = { 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255 };
 inline const uint16_t FURN_GROUP_SEASIDE[] = { 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270 };
 inline const uint16_t FURN_GROUP_SNOWCAMP[] = { 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284 };
+
+// a pack piece and its original (one row each original): owned when that is
+struct FurnTwin { uint16_t twin, orig; };
+inline const FurnTwin FURN_TWIN[] = {
+  { 285, 0 },   // OAK WRITING DESK <- OAK DESK
+  { 286, 4 },   // BLUE COZY RUG <- BLUE RUG
+  { 287, 7 },   // OAK WAINSCOT <- OAK PANEL TRIM
+  { 288, 8 },   // PINE COZY PLANKS <- PINE PLANK FLOOR
+  { 288, 147 },   // PINE COZY PLANKS <- WALNUT PLANK FLOOR
+  { 289, 10 },   // RED COZY ARMCHAIR <- RED ARMCHAIR
+  { 290, 14 },   // YELLOW COZY ARMCHAIR <- YELLOW ARMCHAIR
+  { 291, 18 },   // GREEN COZY ARMCHAIR <- GREEN ARMCHAIR
+  { 292, 22 },   // BLUE COZY ARMCHAIR <- BLUE ARMCHAIR
+  { 293, 26 },   // BLACK COZY ARMCHAIR <- BLACK ARMCHAIR
+  { 294, 30 },   // PINK COZY ARMCHAIR <- PINK ARMCHAIR
+  { 295, 34 },   // PURPLE COZY ARMCHAIR <- PURPLE ARMCHAIR
+  { 296, 38 },   // ORANGE COZY ARMCHAIR <- ORANGE ARMCHAIR
+  { 297, 42 },   // TEAL COZY ARMCHAIR <- TEAL ARMCHAIR
+  { 298, 11 },   // RED COZY SOFA <- RED SOFA
+  { 299, 15 },   // YELLOW COZY SOFA <- YELLOW SOFA
+  { 300, 19 },   // GREEN COZY SOFA <- GREEN SOFA
+  { 301, 23 },   // BLUE COZY SOFA <- BLUE SOFA
+  { 302, 27 },   // BLACK COZY SOFA <- BLACK SOFA
+  { 303, 31 },   // PINK COZY SOFA <- PINK SOFA
+  { 304, 35 },   // PURPLE COZY SOFA <- PURPLE SOFA
+  { 305, 39 },   // ORANGE COZY SOFA <- ORANGE SOFA
+  { 306, 43 },   // TEAL COZY SOFA <- TEAL SOFA
+  { 307, 58 },   // ROSE ROSE PAPER <- ROSE FLORAL WALLPAPER
+  { 308, 66 },   // BLACK BRAIDED RUG <- BLACK STRIPED RUG
+  { 309, 73 },   // BLACK COZY CHECKER <- BLACK CHECKER FLOOR
+  { 309, 144 },   // BLACK COZY CHECKER <- RED CHECKER FLOOR
+  { 310, 84 },   // BLUE COZY WINDOW <- BLUE DOUBLE WINDOW
+  { 311, 97 },   // STONE COZY STONE <- STONE STONE FLOOR
+  { 312, 111 },   // RED PATTERNED RUG <- RED DIAMOND RUG
+  { 313, 139 },   // OAK HERRINGBONE <- OAK CHEVRON FLOOR
+};
+#define FURN_TWINS 31
+
+// out of the picker (a room that has one still shows it)
+inline const uint16_t FURN_HIDE[] = { 168, 190, 259 };
+#define FURN_HIDES 3
 
 // The art: 4 bits a pixel, two to a byte, high nibble first, row by row (rows
 // padded to even), FURN_ART_BYTES of it. NOT in the firmware: it is the SD card's
