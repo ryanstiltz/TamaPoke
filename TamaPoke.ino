@@ -1361,8 +1361,9 @@ void uiArc(int cx, int cy, int r, int a0, int a1, int w, uint16_t col) {
 // The gesture model. Its tables and handlers live down beside uiCurrentScreen(),
 // but handleTouch() and onSwipe() sit ~1000 lines above them.
 // Fork: TRAINER holds the trainer card and the medals screen, OUTING holds
-// Explore and Adventure; the rim pages across each pair (TILE_GROUP below).
-#define TILE_COUNT 8   // TRAINER . BAG . PARTY . [PET] . ROOM . OUTING . GYM . DEX
+// Adventure and its journal, BATTLE holds the gyms, Explore and the weekly
+// challenge; the rim pages across each (TILE_GROUP below).
+#define TILE_COUNT 8   // TRAINER . BAG . PARTY . [PET] . ROOM . OUTING . BATTLE . DEX
 #define TILE_PET 3
 #define RIM_R0 186     // a drag starting outside this radius pages, not swipes
 #define RIM_STEP 20    // degrees of arc per page
@@ -5482,7 +5483,7 @@ static const TileDef TILE[TILE_COUNT] = {
   { SCR_MAIN, SCR_MAIN },
   // fork (2026-12-09): the room right beside the pet, its home
   { SCR_ROOM, SCR_ROOM },
-  { SCR_EXPLORE, SCR_ADVENTURE }, { SCR_GYM, SCR_GYMPICK },
+  { SCR_ADVENTURE, SCR_ADVENTURE }, { SCR_GYM, SCR_GYMPICK },
   { SCR_GALLERY, SCR_DEXPICK },
 };
 
@@ -5496,8 +5497,11 @@ struct TileGroup { uint8_t n; TileSection sec[5]; };
 static const TileGroup TILE_GROUP[] = {
   { 4, { { SCR_PLAYER, 0, PLAYER_PAGES, S_TRAINER }, { SCR_MEDALS, 0, 1, S_GOALS },
          { SCR_MEDALS, 1, 1, S_MEDALS_TAB }, { SCR_MEDALS, 2, 1, S_STONES } } },
-  { 4, { { SCR_EXPLORE, 0, 1, S_EXPLORE }, { SCR_ADVENTURE, 0, 1, S_ADVENTURE },
-         { SCR_ADVENTURE, 1, 1, S_ADV_JOURNAL }, { SCR_CHAL, 0, 1, S_WEEKLY } } },
+  { 2, { { SCR_ADVENTURE, 0, 1, S_ADVENTURE }, { SCR_ADVENTURE, 1, 1, S_ADV_JOURNAL } } },
+  // fork (2026-12-19): everything about fighting in one stop. Its first section is
+  // the region chooser (which opens the gym ladders, the LAN battle and the Tower),
+  // then going looking for a wild creature, then the weekly challenge.
+  { 3, { { SCR_GYM, 0, 1, S_BATTLE }, { SCR_EXPLORE, 0, 1, S_EXPLORE }, { SCR_CHAL, 0, 1, S_WEEKLY } } },
   // fork (2026-12-15): the Poke Mart beside the room, where furniture comes from
   { 2, { { SCR_ROOM, 0, 1, S_ROOM }, { SCR_MART, 0, 1, S_MART } } },
 };
@@ -5507,9 +5511,15 @@ static_assert(MEDALS_PAGES == 3 && ADV_PAGES == 2, "TILE_GROUP names each of the
 // fork: a stop busy with something of its own (decorating, paying) does not
 // page or show its neighbours' tabs until that is closed
 static bool tileGroupPaused() {
-  return (roomOpen && (roomEdit || roomPick || roomFriends)) || (martOpen && martSlot >= 0);
+  // a gym ladder is a level deeper than the chooser: it has its own paging, and
+  // its bottom row is LAN BATTLE and TOWER, so the tabs and the rim leave it be
+  return (roomOpen && (roomEdit || roomPick || roomFriends)) || (martOpen && martSlot >= 0) ||
+         (gymOpen && !gymPick);
 }
+// The gym chooser and the gym ladder are one section of the Battle stop.
+static inline uint8_t tileScr(uint8_t scr) { return scr == SCR_GYMPICK ? (uint8_t)SCR_GYM : scr; }
 static int tileGroupOf(uint8_t scr) {
+  scr = tileScr(scr);
   for (int g = 0; g < TILE_GROUPS; g++)
     for (int k = 0; k < TILE_GROUP[g].n; k++)
       if (TILE_GROUP[g].sec[k].scr == scr) return g;
@@ -5532,7 +5542,7 @@ static int tileGroupPages(int g) {
 // Where the screen in front of you is in its group: the run-wide page, and
 // which section that is.
 static int tileGroupPos(int g, int *section) {
-  const uint8_t scr = uiCurrentScreen(), pg = tileScreenPage(scr);
+  const uint8_t scr = tileScr(uiCurrentScreen()), pg = tileScreenPage(scr);
   int pos = 0;
   for (int k = 0; k < TILE_GROUP[g].n; k++) {
     const TileSection &s = TILE_GROUP[g].sec[k];
@@ -5552,10 +5562,11 @@ static void tileGroupGo(int g, int pos) {
     if (pos >= s.pages) { pos -= s.pages; continue; }
     const uint8_t pg = (uint8_t)(s.page0 + pos);
     const uint8_t was = uiCurrentScreen();
-    playerOpen = medalsOpen = exploreOpen = advOpen = towerOpen = chalOpen = roomOpen = false;
+    playerOpen = medalsOpen = exploreOpen = advOpen = towerOpen = chalOpen = roomOpen = gymOpen = false;
     roomEdit = roomPick = roomFriends = false; roomSel = -1;
     martOpen = false; martSlot = -1;
     switch (s.scr) {
+      case SCR_GYM: gymOpen = true; gymPick = true; gymPage = 0; rpickPage = 0; break;   // fork: the chooser
       case SCR_PLAYER: playerOpen = true; playerPage = pg; break;
       case SCR_MEDALS: medalsOpen = true; medalsPage = pg; break;
       case SCR_EXPLORE: exploreOpen = true; break;
@@ -5606,7 +5617,6 @@ void uiTileGo(int i) {
     // region was last set. Opening straight into it is how Johto and Hoenn came
     // to be built, reachable, and completely invisible.
     case SCR_GYM: gymOpen = true; gymPick = true; gymPage = 0; rpickPage = 0; break;
-    case SCR_EXPLORE: exploreOpen = true; break;
     case SCR_ADVENTURE: advOpen = true; advPage = 0; advGotUntil = advMsgUntil = 0; break;
     case SCR_PARTY: partyOpen = true; break;
     case SCR_BAGSCR: bagOpen = true; bagPage = 0; bagInfo = ITEM_NONE; bagGive = ITEM_NONE; bagMsgUntil = 0; break;
@@ -15468,7 +15478,7 @@ static void renderRegionPick(uint8_t mode) {
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
   char ttl[40];
   if (mode == RPICK_FOR_START) snprintf(ttl, sizeof(ttl), "%s", T(S_CHOOSE_REGION));
-  else if (forGyms) snprintf(ttl, sizeof(ttl), "%s", T(S_GYMS));
+  else if (forGyms) snprintf(ttl, sizeof(ttl), "%s", T(S_BATTLE));   // fork: the Battle stop's first page
   else snprintf(ttl, sizeof(ttl), T(S_POKEDEX_FMT),
                 pet.dexCountIn(DEXV_COMPLETE, false, 1, DEX_COUNT), DEX_COUNT);
   gfx->setTextColor(UI_INK);

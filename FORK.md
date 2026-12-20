@@ -119,7 +119,7 @@ eperdeme; features live on their own branches and are merged in from there.
   follows the creature through the save, the box and back, and evolution, and
   a new egg starts without it. `judge_test` pins it.
 - **Adventure** (branch `adventure`, on top of `minigames`): a section of the
-  OUTING stop, after Explore. Pick a destination (Coast, Forest, Volcano,
+  OUTING stop (first, with its Journal). Pick a destination (Coast, Forest, Volcano,
   Mountain, Snowfield) and 15 / 30 / 60 minutes for 12 / 20 / 32 energy; the
   pet goes off, the main screen shows where it is and the countdown, and it
   comes back with an item from the bag's own list (the coast heals, the forest
@@ -290,11 +290,15 @@ eperdeme; features live on their own branches and are merged in from there.
   battle bag is allowed. Wins pay a berry (and balls or LEFTOVERS the first
   time) and train the creatures that fought, as gyms do.
 - **Grouped swipe row**: eight stops, `TRAINER . BAG . PARTY . [PET] . ROOM .
-  OUTING . GYMS . DEX` (the room is right of the pet; the pet screen reads
+  OUTING . BATTLE . DEX` (the room is right of the pet; the pet screen reads
   `< PARTY  ROOM >`). TRAINER holds the trainer card (one badge page per region), then
-  TODAY, MEDALS and the streak STONES; OUTING holds Explore, Adventure, its
-  Journal and the weekly challenge (the Battle Tower is on the gyms page). The bag is one stop
-  further out than the party, which is checked more often.
+  TODAY, MEDALS and the streak STONES; OUTING holds Adventure and its Journal;
+  BATTLE (2026-12-19, was GYMS) holds everything about fighting: the region chooser
+  (which opens the gym ladders, LAN BATTLE and the Battle Tower), Explore, and the
+  weekly challenge. The rim pages the chooser itself, so from the chooser the tab
+  `EXPLORE >` is the way across; from Explore the rim runs on to the weekly
+  challenge, or back to the chooser. A gym ladder is a level deeper and keeps its own
+  paging. The bag is one stop further out than the party, which is checked more often.
   Drag along the edge of the screen (the rim) to move through a stop's sections,
   or tap the small `< NAME` / `NAME >` tabs either side of "tap: back". The page
   dots follow the bottom curve of the glass, with the pet's stop as a white ring.
