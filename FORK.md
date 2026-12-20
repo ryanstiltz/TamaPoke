@@ -536,6 +536,33 @@ python3 tools/send_sd.py --only furniture   # just the room's art
 installer sends it after any sprite pack. **Every time the furniture art
 changes, send the new file**: the board checks it byte for byte.
 
+**Furniture packs (decor packs), by theme.** The art is split into one file per
+theme so a person can curate what is on the card, the way region packs work for
+creatures. `tools/gen_room_art.py` writes `furniture.bin` (CORE: the starter room and
+everything the milestones pay, always wanted) and one `decor-<name>.bin` for each
+themed set (SEASIDE, BURROW, ASHEN, ELVEN, SNOWCAMP: found on Adventure trips).
+Which piece is in which pack is `FURN_ENTRY_DECOR` in `room_art.h`, and a pack is
+a pack's number there for good (append-only, like the catalogue). A shape's
+picture sits in the pack its pieces are in; one shared with another pack sits
+in Core, so a theme never needs another theme's picture.
+
+A theme whose file is not on the card is simply not part of the game: its
+pieces are not offered in the picker or the Mart, are not found on trips (the
+place brings its next set, or its ordinary finds), and are not drawn. Nothing is
+lost: what the player owns stays in the save and every placed piece keeps its
+place (in decorate mode a shadow shows where one stands); a wallpaper, trim or
+floor from a missing theme shows the starter's until the file is back.
+
+The web installer lists each theme beside the region packs, with an install and a
+**Remove from card** button (firmware `PACK REMOVE <100 + pack>`; the board knows a
+theme as pack 100 + its number, and `PACKS` reports it). Adding a pack: append to
+`DECOR` and `DECOR_GROUP` in `gen_room_art.py`, regenerate, send. In the emulator,
+`TP_NODECOR=1,3` leaves those packs (by number) off the card.
+
+```bash
+python3 tools/send_sd.py --only decor-seaside   # one theme (the board reads it when the transfer ends)
+```
+
 Space: this and making the generated tables `inline const` (so `DEX_TBL`,
 `LEARN_TBL`, `MOVE_TBL`, `FURN_SHAPE` and the rest are in the firmware once,
 not once per file that includes them; `DEX_TBL` was there nine times) took the

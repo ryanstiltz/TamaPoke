@@ -71,7 +71,9 @@ uint8_t furnW(uint16_t kind);
 uint8_t furnH(uint16_t kind);
 uint8_t furnLift(uint16_t kind);          // a surface's height in art px; 0: not a surface
 bool furnHidden(uint16_t kind);           // fork: out of the picker (FURN_HIDE); a room that has one keeps it
-bool furnListed(uint16_t kind);           // fork: the picker offers it (not hidden; a pack piece only with its picture)
+bool furnListed(uint16_t kind);           // fork: the picker offers it (not hidden; a pack piece only with its picture; a theme only with its file)
+uint8_t furnDecor(uint16_t kind);         // fork: the decor pack it belongs to (roomart.h; 0 = Core, and every doll)
+bool furnDecorOn(uint16_t kind);          // fork: that pack's file is on the card (Core and dolls: always)
 bool furnTrimOk(uint16_t kind);           // fork: a wall piece that hangs on the trim (short enough, not a window)
 int furnTrimDy(uint16_t kind);            // fork: how far down its box goes to hang there
 bool furnWallRows(uint16_t kind, int *top, int *bottom);   // fork: a wall piece's picture's rows in its box

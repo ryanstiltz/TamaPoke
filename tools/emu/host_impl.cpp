@@ -268,16 +268,30 @@ bool sdLoadCry(int16_t dexNum, uint8_t **outBuf, uint32_t *outLen) {
 // fork: the room's art, from the card's folder beside mons/ (tools/sdcard/room).
 // TP_NOROOMART=1 runs without it, as a board whose card lacks the file.
 #include "roomart.h"
+// TP_NODECOR=2,3 leaves those themes (by pack number) off the card, as a person who
+// never installed them: the same room, minus their furniture.
+#include "room_art.h"
 bool roomArtLoad() {
   const char *off = getenv("TP_NOROOMART");
   if (off && *off == '1') { roomArtForget(RA_MISSING); return false; }
-  uint32_t size = 0;
-  uint8_t *b = slurp(g_spriteDir + "/../room/furniture.bin", &size);
-  if (!b) { if (!roomArtReady()) gRoomArtState = RA_MISSING; Serial.println("emu: no room art"); return false; }
-  const RoomArtState st = roomArtAdopt(b, size);
-  if (st != RA_READY) Serial.printf("emu: room art %s\n", st == RA_OLD ? "for another build" : "damaged");
+  const char *skip = getenv("TP_NODECOR");
+  bool core = false;
+  for (uint8_t d = 0; d < FURN_DECORS; d++) {
+    bool left = false;
+    for (const char *c = skip; c && *c; c++) if ((uint8_t)(*c - '0') == d && d > 0) left = true;
+    uint32_t size = 0;
+    uint8_t *b = left ? nullptr : slurp(g_spriteDir + "/../room/" + FURN_DECOR[d].file, &size);
+    if (!b) {
+      if (d == 0) { if (!roomArtReady()) gRoomArtState = RA_MISSING; Serial.println("emu: no room art"); }
+      else roomDecorForget(d, RA_MISSING);
+      continue;
+    }
+    const RoomArtState st = roomDecorAdopt(d, b, size);
+    if (st != RA_READY) Serial.printf("emu: room art %s %s\n", FURN_DECOR[d].name, st == RA_OLD ? "for another build" : "damaged");
+    if (d == 0) core = st == RA_READY;
+  }
   roomPackLoad();
-  return st == RA_READY;
+  return core;
 }
 
 // fork: the pack pictures: only from TP_ROOMPACK (a file outside the repo; the

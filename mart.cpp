@@ -54,7 +54,7 @@ static bool themePiece(uint16_t entry) {
   return false;
 }
 bool martFurnSold(uint16_t entry) {
-  if (entry >= FURN_COUNT || furnHidden(entry)) return false;
+  if (entry >= FURN_COUNT || furnHidden(entry) || !furnDecorOn(entry)) return false;   // fork: nor a theme's whose pack is off the card
   const FurnShape &sh = FURN_SHAPE[FURN_ENTRY[entry].shape];
   if (sh.cat == FC_DOLL || (sh.flags & (FURN_PACK | FURN_HIDDEN | FURN_BADGES))) return false;
   // a trophy stays a trophy: what a champion or a rematch pays (the tents, the

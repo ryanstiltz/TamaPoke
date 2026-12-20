@@ -76,6 +76,66 @@ int main() {
     ck(!roomArtReady() && gRoomArtState == RA_MISSING, "forgotten: nothing to draw");
   }
 
+  // ---- decor packs (fork): the art split by theme, one file each
+  {
+    ck(FURN_DECORS >= 2 && !strcmp(FURN_DECOR[0].name, "CORE") && FURN_DECOR[0].bytes == FURN_ART_BYTES && FURN_DECOR[0].crc == FURN_ART_CRC,
+       "pack 0 is Core, and FURN_ART_* mean Core's file");
+    bool ok = true;
+    for (uint8_t t = 0; t < roomThemeCount(); t++) {
+      const uint16_t *pc;
+      const uint8_t n = roomThemePieces(t, &pc);
+      const uint8_t d = furnDecor(pc[0]);
+      if (!d) ok = false;
+      for (uint8_t i = 0; i < n; i++) if (furnDecor(pc[i]) != d) ok = false;
+      for (uint8_t u = 0; u < t; u++) { const uint16_t *q; roomThemePieces(u, &q); if (furnDecor(q[0]) == d) ok = false; }
+    }
+    ck(ok, "each themed set is one pack, and no two sets share one");
+    uint16_t inThemes = 0, inPacks = 0;
+    for (uint8_t t = 0; t < roomThemeCount(); t++) inThemes += roomThemePieces(t, nullptr);
+    for (uint16_t k = 0; k < FURN_COUNT; k++) inPacks += FURN_ENTRY_DECOR[k] != 0;
+    ck(inThemes == inPacks, "a piece is in a theme pack exactly when it is in a themed set (everything else is Core's)");
+    for (uint8_t d = 0; d < FURN_DECORS; d++) {
+      char fn[256];
+      snprintf(fn, sizeof fn, SPRITE_DIR "/../room/%s", FURN_DECOR[d].file);
+      FILE *fp = fopen(fn, "rb");
+      std::vector<uint8_t> f;
+      if (fp) { int ch; while ((ch = fgetc(fp)) != EOF) f.push_back((uint8_t)ch); fclose(fp); }
+      char w[96];
+      snprintf(w, sizeof w, "%s is this build's art for pack %u (run tools/gen_room_art.py if not)", FURN_DECOR[d].file, d);
+      ck(roomArtCheck(f.data(), f.size(), FURN_DECOR[d].bytes, FURN_DECOR[d].crc, d) == RA_READY, w);
+      if (d) {
+        ck(roomArtCheck(f.data(), f.size(), FURN_DECOR[d].bytes, FURN_DECOR[d].crc, 0) == RA_BAD,
+           "a theme's file offered as Core is refused (not Core's)");
+        uint8_t *mine = (uint8_t *)malloc(f.size());
+        memcpy(mine, f.data(), f.size());
+        ck(roomDecorAdopt(d, mine, f.size()) == RA_READY && roomDecorReady(d) && decorOn(d), "adopted: that theme is on the card");
+        roomDecorForget(d);
+        ck(!roomDecorReady(d) && !decorOn(d) && gDecorState[d] == RA_MISSING, "forgotten: it is off the card");
+      }
+    }
+    // a theme off the card: nothing of it is offered, found or drawn, and nothing owned is lost
+    const uint16_t sea = FURN_RED_BEACH_UMBRELLA, base = FURN_OAK_DESK;
+    const uint8_t seaPack = furnDecor(sea);
+    gDecorHave = 0xFF;
+    ck(seaPack != 0 && furnListed(sea) && furnDecorOn(sea), "with its file, a theme's piece is offered");
+    furnGive(sea, 2);
+    gDecorHave = (uint8_t)~(1u << seaPack);   // as a card that never had it
+    ck(!furnListed(sea) && !furnDecorOn(sea) && furnListed(base), "without it, not offered; Core's still is");
+    ck(furnOwned(sea) == 2, "what the player owns is kept");
+    bool leaked = false;
+    for (uint32_t roll = 0; roll < 600; roll++) {
+      const uint16_t k = roomTripPiece(0, roll);   // the coast: its seaside set is the one off the card
+      if (k != FURN_NONE && furnDecor(k) == seaPack) leaked = true;
+    }
+    ck(!leaked, "a trip never finds a piece of a pack that is off the card");
+    ck(roomTripPiece(0, 5) != FURN_NONE, "and still brings something home");
+    gDecorHave = 0xFF;
+    bool back = false;
+    for (uint32_t roll = 0; roll < 600; roll++) { const uint16_t k = roomTripPiece(0, roll); if (k != FURN_NONE && furnDecor(k) == seaPack) back = true; }
+    ck(back, "with the file back, the set is found again");
+    ck(furnListed(sea) && furnOwned(sea) == 2, "and what was owned is there");
+  }
+
   // ---- the catalogue is sane
   {
     bool ok = true;
@@ -86,7 +146,8 @@ int main() {
       if (s.w < 1 || s.w > 3 || s.h < 1 || s.h > 2) ok = false;
       if (s.layer == FL_SMALL && (s.w != 1 || s.h != 1)) ok = false;
       if (s.layer == FL_WALL && s.h != 1) ok = false;
-      if ((uint32_t)s.art + (uint32_t)s.ah * ((s.aw + 1) / 2) > FURN_ART_BYTES) ok = false;
+      if (s.decor >= FURN_DECORS || (uint32_t)s.art + (uint32_t)s.ah * ((s.aw + 1) / 2) > FURN_DECOR[s.decor].bytes) ok = false;   // in ITS pack's file
+      if (s.decor != 0 && s.decor != FURN_ENTRY_DECOR[k]) ok = false;   // a theme's picture is only for that theme; the rest is Core's
       if (s.flags & FURN_HIDDEN) ok = false;   // the doll stand is never in the catalogue
     }
     ck(ok, "every catalogue entry names a real shape and colour, and its art is in bounds");

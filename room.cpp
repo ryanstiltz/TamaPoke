@@ -111,8 +111,10 @@ bool furnWallRows(uint16_t kind, int *top, int *bottom) {
   return true;
 }
 bool roomOnTrim(int i) { return i >= 0 && i < s_room.n && s_room.item[i].y == ROOM_TRIM_ROW; }
+uint8_t furnDecor(uint16_t kind) { return furnIsDoll(kind) || kind >= FURN_COUNT ? 0 : FURN_ENTRY_DECOR[kind]; }
+bool furnDecorOn(uint16_t kind) { return decorOn(furnDecor(kind)); }
 bool furnListed(uint16_t kind) {
-  if (!furnValid(kind) || furnHidden(kind)) return false;
+  if (!furnValid(kind) || furnHidden(kind) || !furnDecorOn(kind)) return false;
   return !furnIsTwin(kind) || roomSkin(kind) != nullptr;
 }
 
@@ -177,28 +179,47 @@ void furnGive(uint16_t entry, uint8_t n) {
 
 // ---- the pictures, from the SD card (fork; roomart.h)
 const uint8_t *gFurnArt = nullptr;
+const uint8_t *gDecorArt[ROOM_DECOR_MAX] = {};
 uint8_t gRoomArtState = RA_MISSING;
-static uint8_t *s_artBlob = nullptr;
-RoomArtState roomArtAdopt(uint8_t *blob, size_t n) {
-  const RoomArtState st = roomArtCheck(blob, n, FURN_ART_BYTES, FURN_ART_CRC);
+uint8_t gDecorState[ROOM_DECOR_MAX] = {};
+uint8_t gDecorHave = 0xFF;
+static uint8_t *s_decorBlob[ROOM_DECOR_MAX] = {};
+static_assert(FURN_DECORS <= ROOM_DECOR_MAX, "a pack's state is a bit in a byte");
+static void decorSet(uint8_t pack, uint8_t state) {
+  gDecorState[pack] = state;
+  if (pack == 0) gRoomArtState = state;
+  if (state != RA_READY && !gDecorArt[pack]) gDecorHave &= (uint8_t)~(1u << pack);   // no good copy: not on the card
+}
+RoomArtState roomDecorAdopt(uint8_t pack, uint8_t *blob, size_t n) {
+  if (pack >= FURN_DECORS) { free(blob); return RA_BAD; }
+  const RoomArtState st = roomArtCheck(blob, n, FURN_DECOR[pack].bytes, FURN_DECOR[pack].crc, pack);
   if (st != RA_READY) {
     free(blob);
-    if (!gFurnArt) gRoomArtState = blob ? st : RA_MISSING;
+    if (!gDecorArt[pack]) decorSet(pack, blob ? st : RA_MISSING);   // a bad copy never takes away a good one
     return blob ? st : RA_MISSING;
   }
-  free(s_artBlob);
-  s_artBlob = blob;
-  gFurnArt = blob + ROOM_ART_HDR;
-  gRoomArtState = RA_READY;
+  free(s_decorBlob[pack]);
+  s_decorBlob[pack] = blob;
+  gDecorArt[pack] = blob + ROOM_ART_HDR;
+  if (pack == 0) gFurnArt = gDecorArt[0];
+  gDecorHave |= (uint8_t)(1u << pack);
+  decorSet(pack, RA_READY);
   s_rev++;   // the room, redrawn with it
   return RA_READY;
 }
-void roomArtForget(uint8_t state) {
-  free(s_artBlob);
-  s_artBlob = nullptr;
-  gFurnArt = nullptr;
-  gRoomArtState = state;
+RoomArtState roomArtAdopt(uint8_t *blob, size_t n) { return roomDecorAdopt(0, blob, n); }
+void roomDecorForget(uint8_t pack, uint8_t state) {
+  if (pack >= ROOM_DECOR_MAX) return;
+  free(s_decorBlob[pack]);
+  s_decorBlob[pack] = nullptr;
+  gDecorArt[pack] = nullptr;
+  if (pack == 0) gFurnArt = nullptr;
+  gDecorHave &= (uint8_t)~(1u << pack);
+  decorSet(pack, state);
   s_rev++;
+}
+void roomArtForget(uint8_t state) {
+  for (uint8_t p = 0; p < ROOM_DECOR_MAX; p++) roomDecorForget(p, state);
 }
 
 // ---- the pack pictures (fork; roomart.h): optional, and never trusted further
@@ -361,6 +382,7 @@ uint8_t roomTripThemeIdx(uint8_t site) {
   uint8_t last = 0xFF;
   for (uint8_t t = 0; t < THEME_COUNT; t++) {
     if (THEMES[t].site != site) continue;
+    if (!furnDecorOn(THEMES[t].pieces[0])) continue;   // its pack is off the card: that set is not brought
     if (roomThemeOwned(t) < THEMES[t].n) return t;
     last = t;
   }
@@ -428,7 +450,7 @@ uint16_t roomTripPiece(uint8_t site, uint32_t roll) {
         else k -= THEMES[i].n;
       }
     }
-    if (got != FURN_NONE && !furnHidden(got)) return got;
+    if (got != FURN_NONE && !furnHidden(got) && furnDecorOn(got)) return got;
   }
   return FURN_NONE;
 }

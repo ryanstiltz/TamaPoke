@@ -83,5 +83,47 @@
     "bytes": 9658353,
     "crc32": "199cb96b",
     "files": 1025
+  },
+  "decor": {
+    "seaside": {
+      "index": 101,
+      "file": "decor-seaside.pak",
+      "bytes": 8701,
+      "crc32": "381514ea",
+      "files": 1,
+      "pieces": 15
+    },
+    "burrow": {
+      "index": 102,
+      "file": "decor-burrow.pak",
+      "bytes": 7956,
+      "crc32": "43d45c43",
+      "files": 1,
+      "pieces": 13
+    },
+    "ashen": {
+      "index": 103,
+      "file": "decor-ashen.pak",
+      "bytes": 6995,
+      "crc32": "b2e83f4f",
+      "files": 1,
+      "pieces": 12
+    },
+    "elven": {
+      "index": 104,
+      "file": "decor-elven.pak",
+      "bytes": 6923,
+      "crc32": "042f4321",
+      "files": 1,
+      "pieces": 12
+    },
+    "snowcamp": {
+      "index": 105,
+      "file": "decor-snowcamp.pak",
+      "bytes": 8870,
+      "crc32": "881fb8dc",
+      "files": 1,
+      "pieces": 14
+    }
   }
 }

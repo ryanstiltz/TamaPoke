@@ -5,7 +5,8 @@
   python3 tools/send_sd.py --port /dev/cu.usbmodem101
   python3 tools/send_sd.py --ls             # lista lo que hay en la SD
   python3 tools/send_sd.py --only thumbs    # send just the files matching
-  python3 tools/send_sd.py --only furniture # just the room's art (fork: room/furniture.bin)
+  python3 tools/send_sd.py --only furniture # the room's art: Core's room/furniture.bin and every theme's room/decor-*.bin
+  python3 tools/send_sd.py --only decor-seaside   # one theme's furniture (fork)
   python3 tools/send_sd.py --pack FILE      # fork: your pack pictures as room/packart.bin
                                             # (tools/gen_room_pack.py; never in the repo)
 
@@ -70,7 +71,9 @@ def main():
     if not files:
         sys.exit("no hay .bin; ejecuta antes tools/pack_pmd.py")
     if args.only:
-        files = [f for f in files if args.only in os.path.basename(f)]
+        # fork: "furniture" means all of the room's art, Core's file and each theme's
+        files = [f for f in files if args.only in os.path.basename(f)
+                 or (args.only == 'furniture' and os.path.basename(f).startswith('decor-'))]
         if not files:
             sys.exit(f"nothing matches --only {args.only}")
         print(f"--only {args.only}: {len(files)} file(s)")

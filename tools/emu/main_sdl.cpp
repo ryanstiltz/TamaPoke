@@ -424,6 +424,14 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     if (!strcmp(screen, "roomfriends")) { roomEdit = true; roomFriends = true; }
     if (!strcmp(screen, "room") || !strcmp(screen, "roomnight")) roomActorsSimulate(!strcmp(screen, "room") ? 9000 : 40000);
     if (!strcmp(screen, "roomedit")) { roomEdit = true; roomSel = 5; }
+    if (!strncmp(screen, "roomtheme", 9)) {   // fork: a room furnished from two themes (run it with TP_NODECOR=1 to leave Seaside off the card)
+      for (uint16_t k = 0; k < FURN_COUNT; k++) if (furnDecor(k) && !furnOwned(k)) furnGive(k);
+      for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+      roomApply(FURN_SKY_SEA_SKY); roomApply(FURN_TEAL_SEA_TRIM); roomApply(FURN_SAND_BEACH_FLOOR);
+      roomPlace(FURN_RED_BEACH_UMBRELLA, 1, 2); roomPlace(FURN_BLUE_DECK_CHAIR, 3, 2); roomPlace(FURN_RED_LIGHTHOUSE, 6, 1);
+      roomPlace(FURN_OAK_DESK, 4, 3); roomPlace(FURN_RED_POTTED_PLANT, 7, 3); roomPlace(FURN_MOSS_ROUND_DOOR, 2, 0);
+      if (screen[9] == 'e') roomEdit = true;
+    }
     if (!strcmp(screen, "roompick")) { roomEdit = true; roomPick = true; roomPickCat = FC_CHAIR; }
     if (!strncmp(screen, "roomdolls", 9)) { roomEdit = true; roomPick = true; roomPickCat = FC_DOLL; }
     if (!strcmp(screen, "roomdollsnone")) { roomEdit = true; roomPick = true; roomPickCat = FC_DOLL; if (getenv("TP_LANG")) gLang = (Lang)atoi(getenv("TP_LANG")); }

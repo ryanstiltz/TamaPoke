@@ -7250,8 +7250,9 @@ static void furnPalette(const FurnShape &sh, uint8_t colour, uint16_t pal[16]) {
   furnGreyPal(pal);
 }
 static inline uint8_t furnPixel(const FurnShape &sh, int x, int y) {
-  if (!gFurnArt) return 0;   // fork: no art on the card, nothing to draw
-  const uint8_t *a = gFurnArt + sh.art + (size_t)y * ((sh.aw + 1) / 2) + x / 2;
+  const uint8_t *base = sh.decor < ROOM_DECOR_MAX ? gDecorArt[sh.decor] : nullptr;
+  if (!base) return 0;   // fork: no art on the card (or its theme's file is not on it), nothing to draw
+  const uint8_t *a = base + sh.art + (size_t)y * ((sh.aw + 1) / 2) + x / 2;
   return (x & 1) ? (*a & 15) : (*a >> 4);
 }
 static void blitShape(const RoomDst &d, const FurnShape &sh, const uint16_t *pal, int x, int y) {
@@ -7356,7 +7357,7 @@ static int roomUnder(int i) {
   if (furnLayer(it.kind) != FL_SMALL) return -1;
   for (int j = 0; j < room().n; j++) {
     const RoomItem &s = room().item[j];
-    if (j != i && furnSurface(s.kind) && it.x >= s.x && it.x < s.x + furnW(s.kind) && it.y >= s.y && it.y < s.y + furnH(s.kind))
+    if (j != i && furnSurface(s.kind) && furnDecorOn(s.kind) && it.x >= s.x && it.x < s.x + furnW(s.kind) && it.y >= s.y && it.y < s.y + furnH(s.kind))
       return j;
   }
   return -1;
@@ -7387,6 +7388,10 @@ static void drawPiece(const RoomDst &d, int i) {
   int x, y, w, h;
   roomBox(i, &x, &y, &w, &h);
   if (furnIsDoll(it.kind)) { drawDoll(d, furnDollDex(it.kind), x, y + h); return; }
+  if (!furnDecorOn(it.kind)) {   // fork: its theme's file is not on the card: still kept, still in its place
+    if (roomEdit) dstDarken(d, x, y, w, h, 200);   // a shadow where it stands, so a gap in the room is understood
+    return;
+  }
   const FurnEntry &e = FURN_ENTRY[it.kind];
   const FurnShape &sh = FURN_SHAPE[e.shape];
   if ((sh.flags & FURN_SHADOW) && roomUnder(i) < 0)
@@ -7869,9 +7874,11 @@ static void roomCompose() {
   const RoomDst d = roomDst(roomCanvas, ROOM_ART, ROOM_ART, 1);
   const Room &r = room();
   const int trimY = ROOM_FLOOR_Y - FURN_TRIM_H;
-  tileShape(d, r.wall, 0, 0, ROOM_ART, trimY);
-  tileShape(d, r.trim, 0, trimY, ROOM_ART, ROOM_FLOOR_Y);
-  tileShape(d, r.floor, 0, ROOM_FLOOR_Y, ROOM_ART, ROOM_ART);
+  // fork: a wallpaper, trim or floor from a theme whose file is not on the card
+  // shows the starter's instead (the room keeps its own choice for when it is back)
+  tileShape(d, furnDecorOn(r.wall) ? r.wall : FURN_CREAM_STRIPE_WALL, 0, 0, ROOM_ART, trimY);
+  tileShape(d, furnDecorOn(r.trim) ? r.trim : FURN_OAK_PANEL_TRIM, 0, trimY, ROOM_ART, ROOM_FLOOR_Y);
+  tileShape(d, furnDecorOn(r.floor) ? r.floor : FURN_PINE_PLANK_FLOOR, 0, ROOM_FLOOR_Y, ROOM_ART, ROOM_ART);
   dstDarken(d, 0, ROOM_FLOOR_Y, ROOM_ART, 3, 220);       // the wall's shadow on the floor
   dstDarken(d, 0, ROOM_FLOOR_Y + 3, ROOM_ART, 1, 238);
   for (int i = 0; i < r.n; i++) if (furnLayer(r.item[i].kind) == FL_WALL) drawPiece(d, i);
@@ -8126,7 +8133,7 @@ void renderRoom() {
     return;
   }
   gNight = pet.sleeping || sceneHour() < 6 || sceneHour() >= 20;
-  const int8_t ckey = (int8_t)(gNight ? 1 : 0);
+  const int8_t ckey = (int8_t)((gNight ? 1 : 0) | (roomEdit ? 2 : 0));   // fork: decorating also shows a missing theme's gaps
   if (!roomCanvas || roomCanvasRev != roomRevision() || roomCanvasKey != ckey) {
     roomCompose();
     roomCanvasRev = roomRevision();

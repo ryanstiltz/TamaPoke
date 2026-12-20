@@ -4,6 +4,7 @@
 #include "crc32.h"
 #include "adpcm.h"
 #include "roomart.h"
+#include "room_art.h"   // fork: FURN_DECOR, what each pack's file must be
 #include <FS.h>
 #include <SD_MMC.h>
 
@@ -268,12 +269,14 @@ void SdMon::unload() {
 
 static void packMarkerPath(uint8_t region, char *path, size_t cap) {
   if (region == PACK_CRIES_INDEX) snprintf(path, cap, "/cries/.pack-cries");
+  else if (region > PACK_DECOR_BASE) snprintf(path, cap, ROOM_ART_DIR "/.pack-%u", (unsigned)(region - PACK_DECOR_BASE));
   else snprintf(path, cap, "/mons/.pack-%u", (unsigned)region);
 }
 
 static bool validPackRegion(int region) {
   return (region >= 0 && region < REGION_COUNT && region != REGION_ALL) ||
-         region == PACK_CRIES_INDEX;
+         region == PACK_CRIES_INDEX ||
+         (region > PACK_DECOR_BASE && region < PACK_DECOR_BASE + FURN_DECORS);   // fork: a theme's furniture
 }
 
 static bool anyCryOnCard() {
@@ -387,7 +390,7 @@ bool sdSerialCommand(const String &line) {
     // must not cancel it.
     if (remaining == 0) {
       if (isRoom) {
-        if (path == ROOM_ART_PATH || path == ROOM_PACK_PATH) sdRoomArtDirty = true;
+        if (path == ROOM_ART_PATH || path == ROOM_PACK_PATH || path.startsWith(ROOM_ART_DIR "/decor-")) sdRoomArtDirty = true;
       } else if (!isCry) {
         sdDirty = true;
         sdArtDirty = true;
@@ -460,6 +463,16 @@ bool sdSerialCommand(const String &line) {
       const char *state = marked ? crc : (anyCryOnCard() ? "legacy" : "missing");
       Serial.printf("PACK %u %s\n", (unsigned)PACK_CRIES_INDEX, state);
     }
+    for (uint8_t d = 1; d < FURN_DECORS; d++) {   // fork: each theme's furniture
+      char path[28], file[40], crc[9] = {0};
+      packMarkerPath((uint8_t)(PACK_DECOR_BASE + d), path, sizeof(path));
+      snprintf(file, sizeof(file), ROOM_ART_DIR "/%s", FURN_DECOR[d].file);
+      File f = SD_MMC.open(path, FILE_READ);
+      bool marked = f && f.size() == 8 && f.read((uint8_t *)crc, 8) == 8;
+      if (f) f.close();
+      const char *state = marked ? crc : (SD_MMC.exists(file) ? "legacy" : "missing");
+      Serial.printf("PACK %u %s\n", (unsigned)(PACK_DECOR_BASE + d), state);
+    }
     Serial.println("DONE");
     return true;
   } else if (line.startsWith("PACK BEGIN ")) {
@@ -469,6 +482,7 @@ bool sdSerialCommand(const String &line) {
       return true;
     }
     if (region == PACK_CRIES_INDEX) SD_MMC.mkdir("/cries");
+    if (region > PACK_DECOR_BASE) SD_MMC.mkdir(ROOM_ART_DIR);
     char path[28];
     packMarkerPath((uint8_t)region, path, sizeof(path));
     if (SD_MMC.exists(path) && !SD_MMC.remove(path)) {
@@ -497,6 +511,10 @@ bool sdSerialCommand(const String &line) {
     bool present = false;
     if (region == PACK_CRIES_INDEX) {
       present = anyCryOnCard();
+    } else if (region > PACK_DECOR_BASE) {   // fork: the theme's file is there
+      char file[40];
+      snprintf(file, sizeof(file), ROOM_ART_DIR "/%s", FURN_DECOR[region - PACK_DECOR_BASE].file);
+      present = SD_MMC.exists(file);
     } else {
       sdScanRegionArt(false);
       present = (gRegionArt & (1u << region)) != 0;
@@ -515,6 +533,25 @@ bool sdSerialCommand(const String &line) {
     activePackRegion = -1;
     Serial.println(written ? "DONE" : "ERR");
     return true;
+  } else if (line.startsWith("PACK REMOVE ")) {
+    // fork: take a theme's furniture off the card: its file and its marker. What the
+    // player owns stays in the save; the pieces come back with the file. Theme packs
+    // only: a sprite pack is far more to delete and to send again.
+    const int region = line.substring(12).toInt();
+    if (!sdReady || region <= PACK_DECOR_BASE || region >= PACK_DECOR_BASE + FURN_DECORS) {
+      Serial.println("ERR");
+      return true;
+    }
+    char marker[28], file[40];
+    packMarkerPath((uint8_t)region, marker, sizeof(marker));
+    snprintf(file, sizeof(file), ROOM_ART_DIR "/%s", FURN_DECOR[region - PACK_DECOR_BASE].file);
+    bool ok = true;
+    if (SD_MMC.exists(marker)) ok = SD_MMC.remove(marker) && ok;
+    if (SD_MMC.exists(file)) ok = SD_MMC.remove(file) && ok;
+    activePackRegion = -1;
+    sdRoomArtDirty = true;   // the room lets go of it when the loop next looks
+    Serial.println(ok ? "DONE" : "ERR");
+    return true;
   } else if (line == "LS") {
     File dir = SD_MMC.open("/mons");
     if (dir) {
@@ -531,13 +568,18 @@ bool sdSerialCommand(const String &line) {
   return false;
 }
 
-// fork: the room's furniture art (roomart.h), the whole file into PSRAM.
-bool roomArtLoad() {
-  if (!sdReady) { roomArtForget(RA_MISSING); return false; }
-  File f = SD_MMC.open(ROOM_ART_PATH, FILE_READ);
+// fork: the room's furniture art (roomart.h), each pack's whole file into PSRAM.
+// Core's file missing keeps what it has (a card pulled for a moment must not
+// blank the room); a theme's file missing means it was taken off the card, so
+// that theme is let go.
+static bool roomDecorFileLoad(uint8_t d) {
+  char path[40];
+  snprintf(path, sizeof(path), ROOM_ART_DIR "/%s", FURN_DECOR[d].file);
+  File f = SD_MMC.open(path, FILE_READ);
   if (!f || f.isDirectory()) {
     if (f) f.close();
-    if (!roomArtReady()) gRoomArtState = RA_MISSING;
+    if (d == 0) { if (!roomArtReady()) gRoomArtState = RA_MISSING; }
+    else roomDecorForget(d, RA_MISSING);
     return false;
   }
   const size_t n = f.size();
@@ -546,13 +588,21 @@ bool roomArtLoad() {
   f.close();
   if (!whole) {
     free(b);
-    if (!roomArtReady()) gRoomArtState = RA_BAD;
+    if (!roomDecorReady(d)) roomDecorForget(d, RA_BAD);   // unreadable, and nothing good to keep
     return false;
   }
-  const RoomArtState st = roomArtAdopt(b, n);
-  Serial.printf("room art: %s\n", st == RA_READY ? "ready" : st == RA_OLD ? "for another build, resend it" : "damaged");
-  roomPackLoad();   // fork: and the pack pictures, if the card has them
+  const RoomArtState st = roomDecorAdopt(d, b, n);
+  Serial.printf("room art %s: %s\n", FURN_DECOR[d].name,
+                st == RA_READY ? "ready" : st == RA_OLD ? "for another build, resend it" : "damaged");
   return st == RA_READY;
+}
+
+bool roomArtLoad() {
+  if (!sdReady) { roomArtForget(RA_MISSING); return false; }
+  const bool core = roomDecorFileLoad(0);
+  for (uint8_t d = 1; d < FURN_DECORS; d++) roomDecorFileLoad(d);
+  roomPackLoad();   // fork: and the pack pictures, if the card has them
+  return core;
 }
 
 // fork: the optional pack pictures (roomart.h). No file: ours everywhere.

@@ -85,3 +85,4 @@ extern uint32_t sdTransferAt;
 extern uint16_t sdTransferFiles;   // files received in the current transfer
 #define SD_TRANSFER_IDLE_MS 3000
 #define PACK_CRIES_INDEX 99
+#define PACK_DECOR_BASE 100   // fork: a decor pack d (1..) is pack 100 + d; Core's art is not a pack the installer lists
