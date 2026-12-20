@@ -195,6 +195,12 @@ eperdeme; features live on their own branches and are merged in from there.
   the code, destinations and finds are this fork's. The trip lives in a v8
   player checkpoint (108 bytes); older saves load with no trip. `adventure_test`
   pins the rules and `powerloss_test` loads an upstream v6 save.
+- **A grace period after a trip** (2026-12-19): a trip is paid for in energy up front and
+  cannot be rested through (the creature is away, so it cannot go to bed), so it could come
+  home at 0 and be marked down for it within minutes. No care mistake is counted while it
+  is away (as before) or for the first `TRIP_GRACE_MIN` (30) awake minutes after it is home,
+  nor when it came home while the board was off; after that the ordinary rule is back, so a
+  worn-out creature that is left alone is still marked down. `adventure_test` pins it.
 - **The bag is a page** on the swipe row, between Trainer and Party (it left
   the menu). Each item shows its picture (pokesprite's item sprites, via
   `tools/gen_item_icons.py`), name and count. Tapping one opens a card with

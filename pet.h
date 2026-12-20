@@ -108,6 +108,10 @@ enum : uint8_t { SLEEP_NONE = 0, SLEEP_AUTO, SLEEP_PLAYER };
 // allowance actions draw on. Needs drain 4x slower asleep and settle at 30-45
 // overnight, so a creature cared for and put down earns through a nap, a night
 // is worth about 1.5, and one left awake and ignored earns nothing.
+// fork (2026-12-19): a trip is paid for in energy up front and cannot be rested through, so a
+// creature that comes home worn out must not be marked down for it before the player can
+// put it to bed: no care mistake is counted until this many awake minutes after it is back.
+#define TRIP_GRACE_MIN 30
 #define BOND_CALM_MIN 50
 #define BOND_CALM_TICKS 60
 #define BOND_CALM_DAILY 10
@@ -378,6 +382,7 @@ public:
   uint32_t lastCareDay = 0;
   // vinculo (del bicho: sube lento con cuidado, se resetea al nacer otro)
   uint8_t bond = 0;
+  uint8_t tripGrace = 0;    // awake minutes left in which a care mistake is not counted (TRIP_GRACE_MIN); not saved
   char nick[12] = "";    // apodo (vacio = nombre de especie)
   // medallas: del individuo + contador acumulado entre todas las crianzas
   uint16_t medals = 0, totalMedals = 0;

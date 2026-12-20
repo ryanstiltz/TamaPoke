@@ -354,6 +354,52 @@ int main(){
     }
   }
 
+  // --- fork (2026-12-19): a creature just back from a trip is not marked down for the energy
+  // the trip cost it. Nothing counts while it is away, and nothing for TRIP_GRACE_MIN awake
+  // minutes after it is home; after that the rule is the ordinary one.
+  {
+    Pet p; p.begin(); p.dbgHatchAs(25, false); p.sleeping = false; p.setClock(NOW);
+    while (p.hasLearnOffer()) p.declineLearn();
+    p.fullness = p.joy = p.hygiene = 90;
+    p.energy = 5;
+    const uint8_t base = p.careMistakes;
+    p.dbgTick();
+    ck(p.careMistakes == base + 1, "at home, energy 5: a care mistake (the ordinary rule)");
+
+    p.energy = 0;
+    p.advAway = true;
+    for (int i = 0; i < 5; i++) p.dbgTick();
+    ck(p.careMistakes == base + 1 && p.tripGrace == TRIP_GRACE_MIN, "away on a trip at energy 0: nothing counted, and the grace is set");
+
+    p.advAway = false;
+    for (int i = 0; i < TRIP_GRACE_MIN - 1; i++) { p.energy = 0; p.fullness = p.joy = p.hygiene = 90; p.dbgTick(); }
+    ck(p.careMistakes == base + 1, "home again, still worn out: no mistake through the first 29 minutes");
+
+    // the ordinary rule is back after the grace (a fresh creature, so the first one's hour-long cooldown is not in the way)
+    Pet r; r.begin(); r.dbgHatchAs(25, false); r.sleeping = false; r.setClock(NOW);
+    while (r.hasLearnOffer()) r.declineLearn();
+    r.fullness = r.joy = r.hygiene = 90; r.energy = 0;
+    r.advAway = true; r.dbgTick(); r.advAway = false;
+    const uint8_t rb = r.careMistakes;
+    for (int i = 0; i < TRIP_GRACE_MIN - 1; i++) { r.energy = 0; r.fullness = r.joy = r.hygiene = 90; r.dbgTick(); }
+    const bool quiet = r.careMistakes == rb;
+    r.energy = 0; r.fullness = r.joy = r.hygiene = 90;
+    r.dbgTick();
+    ck(quiet && r.careMistakes == rb + 1, "then, a worn-out creature left alone is marked down as ever");
+
+    // rested in time: no mistake at all
+    Pet q; q.begin(); q.dbgHatchAs(25, false); q.sleeping = false; q.setClock(NOW);
+    while (q.hasLearnOffer()) q.declineLearn();
+    q.fullness = q.joy = q.hygiene = 90; q.energy = 0;
+    q.advAway = true; q.dbgTick(); q.advAway = false;
+    const uint8_t qb = q.careMistakes;
+    q.sleeping = true;
+    for (int i = 0; i < 15; i++) q.dbgTick();   // put to bed: energy comes back
+    q.sleeping = false;
+    for (int i = 0; i < 60; i++) { q.fullness = q.joy = q.hygiene = 90; q.dbgTick(); }
+    ck(q.careMistakes == qb && q.energy > 10, "put to bed on getting home: no mistake, ever");
+  }
+
   printf(bad ? "FAILURES: %d\n" : "all good\n", bad);
   return bad ? 1 : 0;
 }

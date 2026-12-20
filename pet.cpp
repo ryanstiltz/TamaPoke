@@ -738,6 +738,7 @@ void Pet::syncClock(uint32_t nowEpoch) {
     if (!buffSoap) hygiene = dropTo(hygiene, 1, 15);
     if (!buffOran || liveMinutes % 2 == 0) joy = dropTo(joy, 1, 15);
   }
+  if (tripMins) tripGrace = TRIP_GRACE_MIN;   // fork: it came home while the board was off
   if (!isEgg()) {
     if (!sleeping) {  // durmiendo no ensucia
       const uint32_t home = mins - tripMins;   // fork: no mess made out on a trip
@@ -912,6 +913,7 @@ void Pet::tick() {
   if (!frozen) realAgeMin++;
 
   if (advAway) {   // fork: out on an Adventure (see tripMinute)
+    tripGrace = TRIP_GRACE_MIN;   // and some time at home after it, whatever state it comes back in
     if (level() != lvlBefore) sfxPlay(SFX_LEVEL);
     tripMinute();
     checkMedals();
@@ -970,7 +972,8 @@ void Pet::tick() {
   // Descuido: dejar una estadistica por los suelos cuenta como error de
   // cuidado (con enfriamiento para no contar el mismo descuido cada minuto)
   if (mistakeCooldown > 0) mistakeCooldown--;
-  if (lowestStat() <= 10 && mistakeCooldown == 0) {
+  if (tripGrace > 0) tripGrace--;   // fork: just back from a trip: time to put it to bed first
+  if (tripGrace == 0 && lowestStat() <= 10 && mistakeCooldown == 0) {
     careMistakes++;
     mistakeCooldown = 60;
     if (bond > 1) bond--;  // el descuido enfria el vinculo, pero sin arrasarlo:
