@@ -61,7 +61,7 @@
              slotted button is the only element whose click can reach it -- clicking
              the host does nothing at all. check_installer.py refuses a build that
              loses it, and installer.js says why at length. -->
-        <esp-web-install-button id="flash-button" manifest="manifest.json?v=541f343d4e9fdd3a">
+        <esp-web-install-button id="flash-button" manifest="manifest.json?v=ee80206ac5410cfb">
           <button class="button button-secondary" id="flash-activate" slot="activate">
             <i data-lucide="cpu" aria-hidden="true"></i>
             <span>Install firmware</span>
@@ -130,6 +130,7 @@
         </div>
       </div>
 
+      <p class="muted">Furniture themes are optional. Leave one off the card and none of its furniture is offered, found or drawn in the room; what you own stays in your save, and the pieces come back when you install it again.</p>
       <div class="region-grid" id="regions" aria-live="polite"></div>
 
       <div class="deploy-bar">
@@ -239,6 +240,6 @@
        this package, and check_installer.py reads the copy that ships. -->
   <script type="module" src="vendor/esp-web-tools-10.4.0/install-button.js"></script>
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
-  <script type="module" src="installer.js?v=96fbb1b37a00eb33"></script>
+  <script type="module" src="installer.js?v=1e93eecbbdcc7884"></script>
 </body>
 </html>

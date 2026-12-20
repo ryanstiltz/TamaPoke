@@ -100,6 +100,19 @@ int main() {
   ck(exploreRegion == 2, "the selector skips a region whose pack is missing");
 
   gRegionArt = 0xFFFF;
+  {   // fork: Explore fights with the whole team, whatever the gym picker last chose
+    extern uint16_t squadMask;
+    extern uint8_t btlSquadN;
+    extern bool battleOpen;
+    PartyMon a = pet.toPartyMon(), b = pet.toPartyMon();
+    party.slots[0] = a; party.slots[1] = b;
+    const uint16_t keep = squadMask;
+    squadMask = 1;   // the picker left only the pet chosen
+    ck(startWildBattle(1, false) && btlSquadN == 3, "Explore sends the pet and the whole party, not the gym team");
+    battleOpen = false;
+    squadMask = keep;
+    party.slots[0] = PartyMon(); party.slots[1] = PartyMon();
+  }
   ck(startWildBattle(1, false), "an installed selected region starts an encounter");
   ck(wildDex >= REGIONS[1].lo && wildDex <= REGIONS[1].hi,
      "the encounter comes from the selected region, not the egg region");
@@ -122,27 +135,29 @@ int main() {
   {
     rpickPage = 0;
     const int rx = uiRegionRowX();
+    extern bool gymOpen, gymPick; extern uint8_t gymRegion; int uiGymEnterY();
+    // the gym chooser is one region at a time now (arrows); the badge is the way in
+    auto enter = [&](uint8_t region) {
+      extern bool battleOpen; exploreOpen = false; battleOpen = false;
+      gymOpen = true; gymPick = true; gymRegion = region;
+      onTap((int16_t)233, (int16_t)uiGymEnterY());
+      const bool in = gymOpen && !gymPick;
+      gymOpen = false; gymPick = false;
+      return in;
+    };
     gRegionArt = 0xFFFF;                       // every pack present
-    int allOpen = 0;
-    for (int row = 0; row < uiRegionRowsPerPage(); row++)
-      if (regionPickTap((int16_t)rx, (int16_t)uiRegionRowCenterY(row), RP_FOR_GYMS) == row)
-        allOpen++;
-    ck(allOpen == uiRegionRowsPerPage(),
-       "with every pack installed, every gym ladder on the page is selectable");
+    ck(enter(0) && enter(1) && enter(2), "with every pack installed, every gym ladder is enterable");
 
     gRegionArt = 1u << 0;                      // KANTO only
-    ck(regionPickTap((int16_t)rx, (int16_t)uiRegionRowCenterY(0), RP_FOR_GYMS) == 0,
-       "with only Kanto installed, Kanto's ladder is still selectable");
-    ck(regionPickTap((int16_t)rx, (int16_t)uiRegionRowCenterY(1), RP_FOR_GYMS) < 0,
-       "but a ladder whose sprite pack is missing is refused, not entered");
+    ck(enter(0), "with only Kanto installed, Kanto's ladder is still enterable");
+    ck(!enter(1), "but a ladder whose sprite pack is missing is refused, not entered");
     ck(regionPickTap((int16_t)rx, (int16_t)uiRegionRowCenterY(1), RP_FOR_DEX) < 0,
        "exactly as the Pokedex already refused it");
 
     // AND IT FAILS SAFE. gRegionArt defaults to all-set, so a board with no card
     // at all behaves as it always did rather than losing every gym.
     gRegionArt = 0xFFFF;
-    ck(regionPickTap((int16_t)rx, (int16_t)uiRegionRowCenterY(1), RP_FOR_GYMS) == 1,
-       "and putting the packs back makes them selectable again");
+    ck(enter(1), "and putting the packs back makes them enterable again");
   }
 
   printf("%s\n", bad ? "FAILURES" : "all good");

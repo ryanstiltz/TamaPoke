@@ -9,14 +9,14 @@
 // seven cannot live in the table. Generated from EEVEE_BRANCHES in
 // dex_data.py, which is also what marks all eight evolution-only.
 #define EEVEE_EVO_COUNT 8
-static const int16_t EEVEE_EVOS[EEVEE_EVO_COUNT] = { 134, 135, 136, 196, 197, 470, 471, 700 };
+inline const int16_t EEVEE_EVOS[EEVEE_EVO_COUNT] = { 134, 135, 136, 196, 197, 470, 471, 700 };
 
 // All species with multiple possible evolutions, including Eevee.
 // The first target matches DEX_TBL[from].evolvesTo.
 #define EVO_BRANCH_MAX 8
 struct EvoBranch { int16_t from; uint8_t count; int16_t to[EVO_BRANCH_MAX]; };
 #define EVO_BRANCH_COUNT 19
-static const EvoBranch EVO_BRANCHES[EVO_BRANCH_COUNT] = {
+inline const EvoBranch EVO_BRANCHES[EVO_BRANCH_COUNT] = {
   { 44, 2, { 45, 182 } },
   { 52, 2, { 53, 863 } },
   { 61, 2, { 62, 186 } },
@@ -49,7 +49,7 @@ enum PkType : uint8_t {
 // Type chart in TENTHS (0 immune, 5 not-very, 10 neutral, 20 super).
 // Multiplying the two defender columns gives a percentage directly:
 // 20*20 = 400 (4x), 10*10 = 100 (1x), 5*10 = 50 (0.5x).
-static const uint8_t TYPE_FX[TYPE_COUNT][TYPE_COUNT] = {
+inline const uint8_t TYPE_FX[TYPE_COUNT][TYPE_COUNT] = {
   { 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10,  5,  0, 10, 10,  5, 10 },  // normal
   { 10,  5,  5, 10, 20, 20, 10, 10, 10, 10, 10, 20,  5, 10,  5, 10, 20, 10 },  // fire
   { 10, 20,  5, 10,  5, 10, 10, 10, 20, 10, 10, 10, 20, 10,  5, 10, 10, 10 },  // water
@@ -86,7 +86,7 @@ struct DexEntry {
   uint8_t type1, type2;  // current typing; type2 = T_NONE if single-typed
 };
 
-static const DexEntry DEX_TBL[DEX_COUNT + 1] = {
+inline const DexEntry DEX_TBL[DEX_COUNT + 1] = {
   { "?", 0, 0, 0, 0x2946, 50, 50, 50, 50, 50, 50, 0 },  // 0: sin usar
   { "BULBASAUR", 2, 16, R_RARO, 0x3C49, 45, 49, 49, 45, 65, 65, 2, T_GRASS, T_POISON },  // 1 grass/poison
   { "IVYSAUR", 3, 32, R_EVO, 0x3C49, 60, 62, 63, 60, 80, 80, 2, T_GRASS, T_POISON },  // 2 grass/poison
@@ -1116,7 +1116,7 @@ static const DexEntry DEX_TBL[DEX_COUNT + 1] = {
 };
 
 // el primer huevo de la partida: iniciales clasicos
-static const int16_t CLASSIC_DEX[] = { 1, 4, 7, 25, 133 };
+inline const int16_t CLASSIC_DEX[] = { 1, 4, 7, 25, 133 };
 #define NUM_CLASSIC_DEX 5
 
 // Which generation an egg may come from. A region is decided by the BASE
@@ -1127,19 +1127,19 @@ struct RegionInfo {
   const int16_t *starters;
   uint8_t starterCount;
 };
-static const int16_t REGION_START_KANTO[] = { 1, 4, 7, 25, 133 };
-static const int16_t REGION_START_JOHTO[] = { 152, 155, 158 };
-static const int16_t REGION_START_HOENN[] = { 252, 255, 258 };
-static const int16_t REGION_START_SINNOH[] = { 387, 390, 393 };
-static const int16_t REGION_START_UNOVA[] = { 495, 498, 501 };
-static const int16_t REGION_START_KALOS[] = { 650, 653, 656 };
-static const int16_t REGION_START_ALOLA[] = { 722, 725, 728 };
-static const int16_t REGION_START_GALAR[] = { 810, 813, 816 };
-static const int16_t REGION_START_PALDEA[] = { 906, 909, 912 };
-static const int16_t REGION_START_ALL[] = { 1, 4, 7, 25, 133, 152, 155, 158, 252, 255, 258, 387, 390, 393, 495, 498, 501, 650, 653, 656, 722, 725, 728, 810, 813, 816, 906, 909, 912 };
+inline const int16_t REGION_START_KANTO[] = { 1, 4, 7, 25, 133 };
+inline const int16_t REGION_START_JOHTO[] = { 152, 155, 158 };
+inline const int16_t REGION_START_HOENN[] = { 252, 255, 258 };
+inline const int16_t REGION_START_SINNOH[] = { 387, 390, 393 };
+inline const int16_t REGION_START_UNOVA[] = { 495, 498, 501 };
+inline const int16_t REGION_START_KALOS[] = { 650, 653, 656 };
+inline const int16_t REGION_START_ALOLA[] = { 722, 725, 728 };
+inline const int16_t REGION_START_GALAR[] = { 810, 813, 816 };
+inline const int16_t REGION_START_PALDEA[] = { 906, 909, 912 };
+inline const int16_t REGION_START_ALL[] = { 1, 4, 7, 25, 133, 152, 155, 158, 252, 255, 258, 387, 390, 393, 495, 498, 501, 650, 653, 656, 722, 725, 728, 810, 813, 816, 906, 909, 912 };
 #define REGION_COUNT 10
 #define REGION_ALL 9
-static const RegionInfo REGIONS[REGION_COUNT] = {
+inline const RegionInfo REGIONS[REGION_COUNT] = {
   { "KANTO", 1, 151, REGION_START_KANTO, 5 },
   { "JOHTO", 152, 251, REGION_START_JOHTO, 3 },
   { "HOENN", 252, 386, REGION_START_HOENN, 3 },

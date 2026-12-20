@@ -36,6 +36,7 @@ extern Arduino_CO5300 *panel;
 extern Arduino_Canvas *gfx;
 extern uint8_t dimStage;
 extern uint32_t lastInteract;
+extern bool gStandbyClock;
 
 static int bad = 0;
 static void ck(bool ok, const char *w) {
@@ -86,7 +87,9 @@ int main() {
   ck(lowest == awake, "tapping never dips the panel below its awake brightness");
   ck(dimStage == 0, "and leaves dimStage at 0");
 
-  // Confirm the dimming ladder itself still works.
+  // Confirm the dimming ladder itself still works. The emulator is on USB, where
+  // the standby clock (standby_test) would take over the idle screen: off here.
+  gStandbyClock = false;
   lastInteract = millis() - 100000;
   pump(2);
   ck(dimStage == 1 && panel->brightness < awake, "100 s idle still enters dimStage 1");
@@ -103,6 +106,26 @@ int main() {
   lastInteract = 0xFFFFFFF0u;
   updateBrightness(50);
   ck(dimStage == 0 && panel->brightness == awake, "millis() 32-bit rollover stays undimmed");
+
+  // A sleeping creature dims the screen, but only once it has been left alone a short while,
+  // and a touch brings the normal brightness back (settings are readable while it sleeps).
+  pet.sleeping = true;
+  lastInteract = millis();
+  pump(2);
+  ck(panel->brightness == awake, "just put to sleep, just touched: the screen is not dimmed");
+  lastInteract = millis() - 10000;
+  pump(2);
+  ck(panel->brightness == awake, "ten seconds on: still at full brightness to read a page");
+  lastInteract = millis() - 25000;
+  pump(2);
+  ck(dimStage == 0 && panel->brightness == 25, "left alone 25 s while it sleeps: dimmed (far sooner than awake's 90 s)");
+  g_touchX = 60; g_touchY = 220; g_touchDown = true; emuFireInterrupt(); pump(3);
+  g_touchDown = false; emuFireInterrupt(); pump(3);
+  ck(panel->brightness == awake, "a touch brings it straight back");
+  lastInteract = millis() - 100000;
+  pump(2);
+  ck(panel->brightness == 10, "and left longer it goes dimmer still, as before");
+  pet.sleeping = false;
 
   printf("%s\n", bad ? "FAILURES" : "all good");
   return bad ? 1 : 0;

@@ -1,6 +1,6 @@
 import {
   verifyBackup, describeBackup, sendBackup, saveSummary, backupFileName,
-} from './savefile.js?v=32f23b9e12500bd2';
+} from './savefile.js?v=c6168d7ae1350cdd';
 import {
   parsePak, verifyPak, packIsCurrent, probeSum, installFile,
   parseCryPak, validateCryBlob, normalizeCryFileName,
@@ -10,6 +10,7 @@ const byId = (id) => document.getElementById(id);
 const enc = new TextEncoder();
 const MB = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
 const titleCase = (value) => value.charAt(0).toUpperCase() + value.slice(1);
+const KB = (bytes) => `${Math.max(1, Math.round(bytes / 1024))} KB`;   // a furniture pack is small
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const sentence = (text) => `${String(text).replace(/[.\s]+$/, '')}.`;
 const PACK_QUERY_TIMEOUT_MS = 20000;
@@ -384,10 +385,26 @@ async function loadPacks() {
       };
       totalBytes += c.bytes;
     }
+    // Fork: the room's furniture, one pack per theme (tools/gen_room_art.py). Optional:
+    // leave one off the card and none of its furniture is offered, found or drawn.
+    const decor = catalogue.decor || {};
+    for (const [name, meta] of Object.entries(decor)) {
+      packs[`decor-${name}`] = {
+        ...meta,
+        title: `Furniture: ${titleCase(name)}`,
+        file: meta.file || `decor-${name}.pak`,
+        sprites: meta.files,
+        isCries: false,
+        isDecor: true,
+      };
+      totalBytes += meta.bytes;
+    }
+    const decorCount = Object.keys(decor).length;
+    const decorNote = decorCount ? ` + ${decorCount} furniture themes` : '';
     renderPacks();
     byId('catalogue-summary').textContent = catalogue.cries
-      ? `${regionCount} regions + Pokemon Cries, ${MB(totalBytes)} total.`
-      : `${regionCount} published region${regionCount === 1 ? '' : 's'}, ${MB(totalBytes)} total.`;
+      ? `${regionCount} regions + Pokemon Cries${decorNote}, ${MB(totalBytes)} total.`
+      : `${regionCount} published region${regionCount === 1 ? '' : 's'}${decorNote}, ${MB(totalBytes)} total.`;
   } catch (error) {
     byId('regions').innerHTML = '<p class="muted">The pack catalogue could not be loaded.</p>';
     byId('catalogue-summary').textContent = error.message;
@@ -413,18 +430,46 @@ function renderPacks() {
         <span class="choice-control" aria-hidden="true"></span>
         <span class="option-copy">
           <span class="option-title"><span>${labelName}</span><span class="pack-state">Not checked</span></span>
-          <p>${meta.sprites} files / ${MB(meta.bytes)}</p>
+          <p>${meta.isDecor ? `${meta.pieces} pieces / ${KB(meta.bytes)}` : `${meta.sprites} files / ${MB(meta.bytes)}`}</p>
           <span class="pack-version">web ${meta.crc32}</span>
         </span>
-      </label>`;
+      </label>
+      ${meta.isDecor ? '<button type="button" class="button button-quiet button-small pack-remove" hidden disabled>Remove from card</button>' : ''}`;
     const input = option.querySelector('input');
     input.addEventListener('change', () => {
       option.classList.toggle('selected', input.checked);
       refreshSelection();
     });
+    const remove = option.querySelector('.pack-remove');
+    if (remove) remove.addEventListener('click', () => void removeDecor(region, meta));
     host.append(option);
   }
   syncControls();
+}
+
+// Fork: take a furniture theme off the card (its file and its version marker). The
+// save keeps what the player owns; the pieces come back when the pack does.
+async function removeDecor(region, meta) {
+  if (!writer || busy) return;
+  const name = meta.title || titleCase(region);
+  if (!window.confirm(`Remove ${name} from the card?\n\nWhat you own stays in your save, and the pieces return if you install this pack again.`)) return;
+  setBusy(true);
+  clearStatus('pack');
+  try {
+    if (!await expectDone(`PACK REMOVE ${meta.index}`)) {
+      throw new Error('the board refused (it needs firmware 5.2 or newer)');
+    }
+    verifiedPacks.delete(meta.index);   // or the marker would be "restored" for a file that is gone
+    log(`${name} removed from the card.`);
+    await queryInstalledPacks();
+    setStatus('pack', 'ok', `${name} removed. What you own is kept; the pieces return if you install it again.`);
+  } catch (error) {
+    log(`${name} was not removed: ${error.message}`);
+    setStatus('pack', 'error', sentence(`${name} was not removed: ${error.message}`));
+  } finally {
+    updatePackStatuses();
+    setBusy(false);
+  }
 }
 
 function emitLine(line) {
@@ -618,6 +663,7 @@ function syncControls() {
   byId('files-button').disabled = busy || !connected;
   byId('cry-pack-button').disabled = busy || !connected;
   for (const input of document.querySelectorAll('[data-region]')) input.disabled = busy || !connected;
+  for (const button of document.querySelectorAll('.pack-remove')) button.disabled = busy || !connected;
   for (const button of document.querySelectorAll('.status button')) button.disabled = busy;
   refreshSelection();
 }
@@ -628,6 +674,14 @@ function statusFor(meta) {
   if (!sdAvailable) return { text: 'No SD card', kind: 'update', needed: false };
   if (meta.isCries && !installedPacks.has(meta.index)) {
     return { text: 'Optional pack', kind: 'update', needed: false };
+  }
+  if (meta.isDecor) {   // fork: a theme is the player's choice, never "needed"
+    if (!installedPacks.has(meta.index)) return { text: 'Needs firmware 5.2', kind: 'update', needed: false };
+    const have = installedPacks.get(meta.index);
+    if (packIsCurrent(meta, have)) return { text: 'Installed', kind: 'current', needed: false };
+    if (have === 'legacy') return { text: 'Installed / unversioned', kind: 'update', needed: false };
+    if (/^[0-9a-f]{8}$/.test(have)) return { text: 'Update available', kind: 'update', needed: true };
+    return { text: 'Not installed', kind: 'missing', needed: false };
   }
   const installed = installedPacks.get(meta.index) || 'missing';
   if (packIsCurrent(meta, installed)) return { text: 'Current', kind: 'current', needed: false };
@@ -644,6 +698,8 @@ function updatePackStatuses() {
     const badge = option.querySelector('.pack-state');
     badge.textContent = status.text;
     badge.className = `pack-state ${status.kind}`.trim();
+    const remove = option.querySelector('.pack-remove');   // fork: only a theme that is on the card
+    if (remove) remove.hidden = !(meta.isDecor && installedPacks.has(meta.index) && installedPacks.get(meta.index) !== 'missing');
     option.dataset.current = String(status.kind === 'current');
     option.dataset.needed = String(status.needed);
     if (!status.needed) {
@@ -923,7 +979,7 @@ function batchDetail(batch) {
 
 async function sendRegion(region, meta, buffer, batch, where) {
   const name = meta.title || titleCase(region);
-  const items = meta.isCries ? parseCryPak(buffer) : parsePak(buffer);
+  const items = meta.isCries ? parseCryPak(buffer) : parsePak(buffer);   // a theme's is the same bundle: one file, room/decor-<name>.bin
   const useMarker = packProtocol && (!meta.isCries || installedPacks.has(meta.index));
   log(`${name} verified (${meta.crc32}); ${items.length} files ready.`);
   if (useMarker && !await expectDone(`PACK BEGIN ${meta.index}`)) {
@@ -933,7 +989,7 @@ async function sendRegion(region, meta, buffer, batch, where) {
   batch.since = performance.now();
   try {
     for (const item of items) {
-      const label = `${where} \u00b7 ${item.name.replace(/^(?:mons|cries)\//, '')}`;
+      const label = `${where} \u00b7 ${item.name.replace(/^(?:mons|cries|room)\//, '')}`;
       const started = performance.now();
       const result = await installFile(packIo, item, {
         sums: Boolean(sumSupported),
@@ -967,6 +1023,26 @@ async function sendRegion(region, meta, buffer, batch, where) {
   log(`${name} is installed${checked}${already}.`);
 }
 
+// Fork: the room's furniture pictures live on the card (room/furniture.bin), so
+// they go with whichever packs are installed: skipped when the card already has
+// this copy, sent and read back when not. Firmware with no room (upstream)
+// cannot write it; that is logged, and is not the install failing.
+async function installRoomArt() {
+  try {
+    const response = await fetch('room-art.bin', { cache: 'no-cache' });
+    if (!response.ok) return;
+    const data = new Uint8Array(await response.arrayBuffer());
+    showProgress('Room art', 0);
+    const result = await installFile(packIo, { name: 'room/furniture.bin', data }, {
+      sums: Boolean(sumSupported),
+      onProgress: (bytes) => showProgress('Room art', bytes / data.length, MB(bytes)),
+    });
+    log(result === 'skipped' ? 'Room art: already on the card.' : 'Room art: installed on the card.');
+  } catch (error) {
+    log(`Room art was not installed: ${error.message}`);
+  }
+}
+
 async function installRegions(selected) {
   if (!selected.length || !writer) return;
   setBusy(true);
@@ -994,6 +1070,7 @@ async function installRegions(selected) {
       await sendRegion(region, meta, buffer, batch, where);
       completed++;
     }
+    await installRoomArt();
     showProgress('Install complete', 1, MB(batch.total));
     if (batch.sent >= 4 * 1048576) measuredRate = batch.sent / (batch.sentMs / 1000);
     if (packProtocol) {
@@ -1503,7 +1580,7 @@ byId('files').addEventListener('change', async (event) => {
   try {
     if (packProtocol) {
       for (const [, meta] of sortedPacks()) {
-        if (!meta.isCries) await expectDone(`PACK BEGIN ${meta.index}`);
+        if (!meta.isCries && !meta.isDecor) await expectDone(`PACK BEGIN ${meta.index}`);
       }
     }
     if (sumSupported === null) sumSupported = await probeSum(packIo);

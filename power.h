@@ -94,3 +94,19 @@ inline uint32_t lightSleepMs(const PowerCtx &c) {
 inline uint32_t powerCacheMs(const PowerCtx &c) {
   return (c.screenOff || dimStageFor(c.idleMs) == DIM_OFF) ? 10000 : 2000;
 }
+
+// Fork (ryanstiltz): the PWR button's clicks. A click acts at once (the next
+// page, or waking the screen); a second click within PWR_DOUBLE_MS makes it a
+// double-click (screen off). Acting on the first click rather than waiting to
+// see whether a second follows is what keeps paging from feeling laggy; the
+// double undoes the first click's page before switching off.
+#define PWR_DOUBLE_MS 450
+enum : uint8_t { PWR_NONE = 0, PWR_SINGLE, PWR_DOUBLE };
+struct PwrClicks { uint32_t lastAt = 0; bool armed = false; };
+inline uint8_t pwrClassify(PwrClicks &c, uint32_t now, bool clicked) {
+  if (!clicked) return PWR_NONE;
+  if (c.armed && now - c.lastAt <= PWR_DOUBLE_MS) { c.armed = false; return PWR_DOUBLE; }
+  c.armed = true;
+  c.lastAt = now;
+  return PWR_SINGLE;
+}

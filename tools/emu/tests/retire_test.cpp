@@ -315,6 +315,80 @@ int main(){
   }
 #endif
 
+  // --- an evolution the card cannot show is no evolution at all: FARFETCHD
+  // "evolves" into SIRFETCHD, a GALAR species, so on a card without that pack it
+  // stayed un-final forever -- level 100 and never offered its farewell.
+  {
+    Pet p; p.begin();
+    p.dbgHatchAs(83, false);
+    p.ageMinutes = 99UL * MINUTES_PER_LEVEL;
+    p.fullness = p.joy = p.energy = p.hygiene = 100; p.sleeping = false;
+    gRegionArt = (uint16_t)(0x3FF & ~(1u << 7));   // every pack but GALAR
+    ck(!p.canEvolveNow(), "FARFETCHD with no GALAR pack cannot evolve into SIRFETCHD");
+    ck(p.isFinalForm() && p.canFarewellNow(), "so it is final, and its farewell is offered");
+#ifdef TAMA_NATIVE_TEST
+    delay(61000); p.update(millis());
+#else
+    gNow += 61000; p.update(gNow);          // a minute's tick awards medals
+#endif
+    ck((p.medals & MED_FINAL) != 0, "and it earns the FINAL FORM medal");
+    gRegionArt = 0xFFFF;
+    ck(!p.isFinalForm() && p.canEvolveNow(), "with GALAR on the card it can evolve");
+    ck(p.canFarewellNow(), "and the goodbye is offered all the same: declining evolution is allowed");
+    p.declineEvolve();
+    ck(p.canFarewellNow() && p.wantFarewellButton(), "a creature kept from evolving still gets its goodbye button");
+  }
+  // --- not before the farewell level, evolved or not
+  {
+    Pet p; p.begin();
+    p.dbgHatchAs(1, false);                       // BULBASAUR, could have evolved twice
+    p.ageMinutes = (uint32_t)(gFarewellLevel - 2) * MINUTES_PER_LEVEL;
+    p.fullness = p.joy = p.energy = p.hygiene = 100; p.sleeping = false;
+    ck(!p.canFarewellNow(), "an unevolved creature one level short is not offered a goodbye");
+    p.ageMinutes += MINUTES_PER_LEVEL;
+    ck(p.canFarewellNow(), "at the farewell level it is, still unevolved");
+  }
+
+  // --- dolls (fork): only a farewell earns them, and it earns the whole line
+  {
+    Pet p; Party q; p.begin(); q.begin();
+    for (int i = 0; i < PARTY_SLOTS; i++) q.releaseAt(i);
+    memset(p.dexDoll, 0, sizeof(p.dexDoll)); p.saveDolls();
+    young(p, 4, 21);
+    p.startRetire(); finish(p, q);
+    ck(!p.hasDoll(4) && !p.hasDoll(5) && !p.hasDoll(6) && !p.takeDollNews(nullptr),
+       "an early retire earns no dolls");
+    p.dbgHatchAs(6, false);
+    p.ageMinutes = FAREWELL_AGE_MIN + 60;
+    p.fullness=p.joy=p.energy=p.hygiene=100; p.sleeping = false;
+    p.startFarewell(); finish(p, q);
+    int16_t named = 0;
+    const uint16_t n = p.takeDollNews(&named);
+    ck(p.hasDoll(4) && p.hasDoll(5) && p.hasDoll(6), "a farewell gives the dolls of its whole line");
+    ck(n == 3 && named == 6, "and the banner hears of three, named for the one that left");
+    ck(!p.takeDollNews(nullptr), "once");
+    { Pet r; r.begin(); ck(r.dollsKnown && r.hasDoll(5), "they survive a reboot"); }
+    // a wild one caught past the farewell level, activated and retired: its
+    // farewell was spent before it was ever raised
+    PartyMon g; g.dex = 94; g.level = 94; g.stateVersion = 2; g.ageMinutes = 93UL * MINUTES_PER_LEVEL;
+    g.berryKnown = PM_FAREWELL; g.fullness = g.joy = g.energy = g.hygiene = 100;
+    p.switchTo(g); p.sleeping = false;
+    p.startRetire(); finish(p, q);
+    ck(!p.hasDoll(92) && !p.hasDoll(94) && !p.takeDollNews(nullptr), "a farewell spent before it was raised earns none");
+    // a wild one caught YOUNG and raised all the way to a real farewell: a
+    // farewell, blessed egg and all, but dolls are for creatures from your eggs
+    PartyMon w; w.dex = 129; w.level = 5; w.stateVersion = 2; w.ageMinutes = 4UL * MINUTES_PER_LEVEL;
+    w.origin = ORIGIN_SIG_WILD; w.originChk = (uint8_t)~ORIGIN_SIG_WILD;
+    w.fullness = w.joy = w.energy = w.hygiene = 100;
+    p.switchTo(w); p.sleeping = false;
+    ck(!p.hatchedLine(), "a capture stays a capture once it is the live creature");
+    p.ageMinutes = FAREWELL_AGE_MIN + 60;
+    ck(p.canFarewellNow(), "raised to the farewell level, it is offered its farewell");
+    p.startFarewell(); finish(p, q);
+    ck(p.lastEnd == CER_FAREWELL, "and it is a real farewell");
+    ck(!p.hasDoll(129) && !p.hasDoll(130) && !p.takeDollNews(nullptr), "but a wild catch earns no dolls");
+  }
+
   printf("%s\n", bad?"FAILURES":"all good");
   return bad?1:0;
 }

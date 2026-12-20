@@ -36,13 +36,20 @@ void setup();
 void loop();
 extern Pet pet;   // defined in the sketch
 extern bool trainOpen, sackOpen, gameOpen, menuOpen, cardOpen, movePickOpen, spdOpen;
-extern bool memoOpen;
+extern bool fishOpen;
 extern bool bagOpen, playerOpen;
 int uiMenuRowCenterY(int i);
 // The training menu's geometry, read from the firmware rather than restated here.
-int uiTrainRowTop(int i);
-int uiTrainRowH();
+void uiTrainTileRect(int i, int *x, int *y, int *w, int *h);
+void uiTrainNavRect(int dir, int *x, int *y, int *w, int *h);
+int uiTrainPageOf(int i);
+extern uint8_t trainPage;
+void onSwipe(int dir);
+extern bool tiltOpen, rhyOpen, seqOpen, braceOpen, sumoOpen, strikeOpen, catchOpen, balOpen;
 int uiBagRowCenterY(int i);
+int uiBagUseCenterY();
+void onSwipe(int dir);
+extern ItemKey bagInfo;
 extern uint8_t movePickSlot, movePickPage;
 extern bool battleOpen, btlOver, btlWon;
 extern Combatant btlYou, btlFoe;
@@ -168,17 +175,34 @@ int main(int argc, char **argv) {
   // of reading it, which is the shape CLAUDE.md warns about and exactly why
   // uiMenuRowCenterY() a few lines down exists at all.
   {
-    const int mid = uiTrainRowH() / 2;
+    // Fork: eleven games over four pages (bag, react and ball are off the menu),
+    // reached with the right arrow from page one, each row asked for its
+    // rectangle. In TrainGame order.
     struct Route { int row; bool *flag; const char *what; };
     const Route route[] = {
-      { 0, &sackOpen, "STRENGTH routes to the punching bag" },
-      { 1, &spdOpen,  "SPEED routes to the reaction test" },
-      { 2, &gameOpen, "DEFENCE routes to the ball game" },
-      { 3, &memoOpen, "TYPES routes to the type quiz" },
+      { 0, &tiltOpen, "TILT routes to the tilt game" },
+      { 1, &sumoOpen, "SUMO routes to the sumo game" },
+      { 2, &strikeOpen, "STRIKE routes to precision strike" },
+      { 3, &fishOpen, "FISHING routes to the fishing game" },
+      { 4, &rhyOpen,  "RHYTHM routes to the rhythm game" },
+      { 5, &catchOpen, "CATCH routes to the catch game" },
+      { 6, &seqOpen,  "MEMORY routes to the memory game" },
+      { 7, &braceOpen, "BRACE routes to the brace game" },
+      { 8, &balOpen, "BALANCE routes to the balance game" },
     };
     for (const Route &r : route) {
       if (!trainOpen) click(tbx, tby);
-      click(233, uiTrainRowTop(r.row) + mid);
+      trainPage = 0;
+      int nx, ny, nw, nh;
+      uiTrainNavRect(1, &nx, &ny, &nw, &nh);
+      for (int k = 0; k < uiTrainPageOf(r.row); k++) click(nx + nw / 2, ny + nh / 2);
+      if (trainPage != uiTrainPageOf(r.row) || !trainOpen) {
+        printf("FAIL: the right arrow did not reach page %d\n", uiTrainPageOf(r.row));
+        return 1;
+      }
+      int bx, by, bw, bh;
+      uiTrainTileRect(r.row, &bx, &by, &bw, &bh);
+      click(bx + bw / 2, by + bh / 2);
       if (!*r.flag) {
         printf("FAIL: training row %d did not start its game\n", r.row);
         return 1;
@@ -187,6 +211,18 @@ int main(int argc, char **argv) {
       *r.flag = false;
     }
   }
+  // a horizontal swipe pages the menu rather than closing it, and bumps at the ends
+  click(tbx, tby);
+  trainPage = 0;
+  onSwipe(-1);
+  const bool paged = trainOpen && trainPage == 1;
+  onSwipe(1); onSwipe(1);
+  if (!paged || !trainOpen || trainPage != 0) {
+    printf("FAIL: swipes should page the training menu (paged=%d open=%d page=%u)\n",
+           (int)paged, (int)trainOpen, (unsigned)trainPage);
+    return 1;
+  }
+  printf("PASS: a swipe pages the training menu and bumps at the first page\n");
   trainOpen = false;
 
   click(233, 60);                        // name/status band opens the menu
@@ -199,17 +235,25 @@ int main(int argc, char **argv) {
   }
   printf("PASS: menu STATS row opens the stats card page\n");
 
-  // The row BELOW it is the bag, and it must be its own row rather than more of
-  // row 0's hit area -- which is how the tap above used to land.
+  // The row BELOW it is its own row rather than more of row 0's hit area --
+  // which is how the tap above used to land. Fork: the bag left the menu for
+  // the swipe row, so row 1 is the Pokedex now and must not open the bag.
   cardOpen = false;
   click(233, 60);
   click(233, uiMenuRowCenterY(1));
-  if (!bagOpen || cardOpen) {
-    printf("FAIL: BAG row -> bagOpen=%d cardOpen=%d (want 1,0)\n",
+  if (bagOpen || cardOpen) {
+    printf("FAIL: menu row 1 -> bagOpen=%d cardOpen=%d (want 0,0)\n",
            (int)bagOpen, (int)cardOpen);
     return 1;
   }
-  printf("PASS: menu BAG row opens the bag\n");
+  printf("PASS: menu row 1 is its own row, and the bag is no longer in the menu\n");
+  extern bool galleryOpen, menuOpen;
+  galleryOpen = menuOpen = false;
+  extern bool partyOpen;
+  onSwipe(1);   // fork: the party is the stop just left of the pet,
+  onSwipe(1);   // and the bag the one past it
+  if (!bagOpen || partyOpen) { printf("FAIL: two swipes right from the pet did not open the bag\n"); return 1; }
+  printf("PASS: the bag is two stops left of the pet, past the party\n");
 
   pet.trAtk = 0;
   pet.saveNow();
@@ -222,6 +266,12 @@ int main(int argc, char **argv) {
     return 1;
   }
   click(233, uiBagRowCenterY(proteinRow));
+  if (bagInfo != IT_PROTEIN || pet.trAtk != 0) {
+    printf("FAIL: tapping Protein should open its card and use nothing (card=%u atk=%u)\n", bagInfo, pet.trAtk);
+    return 1;
+  }
+  printf("PASS: tapping an item opens its card without using it\n");
+  click(233, uiBagUseCenterY());
   uint8_t trainedAtk = pet.trAtk;
   Pet afterVitamin;
   afterVitamin.begin();
@@ -235,7 +285,8 @@ int main(int argc, char **argv) {
 
   uint8_t oldAvatar = pet.avatar;
   playerOpen = true;
-  click(233, 100);
+  click(233, 100);                                  // fork: opens the picker...
+  { extern int uiAvatarCellX(int), uiAvatarCellY(int); click(uiAvatarCellX(5), uiAvatarCellY(5)); }   // ...and a tap on a cell chooses it
   Pet afterAvatar;
   afterAvatar.begin();
   if (pet.avatar == oldAvatar || afterAvatar.avatar != pet.avatar) {

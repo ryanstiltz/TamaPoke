@@ -4,6 +4,7 @@
 #include <Preferences.h>
 #include <new>
 #include "collection_store.h"
+#include "items.h"
 
 // The party: pets that finished their life and were kept, rather than being
 // dissolved into a single Pokedex bit like every previous ending did.
@@ -30,6 +31,13 @@
 #define PM_BERRY    0x01   // found its favourite berry
 #define PM_FAREWELL 0x02   // its life is spent: it said its farewell, or was
                            // caught already past the farewell age
+#define PM_JUDGED   0x04   // fork: a JUDGE LENS was used on it (the JUDGE page)
+#define PM_CAREFAV  0x08   // fork: found its favourite care item
+// Fork: bits 4..6 are the item it holds, as an index into HELD_ITEMS (items.h;
+// 0 = nothing). Every record written so far has 0 there, so nothing changes
+// for them, and the layout does not move.
+#define PM_HELD_SHIFT 4
+#define PM_HELD_MASK  0x70
 // Where a creature came from. Stored as a byte + its bitwise complement in
 // PartyMon's old alignment padding (bytes 42..43); anything else (an older
 // build's uninitialised padding) reads as ORIGIN_UNKNOWN.
@@ -91,6 +99,12 @@ struct PartyMon {
   bool hasRealAge() const { return stateVersion >= 2; }
   bool berryFound() const { return (berryKnown & PM_BERRY) != 0; }
   bool farewellDone() const { return (berryKnown & PM_FAREWELL) != 0; }
+  bool judged() const { return (berryKnown & PM_JUDGED) != 0; }
+  bool careFav() const { return (berryKnown & PM_CAREFAV) != 0; }
+  ItemKey held() const { return heldItemAt((berryKnown & PM_HELD_MASK) >> PM_HELD_SHIFT); }
+  void setHeld(ItemKey k) {
+    berryKnown = (uint8_t)((berryKnown & ~PM_HELD_MASK) | (heldIndexOf(k) << PM_HELD_SHIFT));
+  }
   uint8_t originKind() const {
     if (originChk != (uint8_t)~origin) return ORIGIN_UNKNOWN;
     if (origin == ORIGIN_SIG_EGG) return ORIGIN_EGG;

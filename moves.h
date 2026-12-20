@@ -188,7 +188,7 @@ enum MoveId : uint8_t {
 };
 #define MOVE_COUNT 130
 
-static const MoveEntry MOVE_TBL[MOVE_COUNT] = {
+inline const MoveEntry MOVE_TBL[MOVE_COUNT] = {
   { "-", T_NORMAL, MC_STATUS, 0, 0, EF_NONE, 0, 0, 0, TG_SELF, AIL_NONE, 0 },  // 0: sin usar
   { "TACKLE", T_NORMAL, MC_PHYS, 40, 100, EF_NONE, 0, 0, 0, TG_FOE, AIL_NONE, 0 },  // 1
   { "SCRATCH", T_NORMAL, MC_PHYS, 40, 100, EF_NONE, 0, 0, 0, TG_FOE, AIL_NONE, 0 },  // 2
@@ -327,7 +327,7 @@ static const MoveEntry MOVE_TBL[MOVE_COUNT] = {
 // no filtra nada: lo decide la fase de UI.
 struct LearnEntry { uint8_t move; uint8_t level; };
 
-static const LearnEntry LEARN_TBL[19355] = {
+inline const LearnEntry LEARN_TBL[19355] = {
   {  78,   0 }, {   7,   0 }, { 122,   0 }, { 110,   0 }, {  93,   0 }, { 103,   0 },
   { 121,   0 }, {  28,   0 }, { 118,   0 }, {  67,   0 }, {  58,   0 }, {  41,   0 },
   {  75,   0 }, { 115,   0 }, {   1,   1 }, {  82,   4 }, {  26,  10 }, {  91,  15 },
@@ -3556,7 +3556,7 @@ static const LearnEntry LEARN_TBL[19355] = {
   {  90,   1 }, { 125,   1 }, {  64,  40 }, {  79,  64 }, {  86,  72 },
 };
 
-static const uint16_t LEARN_OFS[DEX_COUNT + 2] = {
+inline const uint16_t LEARN_OFS[DEX_COUNT + 2] = {
       0,     0,    21,    42,    67,    99,   131,   171,   197,   223,   258,   261,
     261,   283,   286,   286,   310,   322,   334,   348,   370,   396,   409,   425,
     448,   474,   502,   533,   560,   590,   612,   635,   676,   697,   719,   760,

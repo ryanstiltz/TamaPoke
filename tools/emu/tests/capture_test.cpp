@@ -140,7 +140,14 @@ static void compareParty(const Party &actual, bool durable) {
 }
 
 static void compareBaseline(const Pet &actual) {
-  require(sameMon(actual.toPartyMon(), expected.original),
+  // A catch counts as an Explore win (fork): it may cheer the original up --
+  // joy and bond can only have RISEN -- and nothing else about it may change.
+  PartyMon now = actual.toPartyMon();
+  require(now.joy >= expected.original.joy && now.bond >= expected.original.bond,
+          "a capture lowered the original's joy or bond");
+  now.joy = expected.original.joy;
+  now.bond = expected.original.bond;
+  require(sameMon(now, expected.original),
           "capture changed the original active creature's identity, moves or care");
   require(samePlayer(playerOf(actual), expected.player), "capture changed original player progress");
   require(!actual.sleeping && !actual.frozen && !actual.awaitingStarter() &&

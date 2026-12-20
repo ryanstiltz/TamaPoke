@@ -9,6 +9,7 @@
 #include "music_ids.h"
 #include "steps.h"
 #include "items.h"
+#include "adventure.h"
 
 // 1 tick = 1 minuto de juego. Baja este valor para probar mas rapido
 // (p. ej. 5000UL = las estadisticas caen 12x mas rapido).
@@ -42,8 +43,9 @@ void levelSpeedLoad();
 void levelSpeedSet(int realMinsPerLevel);       // clamped to 1..60
 
 // The farewell level, a player setting: 50..100, default 73 (the original game:
-// 72 levels after hatching, three days at the normal speed). Offered only once
-// the creature is ALSO in its final form and has not said farewell before.
+// 72 levels after hatching, three days at the normal speed). Offered at that
+// level whatever the form (fork: evolving is the player's choice, and so is
+// declining it), once per creature.
 // Persisted under "fwlv".
 #define FAREWELL_LVL_MIN 50
 // Jukebox listening reward: +LISTEN_JOY joy every LISTEN_EVERY awake minutes,
@@ -98,6 +100,7 @@ void stepCounterSet(bool on);
 #define NIGHT_START 0
 #define NIGHT_END 6
 enum : uint8_t { SLEEP_NONE = 0, SLEEP_AUTO, SLEEP_PLAYER };
+#define TRAIN_MIN_GAIN 3   // fork: any score in a fork trainer is worth at least this
 #define DEF_TRAIN_TICKS 60                 // minutos de bienestar por +1 de DEF
 // Passive bond: +1 for every BOND_CALM_TICKS minutes (not necessarily in a row)
 // the active creature spends with every need at or above BOND_CALM_MIN, awake
@@ -105,6 +108,10 @@ enum : uint8_t { SLEEP_NONE = 0, SLEEP_AUTO, SLEEP_PLAYER };
 // allowance actions draw on. Needs drain 4x slower asleep and settle at 30-45
 // overnight, so a creature cared for and put down earns through a nap, a night
 // is worth about 1.5, and one left awake and ignored earns nothing.
+// fork (2026-12-19): a trip is paid for in energy up front and cannot be rested through, so a
+// creature that comes home worn out must not be marked down for it before the player can
+// put it to bed: no care mistake is counted until this many awake minutes after it is back.
+#define TRIP_GRACE_MIN 30
 #define BOND_CALM_MIN 50
 #define BOND_CALM_TICKS 60
 #define BOND_CALM_DAILY 10
@@ -222,6 +229,43 @@ uint8_t nextAvailableRegion(uint8_t from);
 // and by every evolution.
 bool speciesShowable(int16_t d);
 
+// Fork: what Explore costs and what a result does to the pet.
+#define EXPLORE_ENERGY 3
+#define CLEAN_HYG 50        // fork: the free wash, hygiene gained (two from filthy)
+// Fork: what care items do beyond the free buttons (see items.h).
+#define CARE_BUFF_MIN 120   // Oran / Lum / Soap: their lasting effect, minutes
+#define CARE_LUNCH_MIN 30   // a food item is a packed lunch for an Adventure this long
+#define CARE_SPONGE_MIN 30  // a Sponge shortens the next Adventure's walk if it starts this soon
+#define CARE_FAV_ITEM_JOY 10
+#define CARE_FAV_ITEM_BOND 2
+#define CARE_SWEET_PCT 25   // a Sweet Heart: the next training session's gain +25%
+enum : uint8_t { CF_SWEET = 0x01, CF_GUARD = 0x02, CF_TRIP_SPONGE = 0x04 };
+#define EXPLORE_WIN_JOY 8
+#define EXPLORE_WIN_BOND 2
+#define EXPLORE_LOSE_JOY 10
+#define EXPLORE_LOSE_BOND 2
+#define EXPLORE_BENCH_PCT 50   // the pet was not the one it happened to
+
+// How much of the full EXPLORE_* amounts a result is worth, 0..100 percent.
+// `petInvolved`: for a win, the pet itself landed the KO or was out for the
+// catch; for a loss, the pet itself was knocked out (at any point -- a loss
+// where it was switched out to safety and never fell is a teammate's loss).
+// Full when it was, half when not. And scaled by the level gap between the
+// two that decided it,
+// so it cannot be farmed: beating something far below you is worth less
+// (full from 85% of your level, a quarter at 40% or less), and losing to
+// something far above you hurts less (full up to 110%, a quarter at 160%+).
+inline uint8_t exploreCredit(bool won, bool petInvolved, uint8_t yourLv, uint8_t foeLv) {
+  if (!yourLv) yourLv = 1;
+  if (!foeLv) foeLv = 1;
+  const uint16_t q = (uint16_t)((uint32_t)foeLv * 100 / yourLv);   // foe as % of you
+  uint16_t pct;
+  if (won) pct = q >= 85 ? 100 : q <= 40 ? 25 : (uint16_t)(25 + (q - 40) * 75 / 45);
+  else pct = q <= 110 ? 100 : q >= 160 ? 25 : (uint16_t)(100 - (q - 110) * 75 / 50);
+  if (!petInvolved) pct = (uint16_t)(pct * EXPLORE_BENCH_PCT / 100);
+  return (uint8_t)pct;
+}
+
 class Pet {
 public:
   Pet() = default;
@@ -248,6 +292,25 @@ public:
   // this a retired creature could be activated and say goodbye again every few
   // minutes, each time handing out a blessed egg nobody raised.
   bool farewellDone = false;
+  bool judged = false;   // fork: its JUDGE page is open (PM_JUDGED in a record)
+  // Fork: care items' lasting effects (minutes left; player state, v9) and flags.
+  bool careFavKnown = false;        // found its favourite care item (PM_CAREFAV)
+  ItemKey held = ITEM_NONE;         // fork: the item it holds (PM_HELD_*; HELD_ITEMS)
+  uint8_t buffLum = 0, buffOran = 0, buffSoap = 0;
+  uint8_t lunchMin = 0, spongeMin = 0;
+  uint8_t careFlags = 0;            // CF_*
+  bool lastCareFav = false;         // the last care item used was its favourite (for the UI)
+  // Its favourite care item (CARE_*): from its IVs, so it is the individual's,
+  // and stays through evolution, the box and back.
+  uint8_t favCare() const { return (uint8_t)(((uint16_t)ivAtk + 2u * ivDef + 3u * ivSpe + 5u * ivHp + 1u) % CARE_COUNT); }
+  void careBuffTick();
+  void clearCareBuffs();
+  uint8_t sweetBoost(uint8_t gain);
+  // The trip's walk goal: a Sponge before setting off takes a quarter off.
+  uint16_t advGoal() const {
+    const uint16_t g = advStepGoal(advMinutes);
+    return (careFlags & CF_TRIP_SPONGE) ? (uint16_t)(g * 3 / 4) : g;
+  }
   bool shiny = false;       // variante de color rara (se sortea en el huevo)
   uint32_t ageMinutes = 0;
   // Real minutes alive and active, whatever the level speed (see PartyMon). The
@@ -287,6 +350,30 @@ public:
   uint8_t dexShinyCaught[(DEX_COUNT + 7) / 8] = { 0 };
   uint8_t dexCaught[(DEX_COUNT + 7) / 8] = { 0 };
   uint8_t dexHatchedShiny[(DEX_COUNT + 7) / 8] = { 0 };
+  // Fork: the room's dolls. A species' doll is earned by raising a creature
+  // from one of the player's own eggs to its farewell (a wild catch never
+  // earns one), and the farewell gives the dolls of its whole evolution line
+  // (the forms before it, itself and the forms after it -- not a sibling
+  // branch). Its own NVS key, "dolls" (one bit a species), rather than the
+  // player record, which is near its 1024-byte cap. dollsKnown is false when
+  // the key was missing at begin(): a save from before the rule, which
+  // dollsMigrate() (room.cpp) credits once from the party and box.
+  uint8_t dexDoll[(DEX_COUNT + 7) / 8] = { 0 };
+  bool dollsKnown = false;
+  bool hasDoll(int16_t dex) const { return bitOf(dexDoll, dex); }
+  uint16_t earnDollLine(int16_t dex);   // the line's dolls; returns how many were new
+  void grantDoll(int16_t dex) { setBit(dexDoll, dex); }
+  void saveDolls();
+  // What the last farewell gave, for the room's NEW banner: how many dolls and
+  // the one to name. RAM only; takeDollNews() hands it over once.
+  uint16_t dollNews = 0;
+  int16_t dollNewsDex = 0;
+  uint16_t takeDollNews(int16_t *dex) {
+    const uint16_t n = dollNews;
+    if (dex) *dex = dollNewsDex;
+    dollNews = 0;
+    return n;
+  }
   // Origin of the live creature: ORIGIN_EGG / ORIGIN_WILD / ORIGIN_UNKNOWN.
   uint8_t originKind = ORIGIN_UNKNOWN;
   bool hatchedLine() const { return originKind == ORIGIN_EGG; }
@@ -295,6 +382,7 @@ public:
   uint32_t lastCareDay = 0;
   // vinculo (del bicho: sube lento con cuidado, se resetea al nacer otro)
   uint8_t bond = 0;
+  uint8_t tripGrace = 0;    // awake minutes left in which a care mistake is not counted (TRIP_GRACE_MIN); not saved
   char nick[12] = "";    // apodo (vacio = nombre de especie)
   // medallas: del individuo + contador acumulado entre todas las crianzas
   uint16_t medals = 0, totalMedals = 0;
@@ -310,6 +398,11 @@ public:
   void feed();              // baya roja (compatibilidad)
   void feedBerry(uint8_t color);  // 0 roja, 1 azul, 2 verde
   void feedCandy();
+  // Fork: a bag care item (CARE_*). CARE_USED when it took, CARE_CANT when the
+  // pet cannot take it now (an egg, asleep for food, a ceremony), CARE_NO_NEED
+  // when it would do nothing -- so the caller does not spend the item.
+  enum : uint8_t { CARE_USED = 0, CARE_CANT, CARE_NO_NEED };
+  uint8_t useCareItem(uint8_t care);
   bool lovesBerry(uint8_t color) const {
     return !isEgg() && (speciesId % 3) == color;  // gusto oculto por especie
   }
@@ -367,12 +460,68 @@ public:
   uint16_t spdHi = 0;    // best reaction-test score
   // The old memory record remains in the checkpoint for save compatibility.
   uint16_t memoHi = 0;
-  uint16_t quizHi = 0;    // player-wide type-quiz record
-  // The type quiz's reward. Deliberately joy and bond rather than a stat: all
-  // three trainable stats already have a game (the bag trains ATK, the reaction
-  // test SPE, the ball DEF), so a fourth would be another grind rather than
-  // another thing to do. Returns the joy actually gained.
-  uint8_t playQuiz(uint16_t best);
+  uint16_t quizHi = 0;    // RETIRED (the type quiz was removed 2026-12-17): kept, saved and loaded, so the checkpoint layout is unchanged
+  uint16_t fishHi = 0;    // fork: the biggest fish landed, in cm
+  // Fork: Explore has a cost and stakes. Starting one takes EXPLORE_ENERGY;
+  // winning (or catching) cheers the pet up, losing (your whole team fainted)
+  // gets it down, each scaled to `pct` of the full amount (exploreCredit()).
+  // Running away, or the wild one fleeing, is neither. The bond gain goes
+  // through addBond(), so it shares the 20-a-day allowance; the loss is not
+  // capped. *dJoy / *dBond report what actually changed.
+  bool exploreCanStart() const { return !isEgg() && ceremony == CER_NONE && energy >= EXPLORE_ENERGY; }
+  bool exploreSpend();
+  void exploreResult(bool won, uint8_t pct, uint8_t *dJoy, uint8_t *dBond);
+  // Fork: fishing trains SPE (it moved from the joy page when the quiz and Lanes
+  // went, 2026-12-17). A calm game: a fish landed is worth 2, plus a point per
+  // 15 cm of it, so two decent fish (~70 cm together) are a usual session's 8.
+  // Nothing is found on the line any more. Returns the SPE gained.
+  uint8_t trainFishing(uint8_t caught, uint16_t totalCm, uint8_t bestCm);
+  // Fork (ryanstiltz): four more trainers, two per stat that had one. Each is
+  // scaled against the bag, where ~28 hits -> 7 points is a usual session, so a
+  // usual session of any of them is worth about the same. Same per-session cap
+  // (18) and the same IV ceiling as the original three. Return the stat gained.
+  uint8_t trainTilt(uint16_t score);     // ATK: roll the ball into targets
+  uint8_t trainRhythm(uint16_t score);   // SPE: tap on the beat
+  uint8_t trainMemory(uint16_t best);    // DEF: repeat the colour sequence (record: memoHi)
+  uint16_t tiltHi = 0;
+  uint16_t laneHi = 0;    // RETIRED (Lanes was removed 2026-12-17): kept, saved and loaded, so the checkpoint layout is unchanged
+  uint16_t rhyHi = 0;
+  // The second batch: same contract, same scaling reference.
+  uint8_t trainBrace(uint16_t score);    // DEF: harden as the rocks land
+  uint8_t trainSumo(uint16_t points);    // ATK: points already weigh the opponent's strength
+  uint8_t trainStrike(uint16_t score);   // ATK: tap when the hand is in the zone
+  uint8_t trainCatch(uint16_t score);    // SPE: catch what falls, dodge hazards
+  uint8_t trainBalance(uint16_t score);  // DEF: stay on the rolling log
+  // Fork: set by the last fork trainer when the IV ceiling, not the score,
+  // capped what it gave (the result card says so). Not saved.
+  bool trainAtCap = false;
+  uint16_t braceHi = 0, sumoHi = 0, strikeHi = 0, catchHi = 0, balHi = 0;
+
+  // Adventure (fork): one trip at a time. advEnd 0 = no trip; once the clock
+  // passes it the pet is back and the finds wait to be claimed. Both finds are
+  // rolled at the start, so reopening the screen or rebooting cannot reroll.
+  uint32_t advEnd = 0;
+  uint8_t advSite = ADV_SITE_NONE;
+  uint8_t advMinutes = 0;
+  ItemKey advFind = ITEM_NONE;
+  ItemKey advBonus = ITEM_NONE;   // earned by walking advStepGoal() during the trip
+  ItemKey advExtra[ADV_EXTRA_MAX] = {};   // fork: the trip's extra finds, ITEM_NONE if none
+  uint16_t advSteps = 0;
+  uint16_t advTrips = 0;          // trips claimed, ever
+  // Fork: out on a trip right now (advTick keeps it; not saved). Meanwhile the
+  // needs drop slowly and with floors, and nothing counts against your care:
+  // see tripMinute.
+  bool advAway = false;
+  void tripMinute();
+  bool advOnTrip() const { return advEnd != 0; }
+  bool advActive(uint32_t now) const { return advEnd && now && now < advEnd; }
+  bool advReady(uint32_t now) const { return advEnd && now && now >= advEnd; }
+  uint32_t advLeft(uint32_t now) const { return advActive(now) ? advEnd - now : 0; }
+  bool advBonusEarned() const { const uint16_t g = advGoal(); return g && advSteps >= g; }
+  uint8_t advCanStart(uint8_t minutes, uint32_t now) const;
+  bool advStart(uint8_t site, uint8_t minutes, uint32_t now, uint16_t roll, uint16_t bonusRoll, uint32_t extraRoll);
+  uint8_t advClaim(uint32_t now, ItemKey out[ADV_GOT_MAX]);   // the finds (1..4, the walk bonus last); 0 if not back yet
+  void advTick(uint32_t now);                       // a clock set backwards cannot stretch a trip
 
   // stats de combate: base real de gen 1 + nivel + IV + entrenamiento
   uint16_t atkStat() const;
@@ -573,6 +722,11 @@ public:
   // Is there a form this creature could evolve into that this player could be
   // SHOWN? Public so a test can drive it without reconstructing canEvolveNow().
   bool evoTargetShowable() const;
+  // Final form FOR THIS PLAYER: no evolution at all, or one into a species this
+  // card cannot show (FARFETCHD -> SIRFETCHD with no GALAR pack). Such a creature
+  // can never evolve, so it earns the FINAL medal and its stats card says so,
+  // instead of waiting for a pack that may never come.
+  bool isFinalForm() const { return DEX_TBL[speciesId].evolvesTo == 0 || !evoTargetShowable(); }
   // el usuario decide en un dialogo; "mantener/quedaros" pospone y re-ofrece luego
   bool wantEvolveButton() const { return canEvolveNow() && level() > evoDeclinedLv; }
   bool wantFarewellButton() const { return canFarewellNow() && ageMinutes >= farDeclinedAge; }
@@ -833,7 +987,12 @@ private:
   void registerCare();   // primer cuidado del dia: racha + vinculo
   void listenTick();     // one awake minute with a song on
   uint16_t stepsUnsaved = 0;
-  void addBond(uint8_t amt);
+  // care = false: a bond gain that is not looking after it (an Explore win),
+  // so it does not count toward the daily care streak.
+  void addBond(uint8_t amt, bool care = true);
+  // The shared body of the fork's trainers: stat 0 ATK, 1 DEF, 2 SPE.
+  uint8_t applyTraining(uint8_t stat, uint8_t gain, uint8_t energyCost,
+                        uint8_t food, int burn, uint8_t joyAdd, bool scored);
   void affection(uint8_t joyGain, uint32_t heartMs, uint8_t bondGain);
   uint8_t rollIV(int bonus) const;  // una tirada 8-31 empujada por el cuidado
   void rollIVs();                   // los 4, con las garantias de legendario/shiny

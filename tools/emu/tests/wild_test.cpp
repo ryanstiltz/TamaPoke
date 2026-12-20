@@ -57,17 +57,17 @@ int main(){
 
   // ---- weighted drops ------------------------------------------------------
   uint32_t total = grown.weightTotal();
-  ck(total == 120, "the drop table weighs what the catalogue says");
+  ck(total == 187, "the drop table weighs what the catalogue says");   // 120 + the fork's care items (47) + the JUDGE LENS (10) + held items (10)
   ck(grown.weightedDrop(0)==IT_POKEBALL, "roll 0 lands on the first weight");
-  ck(grown.weightedDrop(total-1)==IT_CARBOS, "and the last roll on the last");
-  // The Master Ball is weight 1 of 120: it must be reachable and must not be
+  ck(grown.weightedDrop(total-1)==IT_QUICKCLAW, "and the last roll on the last");
+  // The Master Ball is weight 1 of 171: it must be reachable and must not be
   // reachable one roll either side, or "rare" is an accident of arithmetic.
   uint32_t master = 0;
   for (uint32_t r=0;r<total;r++) if (grown.weightedDrop(r)==IT_MASTERBALL) master++;
   ck(master==1, "the master ball is exactly one roll in the whole table");
 
   ItemKey ex[1] = { IT_POKEBALL };
-  ck(grown.weightTotal(ex,1)==90, "excluding an item removes its weight");
+  ck(grown.weightTotal(ex,1)==157, "excluding an item removes its weight");
   bool never=true;
   for (uint32_t r=0;r<90;r++) if (grown.weightedDrop(r,ex,1)==IT_POKEBALL) never=false;
   ck(never, "and it can no longer be drawn");
@@ -262,6 +262,40 @@ int main(){
       if (!wildPickSpecies(0, R_RARO, r * 31u, 1)) base = false;
     }
     ck(base, "common and rare picks are unaffected: base forms exist at every level");
+  }
+
+  // --- fork: Explore's sightings, three a day, and the pick among them
+  {
+    bool allThree = true, valid = true, stable = true;
+    int changed = 0;
+    for (uint32_t h = 490000; h < 490200; h++) {
+      int16_t a[3], b[3], c[3];
+      if (wildSightings(0, 30, false, h, a) != 3) allThree = false;
+      wildSightings(0, 30, false, h, b);
+      wildSightings(0, 30, false, h + 1, c);
+      for (int i = 0; i < 3; i++) {
+        if (a[i] != b[i]) stable = false;
+        if (!a[i] || !speciesHasArt(a[i]) || speciesMinLevel(a[i]) > 30) valid = false;
+      }
+      if (a[0] == a[1] || a[1] == a[2] || a[0] == a[2]) valid = false;
+      if (a[0] != c[0] || a[1] != c[1] || a[2] != c[2]) changed++;
+    }
+    ck(allThree, "three sightings every day");
+    ck(valid, "each a real, drawable species that can exist at the band's level, none twice");
+    ck(stable, "the same three for the whole day");
+    ck(changed >= 190, "and a new set the next day");
+    int16_t s3[3] = { 16, 19, 147 };   // two commons and a rare base form
+    int n[3] = { 0, 0, 0 };
+    for (uint32_t r = 0; r < 50000; r++) {
+      const int16_t d = wildSightPick(s3, 30, (uint16_t)(r * 40503u));
+      for (int i = 0; i < 3; i++) n[i] += d == s3[i];
+    }
+    printf("  sighting pick: %d%% / %d%% / %d%%\n", n[0] / 500, n[1] / 500, n[2] / 500);
+    ck(n[0] / 500 >= 37 && n[0] / 500 <= 43 && n[2] / 500 >= 17 && n[2] / 500 <= 23,
+       "a common sighting twice as often as the rare one (40 / 40 / 20)");
+    int16_t evo[3] = { 392, 0, 0 };    // INFERNAPE, level 36 at the earliest
+    ck(wildSightPick(evo, 20, 5) == 0 && wildSightPick(evo, 40, 5) == 392,
+       "a sighting that cannot exist at the encounter's level is not picked");
   }
 
   printf(bad?"FAILED %d\n":"OK\n", bad);

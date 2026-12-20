@@ -5,6 +5,8 @@
 #include "rtcbat.h"
 #include "audio.h"
 #include "linknow.h"
+#include "meetnow.h"
+#include "netupdate.h"
 #include "../../adpcm.h"
 #include <cstdio>
 #include <string>
@@ -25,6 +27,7 @@ bool sdArtDirty = false;
 void sdScanRegionArt(bool) {}
 // Nothing sets it here, as there is no PUT; transfer_test sets it by hand.
 bool sdThumbsDirty = false;
+bool sdRoomArtDirty = false;   // fork: no PUT here either
 // No PUT path here either; transfer_test sets sdTransferAt to stand in for one.
 uint32_t sdTransferAt = 0;
 uint16_t sdTransferFiles = 0;
@@ -153,8 +156,10 @@ bool batBegin() { return true; }
 void pmuEnablePanel() {}
 int batPercent() { return 87; }
 bool batCharging() { return false; }
-bool usbPresent() { return true; }
-bool usbPresentNow() { return true; }
+// The emulator is plugged in unless a test pulls the cable (the standby clock).
+bool g_emuUsb = true;
+bool usbPresent() { return g_emuUsb; }
+bool usbPresentNow() { return g_emuUsb; }
 void cpuLightSleep(uint32_t) {}
 bool batShouldShutdown() { return false; }
 void batPowerOff() {}
@@ -176,6 +181,8 @@ bool imuBegin() { return false; }
 bool imuPresent() { return false; }
 void imuSetEnabled(bool) {}
 bool imuReadAccel(float &, float &, float &) { return false; }
+bool imuSetGyro(bool) { return false; }
+bool imuReadGyro(float &, float &, float &) { return false; }
 
 // --- NVS headroom (nvsinfo.cpp on the board) ---
 // The emulator's NVS is a std::map in Preferences.h: there is no partition to
@@ -212,13 +219,147 @@ bool linkNowUp() { return false; }
 void linkNowPoll() {}
 static LinkNowStats gNoStats;
 const LinkNowStats &linkNowStats() { return gNoStats; }
+
+// ---- fork: friends nearby (meetnow.cpp is firmware only: no radio here). A pretend
+// neighbour stands in for the other board: MISTY, with her own friend list and room, who
+// hears what the player's Meet sends and answers through the same protocol. g_meetNb picks
+// what she does with a request: 1 says yes (the default), 2 says no, 3 leaves it pending
+// (the test answers), 0: nobody is there. A test can reach her as hostMeetNb().
+int g_meetNb = 1;
+static MeetStore gNbStore;
+static Meet gNb;
+static Room gNbRoom;
+static bool gNbReady = false;
+static Meet *gHostMeet = nullptr;
+static bool gHostMeetUp = false;
+static MeetNowStats gMeetNoStats;
+static const uint8_t NB_MAC[6] = { 0xB0, 0x0B, 0x00, 0x00, 0x00, 0x01 };
+static const uint8_t PLAYER_MAC[6] = { 0xA0, 0x0A, 0x00, 0x00, 0x00, 0x01 };
+struct HostPkt { bool toNb; uint8_t len; uint8_t buf[MEET_MAX_PAYLOAD + 12]; };
+static HostPkt gHostQ[24];
+static int gHostQn = 0;
+static void hostQueue(bool toNb, const uint8_t *buf, uint8_t len) {
+  if (gHostQn >= 24 || len > sizeof(gHostQ[0].buf)) return;
+  gHostQ[gHostQn].toNb = toNb; gHostQ[gHostQn].len = len;
+  memcpy(gHostQ[gHostQn].buf, buf, len);
+  gHostQn++;
+}
+static void hostSendFromPlayer(void *, const uint8_t *mac, const uint8_t *buf, uint8_t len) {
+  if (g_meetNb && (!mac || !memcmp(mac, NB_MAC, 6))) hostQueue(true, buf, len);
+}
+static void hostSendFromNb(void *, const uint8_t *, const uint8_t *buf, uint8_t len) { hostQueue(false, buf, len); }
+Meet &hostMeetNb() { return gNb; }
+MeetStore &hostMeetNbStore() { return gNbStore; }
+static void hostNbMake() {
+  if (gNbReady) return;
+  gNbReady = true;
+  gNbStore.persist = false;
+  gNb.st = &gNbStore;
+  MeetProfile p;
+  memset(&p, 0, sizeof(p));
+  snprintf(p.name, sizeof(p.name), "MISTY");
+  p.avatar = 2; p.dex = 121; p.level = 44; p.guest[0] = 7; p.guest[1] = 133;
+  gNb.setProfile(p);
+  memset(&gNbRoom, 0, sizeof(gNbRoom));
+  gNbRoom.wall = FURN_CREAM_STRIPE_WALL; gNbRoom.trim = FURN_OAK_PANEL_TRIM; gNbRoom.floor = FURN_PINE_PLANK_FLOOR;
+  gNbRoom.item[0] = { FURN_OAK_CHAIR, 3, 3 };
+  gNbRoom.item[1] = { FURN_OAK_CHAIR, 5, 3 };
+  gNbRoom.n = 2;
+  gNb.roomSrc = &gNbRoom;
+  gNb.send = hostSendFromNb;
+}
+bool meetNowBegin(Meet *m) {
+  if (gHostMeetUp) return true;
+  hostNbMake();
+  gHostMeet = m; gHostMeetUp = true; gHostQn = 0;
+  m->send = hostSendFromPlayer; m->ctx = nullptr;
+  gNb.begin();
+  return true;
+}
+void meetNowEnd() { if (gHostMeetUp) { gNb.end(); gHostMeetUp = false; gHostMeet = nullptr; } }
+bool meetNowUp() { return gHostMeetUp; }
+void meetNowPoll(uint32_t now) {
+  if (!gHostMeetUp || !gHostMeet) return;
+  if (g_meetNb) {
+    gNb.tick(now);
+    if (gNb.askPending && g_meetNb != 3) gNb.answer(g_meetNb == 1, now);
+  }
+  for (int guard = 0; gHostQn && guard < 64; guard++) {   // deliver what was sent, in order
+    HostPkt pk = gHostQ[0];
+    memmove(&gHostQ[0], &gHostQ[1], sizeof(HostPkt) * (--gHostQn));
+    if (pk.toNb) { if (g_meetNb) gNb.onPacket(PLAYER_MAC, pk.buf, pk.len, now); }
+    else gHostMeet->onPacket(NB_MAC, pk.buf, pk.len, now);
+  }
+}
+const MeetNowStats &meetNowStats() { return gMeetNoStats; }
+
+// ---- fork: over-the-air updates (netupdate.cpp is firmware only: no radio here).
+// The stand-in keeps the state a screen or a test sets and answers CHECK / INSTALL
+// at once: TP_NET_NEWER=5.9.0 makes a newer build "exist"; otherwise it is up to date.
+static NuStatus gNu = {NU_IDLE, NUE_NONE, 0, 0, "", 0};
+static bool gNuBusy = false;
+static char gNuSsid[33] = "";
+static char gNuRunning[16] = "0";
+static int gNuPct = 100;
+void nuInit(const char *v, int (*)(), bool (*)()) { strncpy(gNuRunning, v, 15); if (const char *e = getenv("TP_NET_SSID")) strncpy(gNuSsid, e, 32); }
+const NuStatus &nuStatus() { return gNu; }
+bool nuBusy() { return gNuBusy; }
+bool nuHaveCreds() { return gNuSsid[0]; }
+void nuSsid(char *out, size_t cap) { strncpy(out, gNuSsid, cap - 1); out[cap - 1] = 0; }
+bool nuSetCreds(const char *ssid, const char *) { if (!ssid || !*ssid || strlen(ssid) > 32) return false; strcpy(gNuSsid, ssid); return true; }
+void nuClearCreds() { gNuSsid[0] = 0; }
+void nuReset() { if (!gNuBusy) { gNu.error = NUE_NONE; gNu.state = NU_IDLE; } }
+void nuCancel() { gNuBusy = false; gNu.state = NU_IDLE; }
+bool nuMinBattery() { return gNuPct >= 30; }
+void nuBootHealthy(uint32_t) {}
+bool nuConsole(const String &) { return false; }
+// the networks "in range" for the emulator and the tests: strongest first
+static const struct { const char *n; int8_t r; bool s; } kNuNets[] = {
+  {"HomeNet", -40, true}, {"Neighbor 2G", -62, true}, {"CoffeeShop Guest", -70, false},
+  {"Linksys-7F3A", -74, true}, {"TP-Link_5D12", -80, true}, {"AndroidAP", -85, true}};
+static int gNuScanN = NU_SCAN_NONE;
+static int gNuScanShow = 6;   // how many of the list a scan finds (a test or screen may change it)
+void nuScanStart() { gNuScanN = NU_SCAN_RUNNING; }
+int nuScanCount() {
+  if (gNuScanN == NU_SCAN_RUNNING && gNuScanShow != NU_SCAN_RUNNING) gNuScanN = gNuScanShow;
+  return gNuScanN;
+}
+void nuScanGet(int i, char *ssid, size_t cap, int *rssi, bool *secure) {
+  if (i < 0 || i >= (int)(sizeof(kNuNets) / sizeof(kNuNets[0]))) { if (cap) ssid[0] = 0; return; }
+  strncpy(ssid, kNuNets[i].n, cap - 1); ssid[cap - 1] = 0;
+  if (rssi) *rssi = kNuNets[i].r;
+  if (secure) *secure = kNuNets[i].s;
+}
+void nuScanEnd() { gNuScanN = NU_SCAN_NONE; }
+void nuHostScan(int shown) { gNuScanShow = shown; }
+void nuCheck() {
+  if (!gNuSsid[0]) { gNu.error = NUE_NO_CREDS; gNu.state = NU_ERROR; return; }
+  const char *newer = getenv("TP_NET_NEWER");
+  if (newer && *newer) { strncpy(gNu.version, newer, 15); gNu.bytes = 2455536; gNu.state = NU_AVAILABLE; }
+  else gNu.state = NU_UP_TO_DATE;
+}
+void nuInstall() {
+  if (gNu.state == NU_AVAILABLE) { gNu.done = gNu.total = gNu.bytes; gNu.state = NU_DONE; }
+}
+// for the screens and tests: put the page in any state
+void nuHostSet(NuState st, NuError err, uint32_t done, uint32_t total, const char *ver, uint32_t bytes, bool busy) {
+  gNu.state = st; gNu.error = err; gNu.done = done; gNu.total = total; gNu.bytes = bytes; gNuBusy = busy;
+  strncpy(gNu.version, ver ? ver : "", 15);
+}
+void nuHostBattery(int pct) { gNuPct = pct; }
 // audio is silent here, but the sketch calls these, so they have to exist
 #ifndef TAMA_REAL_AUDIO
 static uint8_t g_emuVol = 7, g_emuMusic = 0;
 static bool g_emuSnd = true;
 void audioMusic(uint8_t id) { g_emuMusic = id; }
 #include "../../music.h"
-void audioPlayTrack(uint8_t track) { g_emuMusic = (track < MUSIC_TRACKS) ? 16 + track : 0; }
+#include "../../rhythm_chart.h"
+uint8_t audioChart(uint8_t track, uint32_t *at, uint8_t count, uint32_t firstMs, uint16_t *freq) {
+  return rhythmChart(MUSIC_TBL[track < MUSIC_TRACKS ? track : 0], at, count, firstMs, RHY_GAPS, freq);
+}
+static uint32_t g_emuMusicAt = 0;
+void audioPlayTrack(uint8_t track) { g_emuMusic = (track < MUSIC_TRACKS) ? 16 + track : 0; g_emuMusicAt = millis(); }
+int32_t audioMusicMs() { return g_emuMusic >= 16 ? (int32_t)(millis() - g_emuMusicAt) : -1; }
 uint8_t audioTrackCount() { return MUSIC_TRACKS; }
 uint8_t audioCurrentTrack() {
   return (g_emuMusic >= 16 && g_emuMusic < 16 + MUSIC_TRACKS) ? (uint8_t)(g_emuMusic - 16) : 0xFF;
@@ -252,4 +393,46 @@ bool sdLoadCry(int16_t dexNum, uint8_t **outBuf, uint32_t *outLen) {
   *outBuf = buf;
   *outLen = size;
   return true;
+}
+
+// fork: the room's art, from the card's folder beside mons/ (tools/sdcard/room).
+// TP_NOROOMART=1 runs without it, as a board whose card lacks the file.
+#include "roomart.h"
+// TP_NODECOR=2,3 leaves those themes (by pack number) off the card, as a person who
+// never installed them: the same room, minus their furniture.
+#include "room_art.h"
+bool roomArtLoad() {
+  const char *off = getenv("TP_NOROOMART");
+  if (off && *off == '1') { roomArtForget(RA_MISSING); return false; }
+  const char *skip = getenv("TP_NODECOR");
+  bool core = false;
+  for (uint8_t d = 0; d < FURN_DECORS; d++) {
+    bool left = false;
+    for (const char *c = skip; c && *c; c++) if ((uint8_t)(*c - '0') == d && d > 0) left = true;
+    uint32_t size = 0;
+    uint8_t *b = left ? nullptr : slurp(g_spriteDir + "/../room/" + FURN_DECOR[d].file, &size);
+    if (!b) {
+      if (d == 0) { if (!roomArtReady()) gRoomArtState = RA_MISSING; Serial.println("emu: no room art"); }
+      else roomDecorForget(d, RA_MISSING);
+      continue;
+    }
+    const RoomArtState st = roomDecorAdopt(d, b, size);
+    if (st != RA_READY) Serial.printf("emu: room art %s %s\n", FURN_DECOR[d].name, st == RA_OLD ? "for another build" : "damaged");
+    if (d == 0) core = st == RA_READY;
+  }
+  roomPackLoad();
+  return core;
+}
+
+// fork: the pack pictures: only from TP_ROOMPACK (a file outside the repo; the
+// packs' art is never in it)
+bool roomPackLoad() {
+  const char *path = getenv("TP_ROOMPACK");
+  if (!path || !*path) { if (roomPackCount()) roomPackForget(); return false; }
+  uint32_t size = 0;
+  uint8_t *b = slurp(path, &size);
+  if (!b) { Serial.println("emu: no room pack"); return false; }
+  const uint16_t k = roomPackAdopt(b, size);
+  Serial.printf("emu: room pack %u pieces\n", (unsigned)k);
+  return k > 0;
 }

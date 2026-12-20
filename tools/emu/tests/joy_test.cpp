@@ -77,6 +77,81 @@ int main(){
     }
   }
 
+  // --- fork: the four extra trainers are scaled to the bag. A usual bag
+  // session (28 hits) is worth 7; a usual session of each new game must be too.
+  // Then: the right stat, the per-session cap of 18, and the IV ceiling.
+  {
+    struct Case { const char *name; uint8_t stat; uint16_t usual, huge; };
+    const Case cs[] = {
+      { "bag (ATK)",      0, 28, 200 },
+      { "tilt (ATK)",     0,  7, 200 },   // fork: a target is a point
+      { "rhythm (SPE)",   2, 28, 200 },
+      { "memory (DEF)",   1,  7, 200 },
+      { "brace (DEF)",    1, 40, 200 },   // 34 rocks: 68 is flawless
+      { "sumo (ATK)",     0, 10, 200 },   // fork: a lost bout pays a usual session
+      { "strike (ATK)",   0, 14, 200 },
+      { "catch (SPE)",    2, 18, 200 },   // endless, one hazard ends it
+      { "balance (DEF)",  1, 12, 200 },   // seconds steady, of 30
+    };
+    auto run = [](Pet &p, int i, uint16_t s) -> uint8_t {
+      switch (i) {
+        case 0: return p.trainStrength(s);
+        case 1: return p.trainTilt(s);
+        case 2: return p.trainRhythm(s);   // (lanes was removed 2026-12-17; fishing is tested in fish_test)
+        case 3: return p.trainMemory(s);
+        case 4: return p.trainBrace(s);
+        case 5: return p.trainSumo(s);
+        case 6: return p.trainStrike(s);
+        case 7: return p.trainCatch(s);
+        default: return p.trainBalance(s);
+      }
+    };
+    for (int i = 0; i < 9; i++) {
+      Pet p; p.begin(); p.dbgHatchAs(25, false);
+      p.ivAtk = p.ivDef = p.ivSpe = p.ivHp = 31;
+      p.trAtk = p.trDef = p.trSpe = 0;
+      const uint8_t g = run(p, i, cs[i].usual);
+      const uint8_t *tr = cs[i].stat == 0 ? &p.trAtk : cs[i].stat == 1 ? &p.trDef : &p.trSpe;
+      const uint8_t other = (uint8_t)(p.trAtk + p.trDef + p.trSpe - *tr);
+      const uint8_t g2 = run(p, i, cs[i].huge);
+      printf("  %-14s usual %3u -> +%u, huge session -> +%u\n", cs[i].name, cs[i].usual, g, g2);
+      if (g != 7) { printf("FAIL: %s usual session is not worth 7\n", cs[i].name); bad = 1; }
+      if (other) { printf("FAIL: %s trained the wrong stat\n", cs[i].name); bad = 1; }
+      if (g2 > 18) { printf("FAIL: %s broke the per-session cap\n", cs[i].name); bad = 1; }
+      // a poor individual stops at its own ceiling
+      Pet q; q.begin(); q.dbgHatchAs(25, false);
+      q.ivAtk = q.ivDef = q.ivSpe = q.ivHp = 0;
+      uint8_t *qt = cs[i].stat == 0 ? &q.trAtk : cs[i].stat == 1 ? &q.trDef : &q.trSpe;
+      *qt = Pet::trMaxFor(0) - 2;
+      run(q, i, cs[i].huge);
+      if (*qt != Pet::trMaxFor(0)) { printf("FAIL: %s crossed or missed the IV ceiling\n", cs[i].name); bad = 1; }
+      if (i && !q.trainAtCap) { printf("FAIL: %s did not flag the IV ceiling for the result card\n", cs[i].name); bad = 1; }
+      // fork: any score at all is worth TRAIN_MIN_GAIN; no score is worth nothing
+      if (i) {
+        Pet m; m.begin(); m.dbgHatchAs(25, false);
+        m.ivAtk = m.ivDef = m.ivSpe = m.ivHp = 31;
+        m.trAtk = m.trDef = m.trSpe = 0;
+        const uint8_t one = run(m, i, 1);
+        if (one != TRAIN_MIN_GAIN || m.trainAtCap) { printf("FAIL: %s score 1 gave +%u, not the minimum %u\n", cs[i].name, one, TRAIN_MIN_GAIN); bad = 1; }
+        const uint8_t none = run(m, i, 0);
+        if (none) { printf("FAIL: %s score 0 gave +%u\n", cs[i].name, none); bad = 1; }
+      }
+    }
+    printf("  any score in a fork trainer is worth at least +%u\n", TRAIN_MIN_GAIN);
+  }
+
+  // fork: sumo pays for playing, and double the other ATTACK games: it is the
+  // hardest, and some opponents cannot be beaten. A lost bout (two rounds at 5)
+  // is a usual session, a 1-2 loss to an equal is well above one, and a win
+  // reaches the per-session cap.
+  {
+    Pet p; p.begin(); p.dbgHatchAs(25, false);
+    p.ivAtk = 31; p.trAtk = 0;
+    const uint8_t lost = p.trainSumo(10), close = p.trainSumo(24), won = p.trainSumo(38), won21 = p.trainSumo(43);
+    printf("  sumo: lost 0-2 +%u, lost 1-2 +%u, won 2-0 +%u, won 2-1 +%u\n", lost, close, won, won21);
+    if (lost != 7 || close != 17 || won != 18 || won21 != 18) { printf("FAIL: sumo rewards are not 7 / 17 / 18 / 18\n"); bad = 1; }
+  }
+
   printf("%s\n", bad ? "FAILURES" : "all good");
   return bad;
 }

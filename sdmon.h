@@ -72,6 +72,7 @@ extern bool sdReady;
 extern bool sdDirty;  // true tras recibir archivos: recargar sprite
 // thumbs.bin is read once at boot, so a new copy over PUT waits on this for loop().
 extern bool sdThumbsDirty;
+extern bool sdRoomArtDirty;   // fork: the room's art arrived; roomArtLoad() when the transfer is over
 // A region's pack can arrive AFTER the card was mounted -- the web installer
 // streams it over PUT into the running firmware -- and gRegionArt was computed
 // once in sdBegin(). Without this the region stayed locked reading NEEDS PACK
@@ -84,3 +85,4 @@ extern uint32_t sdTransferAt;
 extern uint16_t sdTransferFiles;   // files received in the current transfer
 #define SD_TRANSFER_IDLE_MS 3000
 #define PACK_CRIES_INDEX 99
+#define PACK_DECOR_BASE 100   // fork: a decor pack d (1..) is pack 100 + d; Core's art is not a pack the installer lists

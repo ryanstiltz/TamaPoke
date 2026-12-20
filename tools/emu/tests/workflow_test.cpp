@@ -166,15 +166,15 @@ static void fixture(const Case &test) {
     pet.dexShinyReg[index] = (uint8_t)(0xAA - index);
   }
   bool losing = test.ending == Ending::Loss;
+  uint8_t growl = 0;
+  for (uint8_t move = 1; move < MOVE_COUNT; move++)
+    if (!strcmp(MOVE_TBL[move].name, "GROWL")) growl = move;
   pet.dbgHatchAs(losing ? 1 : 9, true);
   pet.ageMinutes = losing ? 0 : 99 * MINUTES_PER_LEVEL;
   pet.ivAtk = pet.ivDef = pet.ivSpe = pet.ivHp = losing ? 0 : 31;
   pet.trAtk = losing ? 0 : 20; pet.trDef = losing ? 0 : 22; pet.trSpe = losing ? 0 : 24;
   pet.relearnFromLevel();
   if (losing) {
-    uint8_t growl = 0;
-    for (uint8_t move = 1; move < MOVE_COUNT; move++)
-      if (!strcmp(MOVE_TBL[move].name, "GROWL")) growl = move;
     require(growl != 0, "loss fixture needs the real Growl move");
     memset(pet.moves, 0, sizeof(pet.moves));
     pet.moves[0] = growl;
@@ -200,6 +200,13 @@ static void fixture(const Case &test) {
     member.trAtk = 6; member.trDef = 7; member.trSpe = 8;
     member.shiny = slot % 2;
     snprintf(member.nick, sizeof(member.nick), "PARTY %u", slot);
+    // Explore fights with the whole party (fork), so in a loss every teammate
+    // must be as harmless as the pet: level 1 and nothing but Growl.
+    if (losing && !test.gym) {
+      member.level = 1; member.ageMinutes = 0;
+      memset(member.moves, 0, sizeof(member.moves));
+      member.moves[0] = growl;
+    }
     require(party.add(member), "could not seed disposable party");
   }
   for (unsigned slot : {0u, (unsigned)BOX_SLOTS / 2, (unsigned)BOX_SLOTS - 1}) {
@@ -232,9 +239,9 @@ static void waitMusic(uint8_t music) {
 }
 
 static void battleWorkflow(const Case &test, Collection &preserved, const char *sound) {
-  onSwipe(-1); onSwipe(-1);
+  onSwipe(-1); onSwipe(-1); onSwipe(-1);   // the room, OUTING, then the gyms
   require(gymOpen && gymPick, "gym chooser was not reached through the swipe handler");
-  click(uiRegionRowX(), uiRegionRowCenterY(0));
+  { extern int uiGymEnterY(); click(233, uiGymEnterY()); }   // fork: the chooser's badge opens the ladder
   require(gymOpen && !gymPick && gymRegion == 0, "Kanto selection did not reach the gym ladder");
   if (test.hard) click(233, GYMDIF_Y + GYMDIF_H / 2);
   int x, y, width, height;
@@ -249,12 +256,19 @@ static void battleWorkflow(const Case &test, Collection &preserved, const char *
     click(PICK_GO_X + PICK_BTN_W / 2, PICK_GO_Y + PICK_BTN_H / 2);
   } else {
     click(PICK_BACK_X + PICK_BTN_W / 2, PICK_GO_Y + PICK_BTN_H / 2);
-    onSwipe(1);
-    require(exploreOpen, "Explore was not reached through the swipe handler");
+    onSwipeV(1);                          // down: out of the ladder, to the BATTLE chooser
+    require(gymOpen && gymPick, "the gym ladder did not go back to the BATTLE chooser");
+    click(340, 400);                      // its tab to the right: EXPLORE >
+    require(exploreOpen, "Explore was not reached through the BATTLE chooser's tab");
     if (test.ending == Ending::Loss) click(233, EXPLORE_DIF_Y + EXPLORE_DIF_H / 2);
     click(EXPLORE_BTN_X + EXPLORE_BTN_W / 2, EXPLORE_BTN_Y + EXPLORE_BTN_H / 2);
   }
-  require(battleOpen && btlPetIn && btlSquadN == 1 && btlWild == !test.gym,
+  // A gym fights with the team the picker chose (the pet alone); Explore
+  // ignores the picker and sends the pet and the whole party (fork).
+  unsigned team = 1;
+  for (unsigned slot = 0; slot < PARTY_SLOTS; slot++) if (!party.slots[slot].empty()) team++;
+  if (team > TRAINER_TEAM_MAX) team = TRAINER_TEAM_MAX;
+  require(battleOpen && btlPetIn && btlSquadN == (test.gym ? 1u : team) && btlWild == !test.gym,
           "missing milestone: real battle did not start");
   waitMusic(MUS_BATTLE);
   printf("MILESTONE battle-started %s sound=%s music-writes=%zu\n", test.name, sound, audioRuntime.battleWrites);

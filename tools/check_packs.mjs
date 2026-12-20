@@ -104,6 +104,30 @@ const bytes = (n, seed) => Uint8Array.from({ length: n }, (_, i) => (i * 31 + se
     ck(parseCryPak(cbuf).length === cmeta.files,
        `and holds the ${cmeta.files} validated TCRY files paks.json says`);
   }
+
+  // The furniture themes (tools/gen_room_art.py): each a one-file bundle of
+  // room/decor-<name>.bin, numbered 100 + its pack (the board's PACK_DECOR_BASE),
+  // and its file is a TPRA whose own pack number and CRC are the ones listed.
+  const decor = catalogue.decor || {};
+  ck(Object.keys(decor).length >= 5, 'paks.json publishes the furniture themes');
+  let dok = true;
+  const seen = new Set();
+  for (const [name, dmeta] of Object.entries(decor)) {
+    const dblob = readFileSync(join(root, `web/${dmeta.file}`));
+    const dbuf = dblob.buffer.slice(dblob.byteOffset, dblob.byteOffset + dblob.byteLength);
+    try { verifyPak(dmeta, dbuf); } catch { dok = false; }
+    const items = parsePak(dbuf);
+    if (items.length !== 1 || items[0].name !== `room/decor-${name}.bin`) dok = false;
+    else {
+      const head = new DataView(items[0].data.buffer, items[0].data.byteOffset, 16);
+      const tag = String.fromCharCode(...items[0].data.slice(0, 4));
+      if (tag !== 'TPRA' || head.getUint16(6, true) !== dmeta.index - 100) dok = false;   // its own pack number
+      if (head.getUint32(8, true) + 16 !== items[0].data.length) dok = false;
+    }
+    if (dmeta.index <= 100 || seen.has(dmeta.index)) dok = false;
+    seen.add(dmeta.index);
+  }
+  ck(dok, 'each committed furniture pack matches paks.json, holds its one TPRA file, and is numbered 100 + its pack');
 }
 
 // ---- which marker counts as current

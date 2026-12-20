@@ -89,6 +89,11 @@ def write_index(equivalent=None):
         if same:
             regions[name]['equivalent'] = same
     payload = {'schema': 1, 'regions': regions}
+    # fork: the furniture packs are written by tools/gen_room_art.py; keep them
+    if os.path.exists(INDEX):
+        decor = json.load(open(INDEX)).get('decor')
+        if decor:
+            payload['decor'] = decor
     cries_path = os.path.join(WEB, 'cries.pak')
     if os.path.exists(cries_path):
         cblob = open(cries_path, 'rb').read()

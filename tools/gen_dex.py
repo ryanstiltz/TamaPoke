@@ -52,7 +52,7 @@ def main():
                "// seven cannot live in the table. Generated from EEVEE_BRANCHES in\n"
                "// dex_data.py, which is also what marks all eight evolution-only.\n")
     out.append("#define EEVEE_EVO_COUNT %d\n" % len(EEVEE_BRANCHES))
-    out.append("static const int16_t EEVEE_EVOS[EEVEE_EVO_COUNT] = { %s };\n\n"
+    out.append("inline const int16_t EEVEE_EVOS[EEVEE_EVO_COUNT] = { %s };\n\n"
                % ', '.join(str(x) for x in EEVEE_BRANCHES))
     branch_max = max(len(targets) for targets in EVO_BRANCHES.values())
     for base, targets in EVO_BRANCHES.items():
@@ -69,7 +69,7 @@ def main():
     out.append("#define EVO_BRANCH_MAX %d\n" % branch_max)
     out.append("struct EvoBranch { int16_t from; uint8_t count; int16_t to[EVO_BRANCH_MAX]; };\n")
     out.append("#define EVO_BRANCH_COUNT %d\n" % len(EVO_BRANCHES))
-    out.append("static const EvoBranch EVO_BRANCHES[EVO_BRANCH_COUNT] = {\n")
+    out.append("inline const EvoBranch EVO_BRANCHES[EVO_BRANCH_COUNT] = {\n")
     for base in sorted(EVO_BRANCHES):
         targets = EVO_BRANCHES[base]
         out.append("  { %d, %d, { %s } },\n" %
@@ -86,7 +86,7 @@ def main():
     out.append("// Type chart in TENTHS (0 immune, 5 not-very, 10 neutral, 20 super).\n"
                "// Multiplying the two defender columns gives a percentage directly:\n"
                "// 20*20 = 400 (4x), 10*10 = 100 (1x), 5*10 = 50 (0.5x).\n")
-    out.append("static const uint8_t TYPE_FX[TYPE_COUNT][TYPE_COUNT] = {\n")
+    out.append("inline const uint8_t TYPE_FX[TYPE_COUNT][TYPE_COUNT] = {\n")
     nonneutral = 0
     for atk in TYPE_ORDER:
         row = []
@@ -120,7 +120,7 @@ def main():
     evolved = ({d[4] for d in DEX if d[4]} |
                {target for targets in EVO_BRANCHES.values() for target in targets})
     rarities = []
-    out.append("static const DexEntry DEX_TBL[DEX_COUNT + 1] = {\n")
+    out.append("inline const DexEntry DEX_TBL[DEX_COUNT + 1] = {\n")
     out.append('  { "?", 0, 0, 0, 0x2946, 50, 50, 50, 50, 50, 50, 0 },  // 0: sin usar\n')
     for num, slug, display, typ, evo, lvl in DEX:
         acc = rgb565(TYPE_ACCENTS[typ])
@@ -143,7 +143,7 @@ def main():
                    f' {spa}, {spd}, {bio}, {c1}, {c2} }},  // {num} {t1}{dual}\n')
     out.append("};\n\n")
     out.append("// el primer huevo de la partida: iniciales clasicos\n")
-    out.append("static const int16_t CLASSIC_DEX[] = { %s };\n" % ", ".join(map(str, CLASSIC)))
+    out.append("inline const int16_t CLASSIC_DEX[] = { %s };\n" % ", ".join(map(str, CLASSIC)))
     out.append(f"#define NUM_CLASSIC_DEX {len(CLASSIC)}\n")
 
     # Regions. The last entry is ALL: the union, generated rather than written,
@@ -154,13 +154,13 @@ def main():
     out.append("struct RegionInfo {\n  const char *name;\n  uint16_t lo, hi;\n"
                "  const int16_t *starters;\n  uint8_t starterCount;\n};\n")
     for name, lo, hi, st in REGIONS:
-        out.append("static const int16_t REGION_START_%s[] = { %s };\n"
+        out.append("inline const int16_t REGION_START_%s[] = { %s };\n"
                    % (name, ", ".join(map(str, st))))
-    out.append("static const int16_t REGION_START_ALL[] = { %s };\n"
+    out.append("inline const int16_t REGION_START_ALL[] = { %s };\n"
                % ", ".join(map(str, allstart)))
     out.append("#define REGION_COUNT %d\n" % (len(REGIONS) + 1))
     out.append("#define REGION_ALL %d\n" % len(REGIONS))
-    out.append("static const RegionInfo REGIONS[REGION_COUNT] = {\n")
+    out.append("inline const RegionInfo REGIONS[REGION_COUNT] = {\n")
     for name, lo, hi, st in REGIONS:
         out.append('  { "%s", %d, %d, REGION_START_%s, %d },\n'
                    % (name, lo, hi, name, len(st)))

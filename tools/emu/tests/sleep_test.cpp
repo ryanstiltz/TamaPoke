@@ -271,6 +271,46 @@ int main(){
        "a creature already at 100 does not consume another member's daily point");
   }
 
+  // --- no growing while asleep (fork). Waking to nine new levels after a night,
+  // an evolution or the farewell already waiting, meant the growing happened
+  // where nobody could see it. Real age keeps counting; needs keep their sleep
+  // rates; and the same holds for time the board was switched off.
+  {
+    levelSpeedSet(60);
+    Pet p; fresh(p, 14);
+    p.ageMinutes = 20UL * MINUTES_PER_LEVEL;          // level 21
+    const uint8_t lv = p.level();
+    liveMinutes(p, 14, 60);
+    ck(p.level() == lv + 1, "awake, an hour is a level");
+    p.sleeping = true; p.sleepAuto = SLEEP_PLAYER;
+    const uint32_t age = p.ageMinutes, real = p.realAgeMin;
+    liveMinutes(p, 15, 9 * 60);
+    ck(p.ageMinutes == age && p.level() == lv + 1, "a nine-hour night adds no levels");
+    ck(p.realAgeMin == real + 9 * 60, "but it is still nine hours older in real days");
+    ck(p.energy == 100, "and the night still rests it");
+    p.sleeping = false; p.sleepAuto = SLEEP_NONE;
+    p.fullness = p.joy = p.energy = p.hygiene = 100;
+    liveMinutes(p, 9, 60);
+    ck(p.level() == lv + 2, "awake again, it grows again");
+  }
+  {
+    levelSpeedSet(60);
+    const uint32_t base = CLOCK_EPOCH_FLOOR + 10UL * 86400 + 22UL * 3600;   // 22:00
+    Pet p; fresh(p, 22);
+    p.ageMinutes = 20UL * MINUTES_PER_LEVEL;
+    p.lastSeenEpoch = base;
+    p.sleeping = true; p.sleepAuto = SLEEP_PLAYER;
+    const uint32_t age = p.ageMinutes;
+    p.syncClock(base + 8UL * 3600);                     // switched off asleep for 8 h
+    ck(p.ageMinutes == age, "switched off asleep, it does not grow either");
+    Pet q; fresh(q, 14);
+    q.ageMinutes = 20UL * MINUTES_PER_LEVEL;
+    q.lastSeenEpoch = base - 8UL * 3600;                // 14:00, awake
+    const uint32_t qage = q.ageMinutes;
+    q.syncClock(base - 6UL * 3600);                     // two hours off, awake
+    ck(q.ageMinutes == qage + 2UL * MINUTES_PER_LEVEL, "switched off awake, it does");
+  }
+
   printf("%s\n", bad?"FAILURES":"all good");
   return bad?1:0;
 }

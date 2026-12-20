@@ -1,13 +1,13 @@
 {
   "name": "TamaPoke",
-  "version": "5.1.1",
+  "version": "5.3.0",
   "new_install_prompt_erase": true,
   "builds": [
     {
       "chipFamily": "ESP32-S3",
       "parts": [
         {
-          "path": "firmware/bootloader.bin?v=31b3c1be45dc5a76",
+          "path": "firmware/bootloader.bin?v=b41be55ae9a52aee",
           "offset": 0
         },
         {
@@ -19,7 +19,7 @@
           "offset": 57344
         },
         {
-          "path": "firmware/app.bin?v=a381683cc7593f8e",
+          "path": "firmware/app.bin?v=dd8d9ff06f9d2e83",
           "offset": 65536
         }
       ]

@@ -49,6 +49,10 @@ extern uint8_t partyDetail, boxSwapFrom;
 extern uint16_t boxDetail, boxSel;
 extern uint8_t boxPage, boxSort;
 extern bool partyPick, handoverStored, boxJumpOpen;
+extern uint8_t careMenuKind;
+extern uint64_t feedMenuUntil;
+extern Inventory bag;
+void uiButtonAt(int i, int *cx, int *cy, int *half);
 
 static int bad=0;
 static void ck(bool ok,const char*w){printf("%s  %s\n",ok?"PASS":"FAIL",w); if(!ok)bad++;}
@@ -418,6 +422,36 @@ int main(){
        "holding a sleeping creature neither wakes it nor plays its cry");
     pet.toggleLight();
     confirmUntil=0;
+
+    // fork: holding FOOD or BATH opens the care quick menu (the bag's items of
+    // that kind); a tap on an item uses one. A short tap still opens the free
+    // food picker.
+    {
+      int fx, fy, bx, by, h;
+      uiButtonAt(0, &fx, &fy, &h);          // FOOD
+      uiButtonAt(2, &bx, &by, &h);          // BATH
+      while (bag.count(IT_ORANBERRY)) bag.consume(IT_ORANBERRY);
+      while (bag.count(IT_SOAP)) bag.consume(IT_SOAP);
+      bag.add(IT_ORANBERRY, 2); bag.add(IT_SOAP, 1);
+      careMenuKind = 0; feedMenuUntil = 0; holdFired = false;
+      hold(fx, fy, 800);
+      ck(careMenuKind == 1 && feedMenuUntil == 0, "holding FOOD opens the bag's food, not the free picker");
+      pet.fullness = 20;
+      tap(233 - 2 * 66 + 66 + 33, 236 + 32);    // the second slot: ORAN BERRY
+      ck(bag.count(IT_ORANBERRY) == 1 && pet.fullness > 20 && careMenuKind == 0,
+         "tapping an item uses one from the bag and closes the menu");
+      careMenuKind = 0; holdFired = false;
+      hold(bx, by, 800);
+      ck(careMenuKind == 2, "holding BATH opens the bag's soap and sponge");
+      pet.hygiene = 10; pet.poops = 0;
+      tap(233 - 66 + 33, 236 + 32);              // the first slot: SOAP
+      ck(bag.count(IT_SOAP) == 0 && pet.hygiene == 100, "a SOAP from the menu is the full bath");
+      careMenuKind = 0;
+      tap(fx, fy);
+      ck(feedMenuUntil != 0 && careMenuKind == 0, "a short tap on FOOD still opens the free food picker");
+      feedMenuUntil = 0;
+      tap(440, 440);
+    }
 
     // A slight mis-tap in dead space must not close the box or a detail sheet (#24).
     partyOpen=boxOpen=true;

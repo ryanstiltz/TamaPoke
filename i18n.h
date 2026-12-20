@@ -9,7 +9,7 @@ enum Lang : uint8_t { LANG_ES = 0, LANG_EN, LANG_FR, LANG_DE, LANG_IT, LANG_PT, 
 extern Lang gLang;  // idioma activo (definido en i18n.cpp)
 
 // IDs de cadena. El orden debe coincidir con la tabla STRINGS de i18n.cpp.
-enum StrId : uint8_t {
+enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   // estado del bicho (statusMsg)
   S_EVOLVING, S_EATING, S_LIKES, S_HUNGRY, S_NEEDS_BATH,
   S_EXHAUSTED, S_SAD, S_CHUBBY, S_IS_SHINY, S_HAPPY,
@@ -195,6 +195,99 @@ enum StrId : uint8_t {
   S_STEP_ON,        // GAME page: step counter enabled toggle
   S_STEP_OFF,       // GAME page: step counter disabled toggle
   S_STEP_GOAL_FMT,  // status toast when a step milestone pays
+  // Fork (ryanstiltz): the training grid's game names and the new games' text.
+  S_TG_BAG, S_TG_TILT, S_TG_REACT, S_TG_LANES, S_TG_RHYTHM, S_TG_BALL, S_TG_MEMORY,
+  S_DEF_GAIN_FMT,   // "DEF +%u" after a defence trainer
+  S_SEQ_WATCH,      // memory game: the sequence is being shown
+  S_SEQ_GO,         // memory game: repeat it
+  S_TILT_HINT,      // tilt game
+  S_LANE_HINT,      // lanes game
+  S_RHY_HINT,       // rhythm game
+  S_RHY_PERFECT, S_RHY_GOOD, S_RHY_MISS,
+  // the second batch of games
+  S_TG_BRACE, S_TG_SUMO, S_TG_STRIKE, S_TG_CATCH, S_TG_BALANCE,
+  S_BRACE_HINT, S_SUMO_HINT, S_STRIKE_HINT, S_CATCH_HINT, S_BAL_HINT,
+  S_SUMO_ROUND_FMT, // "ROUND %u"
+  S_SUMO_VS_FMT,    // "vs %s", the opponent
+  S_SUMO_OUT,       // a sumo round is decided
+  S_SUMO_PUSH,      // sumo: a push window is ready
+  S_SUMO_TIRED,     // sumo: both are spent, recovering
+  // Adventure (fork)
+  S_ADVENTURE,
+  S_ADV_COAST,
+  S_ADV_FOREST,
+  S_ADV_VOLCANO,
+  S_ADV_MOUNTAIN,
+  S_ADV_SNOW,
+  S_ADV_MAY_FIND,
+  S_ADV_GO,
+  S_ADV_MIN_FMT,
+  S_ADV_ENE_FMT,
+  S_ADV_WALK_FMT,
+  S_ADV_AWAY_FMT,
+  S_ADV_BACK,
+  S_ADV_CLAIM,
+  S_ADV_JOURNAL,
+  S_ADV_TODAY,
+  S_ADV_TRIPS,
+  S_ADV_TIRED,
+  S_ADV_BUSY,
+  S_ADV_NO_CLOCK,
+  S_ADV_STEPS_OFF,
+  S_ADV_BONUS_OK,
+  S_ADV_DAILY,
+  S_ADV_EXPLORING,
+  S_OUTING,         // fork: the swipe-row stop that holds Explore and Adventure
+  S_MEDALS_TAB,     // fork: the medals section's tab, no count
+  S_EXPLORE_HINT,   // fork: Explore's "what might be out there" label
+  S_EXPLORE_ITEM1,  // fork: EASY's reward note
+  S_EXPLORE_ITEM2,  // fork: HARD's reward note
+  S_THEME,          // fork: the Settings page title
+  S_THEME_WADA_FMT, // fork: "Wada no. %u"
+  S_THEME_ORIGINAL, // fork: the first theme's note
+  S_SUMO_EDGE_FMT,  // fork: your push and stamina against the opponent's, "push x%u.%02u  stamina x%u.%02u"
+  S_SUMO_FOE_TIRED, // fork: the opponent is spent and you are not
+  S_TRAIN_AT_LIMIT, // fork: result card, the stat is at its IV ceiling
+  S_BAL_STEADY,     // fork: balance, back in the middle after a fall
+  S_TG_FISH,        // fork: fishing, the training-menu row
+  S_FISH_CAST, S_FISH_CAST2, S_FISH_WAIT, S_FISH_SOON, S_FISH_HOOK,
+  S_FISH_REEL, S_FISH_EASE, S_FISH_CM_FMT, S_FISH_SNAP, S_FISH_AWAY,
+  S_FISH_TOTAL_FMT, S_FISH_BEST_FMT,
+  S_PF_STREAK, S_PF_FOOD, S_PF_NATURE, S_PF_AGE,   // fork: profile rows
+  S_PF_DAYS_FMT, S_PF_BEST_FMT,
+  S_PF_TOP_FMT, S_PF_EVEN_HI, S_PF_EVEN_LO,   // fork: the nature's hint
+  S_JUDGE, S_JDG_POTENTIAL,                   // fork: the JUDGE page
+  S_JDG_G0, S_JDG_G1, S_JDG_G2, S_JDG_G3, S_JDG_G4, S_JDG_G5,
+  S_JDG_V0, S_JDG_V1, S_JDG_V2, S_JDG_V3,
+  S_EXPLORE_COST_FMT, S_EXPLORE_TIRED,          // fork: Explore's cost and stakes
+  S_EXP_WIN_FMT, S_EXP_LOSE_FMT, S_EXP_UP1_FMT, S_EXP_UP2_FMT, S_EXP_DOWN1_FMT, S_EXP_DOWN2_FMT,
+  S_BS_HP, S_BS_ATK, S_BS_DEF, S_BS_SPA, S_BS_SPD, S_BS_SPE, S_JDG_HINT,   // fork: battle page
+  S_PF_WEIGHT,
+  S_ADV_FINDS_FMT,   // fork: "1-3 finds" on a trip length
+  S_SUMO_TIME,       // fork: a sumo round ran out of time
+  S_BTL_ITEM_HP, S_BTL_ITEM_CURE, S_BTL_ITEM_SASH, S_BTL_ITEM_CLAW, S_GOT_QTY_FMT, S_TW_STREAK_FMT, S_TW_STONE_FMT, S_TW_ENDED_FMT, S_CH_CLEARED, S_CH_PAID, S_BTL_NO_BAG, S_TOWER, S_TW_TITLE, S_TW_LOCKED, S_TW_FLOOR_FMT, S_TW_BEST_FMT, S_TW_RULES, S_TW_PRIZE_FMT, S_TW_START, S_TW_CONTINUE, S_STONES, S_STONES_FMT, S_STONE_NEED_FMT, S_WEEKLY, S_CH_TITLE, S_CH_LOCKED, S_CH_NOCLOCK, S_CR_TYPE_FMT, S_CR_LEVEL_FMT, S_CR_SOLO, S_CR_NOITEMS, S_CR_TRIO, S_CH_DONE, S_CH_WINS_FMT, S_CH_NONE, S_REMATCH, S_RM_LOCKED, S_HOLDS_FMT,   // fork: held items, Tower, weekly challenge
+  S_BUFF_TITLE, S_BUFF_LUM, S_BUFF_ORAN, S_BUFF_SOAP, S_BUFF_SWEET, S_BUFF_GUARD, S_BUFF_LEFT_FMT, S_BUFF_UNTIL_USED,   // fork: what the home screen's care badges mean
+  S_GIVE, S_GIVE_FMT, S_HELD_ITEMS, S_HELD_TAKE_HINT, S_HELD_TOOK_FMT, S_HELD_NOW_FMT, S_HOLD_INFO1, S_HOLD_INFO2,   // fork: the bag's GIVE and HELD ITEMS page
+  S_ROOM, S_ROOM_EDIT, S_ROOM_DONE, S_ROOM_STORE, S_ROOM_TAP_ADD, S_ROOM_NOFIT, S_ROOM_FULL, S_ROOM_ALL_OUT, S_ROOM_NONE_YET, S_ROOM_NEW, S_ROOM_NEW_N_FMT, S_FC_DESK, S_FC_CHAIR, S_FC_PLANT, S_FC_ORNAMENT, S_FC_MAT, S_FC_POSTER, S_FC_DOLL, S_FC_CUSHION, S_FC_WALL, S_FC_FLOOR,   // fork: the room
+  S_FC_WINDOW, S_FC_TRIM, S_ROOM_TAP_EDIT,   // fork: the room, its rebuild
+  S_ROOM_FRIENDS, S_ROOM_PIN_HINT, S_ROOM_PINNED, S_ROOM_TODAY, S_ROOM_PIN_FULL, S_ROOM_NO_PARTY, S_HOW_BADGES_FMT, S_HOW_CHAMP_FMT, S_HOW_CHAMP_HARD_FMT, S_HOW_REMATCH_FMT, S_HOW_STREAK_FMT, S_HOW_TOWER_FMT, S_HOW_WEEKLY_FMT, S_HOW_MEDALS_FMT, S_HOW_DEX_FMT, S_HOW_TRIPS_FMT, S_HOW_HATCH_FMT,   // fork: the room: its party, its collection
+  S_WD_SUN, S_WD_MON, S_WD_TUE, S_WD_WED, S_WD_THU, S_WD_FRI, S_WD_SAT,   // fork: the standby clock's date
+  S_MO_JAN, S_MO_FEB, S_MO_MAR, S_MO_APR, S_MO_MAY, S_MO_JUN, S_MO_JUL, S_MO_AUG, S_MO_SEP, S_MO_OCT, S_MO_NOV, S_MO_DEC,
+  S_CLK_TITLE, S_CLK_FORMAT, S_STANDBY, S_STANDBY_HINT1, S_STANDBY_HINT2,   // fork: Settings > CLOCK
+  S_SB_STYLE, S_SB_COLOUR, S_SBF_DOTS, S_SBF_DIAL, S_SBF_ORBIT, S_SBF_SKY, S_SBF_LCD, S_SBF_PORTRAIT,   // fork: the standby clock's faces
+  S_SBI_WHITE, S_SBI_TYPE, S_SBI_AMBER, S_SBI_MINT, S_SBI_BLUE, S_SBI_ROSE,   // and inks
+  S_HOW_FOUND_FMT,   // fork: a themed set's piece: where it is found
+  S_ROOM_ART_MISSING, S_ROOM_ART_OLD, S_ROOM_ART_BAD, S_ROOM_ART_HINT,   // fork: the room's art, on the SD card
+  S_ASLEEP_NO_GROW,  // fork: stats card, in place of the next-level countdown while it sleeps
+  S_DOLLS_HOW,       // fork: the room's empty doll list: how dolls are earned
+  S_MART, S_MART_TITLE, S_MART_HELLO, S_MART_ANY_FMT, S_MART_OR_FMT, S_MART_SOLD, S_MART_NOCLOCK, S_MART_PAYING_FMT, S_MART_AUTO, S_MART_CLEAR, S_MART_TRADE, S_MART_KEY_FMT, S_MART_NO_KEY_FMT, S_MART_SHORT, S_MART_FULL, S_MART_THANKS, S_MART_CONFIRM_FMT, S_MART_OF_FMT, S_MART_NOTHING,   // fork: the Poke Mart (mart.h)
+  S_WILD_MET_SHINY,  // fork: "A wild SHINY %s appeared!"
+  S_UPD_TITLE, S_UPD_WIFI, S_UPD_NOT_SET, S_UPD_CHECK, S_UPD_CANCEL, S_UPD_INSTALL_FMT, S_UPD_RESTART, S_UPD_HINT, S_UPD_CONNECTING, S_UPD_CHECKING, S_UPD_UPTODATE, S_UPD_AVAIL_FMT, S_UPD_SIZE_FMT, S_UPD_DOWNLOADING_FMT, S_UPD_VERIFYING, S_UPD_DONE_FMT, S_UPD_DONE_HINT, S_UPD_E_NOCREDS, S_UPD_E_NOSSID, S_UPD_E_PASS, S_UPD_E_NONET, S_UPD_E_SERVER, S_UPD_E_SIG, S_UPD_E_FORMAT, S_UPD_E_HASH, S_UPD_E_WRITE, S_UPD_E_BATT, S_UPD_E_LAYOUT, S_UPD_E_BUSY, S_UPD_E_TIMEOUT, S_KB_WIFI_NAME, S_KB_WIFI_PASS, S_KB_EMPTY_CANCEL, S_UPD_FORGET,   // fork: Settings > UPDATES (netupdate.h) and the Wi-Fi text entry
+  S_UPD_SEARCHING, S_UPD_NONE_FOUND, S_UPD_TYPE_NAME,   // fork: the Wi-Fi list
+  S_YOUR_NAME,   // fork: naming yourself (the keyboard's title)
+  // fork: friends nearby (meet.h)
+  S_FRIENDS, S_FR_ADD, S_FR_NEARBY, S_FR_NONE, S_FR_NONE_HINT, S_FR_LOOKING, S_FR_HERE, S_FR_AWAY, S_FR_VISIT, S_FR_BATTLE, S_FR_REMOVE, S_FR_REMOVE_Q, S_FR_WANTS_FRIEND, S_FR_WANTS_BATTLE, S_FR_WAITING, S_FR_ADDED, S_FR_REFUSED, S_FR_NOANSWER, S_FR_NOT_KNOWN, S_FR_CLOSED, S_FR_BUSY, S_FR_RADIO, S_FR_FULL, S_FR_ROOM_OF, S_FR_VISITS_ON, S_FR_VISITS_OFF, S_FR_BATTLES_ON, S_FR_BATTLES_OFF,
+  S_HELD_TAB,   // fork: the party stop's second section, as a short tab label
   STR_COUNT
 };
 

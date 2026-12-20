@@ -70,8 +70,8 @@ int main() {
 
   // --- Menu -> Jukebox ---
   menuOpen = true;
-  onTap(233, (int16_t)uiMenuRowCenterY(3));
-  check(jukeOpen && !menuOpen, "menu row 3 opens jukebox");
+  onTap(233, (int16_t)uiMenuRowCenterY(2));   // fork: STATS, POKEDEX, JUKEBOX now the bag left the menu
+  check(jukeOpen && !menuOpen, "menu row 2 opens jukebox");
   check(jukePage == 0, "jukebox opens on page 0");
   check(!strcmp(SCREEN_NAME[uiCurrentScreen()], "jukebox"), "uiCurrentScreen is jukebox");
 
@@ -118,7 +118,7 @@ int main() {
 
   // Reopen and close via CLOSE button
   menuOpen = true;
-  onTap(233, (int16_t)uiMenuRowCenterY(3));
+  onTap(233, (int16_t)uiMenuRowCenterY(2));   // fork: STATS, POKEDEX, JUKEBOX now the bag left the menu
   jukeNavRect(0, &nx, &ny, &nw, &nh);
   tapCenter(nx, ny, nw, nh);
   check(!jukeOpen && audioCurrentTrack() == TUNE_TITLE, "CLOSE button exits without stopping music");

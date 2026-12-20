@@ -5,9 +5,19 @@
 #include "Arduino_GFX_Library.h"
 #include "Preferences.h"
 #include "pet.h"
+#include "sumo.h"
 #include "party.h"
 #include "battle.h"
 #include "audio.h"
+#include "inventory.h"
+#include "tower.h"
+#include "room.h"
+#include "challenge.h"
+#include "mart.h"
+#include "meet.h"
+#include "trainers.h"
+#include "deadline.h"
+#include "i18n.h"
 void openJukebox();
 extern uint8_t jukePage;
 #include <chrono>
@@ -112,11 +122,30 @@ void startBattle(int16_t dex, uint8_t lvl);
 extern Combatant btlYou, btlFoe;
 extern uint64_t btlLungeUntil[2], btlHitUntil[2];
 extern uint8_t btlMenu;
+extern uint8_t careMenuKind;
+extern uint64_t careMenuUntil;
+extern ItemKey advGot[ADV_GOT_MAX];
+extern uint8_t advGotN;
+extern bool advGotBonus;
+extern uint64_t advGotUntil;
 void startTrainerBattle(uint8_t idx, bool hard);
 uint8_t currentExploreRegion();
 bool startWildBattle(uint8_t region, bool hard);
 void onTap(int16_t x, int16_t y);   // the first-boot shots tap their way in
 extern bool exploreOpen, gymOpen, playerOpen, medalsOpen;
+extern bool advOpen;
+extern bool bagOpen;
+extern ItemKey bagInfo;
+extern uint8_t bagPage;
+extern uint64_t feedMenuUntil;
+extern uint8_t btlMsgCount;
+extern uint8_t sumoPhase;
+extern float sumoP, sumoRatio;
+extern uint32_t sumoPhaseAt, sumoDownAt;
+extern SumoSide sumoYou, sumoFoe;
+extern SumoFoeAI sumoAI;
+extern uint8_t advPage, advPickSite, advPickDur;
+uint32_t advNow();
 extern bool galleryDirty;
 extern uint8_t galleryRegion;
 extern uint8_t gymRegion;
@@ -144,7 +173,19 @@ extern uint8_t pickTrainer, pickPage;
 void pickDefault(uint8_t cap);
 extern bool pickHard;
 void startSpeedGame();
-void startMemoGame();
+void startGame();
+void startSack();
+void startTiltGame();
+void startRhythmGame();
+void startMemoryGame();
+void startBraceGame();
+void startSumoGame();
+void startStrikeGame();
+void startCatchGame();
+void startBalanceGame();
+extern bool gGameTouch;
+extern int16_t gGameTX, gGameTY;
+int g_shotMs = 0;   // --ms: let a shot run this long before capturing (games)
 void setup();
 void loop();
 void render();
@@ -152,6 +193,7 @@ extern Arduino_Canvas *gfx;
 extern Pet pet;
 extern bool cardOpen, galleryOpen, clockOpen, kbOpen, menuOpen, partyOpen, partyPick, trainOpen, movePickOpen;
 extern bool evoPickOpen;
+#include "../../netupdate.h"
 extern uint8_t cardPage;
 
 #define PANEL 466
@@ -179,6 +221,10 @@ static void writePPM(const char *path) {
 static int shotMode(const char *screen, const char *out, int lvl, int iv, int dex) {
   setup();
   for (int i = 0; i < 4; i++) loop();          // let the sketch settle
+  { // fork: TP_THEME=n renders any screen in colour theme n
+    void themeApply(uint8_t i);
+    if (getenv("TP_THEME")) themeApply((uint8_t)atoi(getenv("TP_THEME")));
+  }
   bool firstBoot = !strcmp(screen, "starter") || !strcmp(screen, "starterj") ||
                    !strcmp(screen, "region");
   if (pet.awaitingStarter() && !firstBoot) pet.chooseStarter(4);
@@ -206,7 +252,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   if (!strcmp(screen, "starter")) onTap(233, 108 + 30);        // KANTO
   if (!strcmp(screen, "starterj")) onTap(233, 108 + 72 + 30);  // JOHTO
   for (int i = 0; i < 2; i++) loop();          // pick up the sprite for the new species
-  if (!strcmp(screen, "main") || !strncmp(screen, "eat", 3) || !strcmp(screen, "dance") ||
+  if (!strcmp(screen, "main") || !strncmp(screen, "care", 4) || !strncmp(screen, "eat", 3) || !strcmp(screen, "dance") ||
       !strcmp(screen, "steps") || !strcmp(screen, "stepsoff")) {   // let the hatch/level medal toast expire
     emuSetTimeScale(5000);
     uint32_t t0 = millis();
@@ -217,11 +263,301 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   menuOpen = partyOpen = partyPick = trainOpen = movePickOpen = false;
   if (!strcmp(screen, "battle"))      { cardOpen = true; cardPage = 1; }
   else if (!strcmp(screen, "profile")){ cardOpen = true; cardPage = 0; }
+  else if (!strcmp(screen, "judge")) { cardOpen = true; cardPage = 1; pet.judged = true; }   // the battle page, judged
+  else if (!strcmp(screen, "profilefull")) {   // fork: a long-raised, nicknamed one
+    cardOpen = true; cardPage = 0;
+    strcpy(pet.nick, "DRAGOON"); pet.streak = 7; pet.bestStreak = 12; pet.bond = 100;
+    if (getenv("TP_JUDGED")) pet.judged = true;
+    if (getenv("TP_CAREFAV")) { pet.careFavKnown = true; pet.berryKnown = true; }
+    pet.berryKnown = true; pet.realAgeMin = 3 * 1440 + 200;
+  }
   else if (!strcmp(screen, "today"))  { medalsOpen = true; medalsPage = 0; }
   else if (!strcmp(screen, "medals") || !strcmp(screen, "medals2")) {
     pet.medals = 0x5B; pet.totalMedals = 12; medalsOpen = true; medalsPage = 1;
   }
-  else if (!strcmp(screen, "progress")){cardOpen = true; cardPage = 4; }
+  else if (!strcmp(screen, "stones")) {   // fork: the streak stones, five earned
+    extern uint8_t medalsPage; medalsOpen = true; medalsPage = 2;
+    towerClearAll();
+    for (int i = 0; i < 52; i++) towerWin(nullptr);
+    towerLoss();
+    for (int i = 0; i < 9; i++) towerWin(nullptr);
+  }
+  else if (!strcmp(screen, "tower") || !strcmp(screen, "towerlocked")) {   // fork
+    extern bool towerOpen;
+    towerOpen = true;
+    towerClearAll();
+    if (!strcmp(screen, "tower")) {
+      pet.winBadge(0, TRAINER_COUNT - 1, false);
+      towerStartRun(77);
+      for (int i = 0; i < 11; i++) towerWin(nullptr);
+    }
+  }
+  else if (!strcmp(screen, "weekly")) {   // fork
+    extern bool chalOpen;
+    chalOpen = true;
+    for (int i = 0; i < 4; i++) pet.winBadge(0, i, false);
+  }
+  else if (!strcmp(screen, "roombanner")) {   // fork: the furniture banner on the main screen
+    extern void roomRewardTick(); pet.newMedal = 0;
+    roomClearAll(); roomRewardTick();
+  }
+  else if (!strncmp(screen, "friends", 7)) {   // fork: friends nearby: friends_empty, friends_list, friends_add, friends_card, friends_visit, friends_ask, friends_battle, friends_remove
+    extern bool friendsOpen, roomOpen, martOpen; extern uint8_t friendsView; void friendsTap(int16_t, int16_t); void uiTileGo(int);
+    extern int g_meetNb; extern Meet &hostMeetNb(); extern void emuAdvanceMs(uint32_t);
+    auto spin = [&](int ms) { for (int i = 0; i < ms / 100; i++) { emuAdvanceMs(100); loop(); } };
+    pet.renameTrainer("RYAN");
+    uiTileGo(4);
+    friendsOpen = true; roomOpen = false; martOpen = false;
+    const char *w = screen + 7;
+    if (!strcmp(w, "_ask") || !strcmp(w, "_battle")) g_meetNb = 3;   // MISTY waits for the player's answer
+    spin(2500);
+    if (strcmp(w, "_empty") && strcmp(w, "_ask") && strcmp(w, "_battle")) {   // add MISTY the way a player would
+      friendsTap(233, 322);                       // ADD
+      spin(300);
+      friendsTap(200, 115);                       // the first trainer near
+      spin(1500);
+      if (!strcmp(w, "_add")) { friendsTap(233, 322); spin(100); }   // and the add page again, with nobody left to add
+      if (!strcmp(w, "_card") || !strcmp(w, "_visit") || !strcmp(w, "_remove")) { friendsTap(200, 115); spin(300); }
+      if (!strcmp(w, "_visit")) { friendsTap(233, 248); spin(1500); }
+      if (!strcmp(w, "_remove")) { friendsTap(233, 348); spin(200); }
+    }
+    if (!strcmp(w, "_ask")) { Meet &nb = hostMeetNb(); const int i = nb.nearIndexOf(meetSelfId()); if (i >= 0) nb.askToBeFriends((uint8_t)i, millis()); spin(600); }
+  }
+  else if (!strncmp(screen, "mart", 4)) {   // fork: the Poke Mart: mart, martpay, martconfirm, martsold
+    extern bool martOpen, roomOpen; extern int8_t martSlot; void martTap(int16_t, int16_t); void uiTileGo(int);
+    if (!pet.lastSeenEpoch) pet.lastSeenEpoch = 1767349037u;   // a fixed day, so the offers hold still
+    if (getenv("TP_EPOCH")) pet.lastSeenEpoch = (uint32_t)strtoul(getenv("TP_EPOCH"), nullptr, 10);
+    bag.clear();   // a bag like a real one a few weeks in
+    const struct { ItemKey k; uint8_t n; } B[] = {
+      { IT_POKEBALL, 14 }, { IT_GREATBALL, 15 }, { IT_ULTRABALL, 9 }, { IT_MASTERBALL, 2 }, { IT_POTION, 27 },
+      { IT_SUPERPOTION, 18 }, { IT_HYPERPOTION, 6 }, { IT_FULLHEAL, 9 }, { IT_PROTEIN, 10 }, { IT_IRON, 8 },
+      { IT_CARBOS, 3 }, { IT_SWEETAPPLE, 5 }, { IT_ORANBERRY, 13 }, { IT_LUMBERRY, 2 }, { IT_SWEETHEART, 4 },
+      { IT_SOAP, 3 }, { IT_SPONGE, 2 }, { IT_JUDGELENS, 1 }, { IT_SITRUSBERRY, 1 }, { IT_FOCUSSASH, 1 } };
+    for (auto &b : B) bag.add(b.k, b.n);
+    martClearAll();
+    roomClearAll(); roomCheckRewards();
+    uiTileGo(4);   // the room's stop
+    martOpen = true; roomOpen = false; martSlot = -1;
+    const int slot = getenv("TP_SLOT") ? atoi(getenv("TP_SLOT")) : 1;
+    if (!strcmp(screen, "martsold")) {
+      MartPay p; martPayClear(p, false);
+      MartOffer o[MART_OFFERS]; martOffers(advNow() / 86400, o);
+      martPayClear(p, o[0].key && bag.count(o[0].key)); martAutoFill(o[0], p);
+      martTrade(advNow() / 86400, 0, p);
+    }
+    if (!strcmp(screen, "martpay") || !strcmp(screen, "martconfirm"))
+      martTap(200, 216 + 50 * slot + 20);                 // the offer's card
+    if (!strcmp(screen, "martconfirm")) martTap(233, 394 + 22);   // TRADE
+  }
+  else if (!strncmp(screen, "room", 4)) {   // fork: the trainer's room: room, roomnight, roomedit, roompick, roomdolls, roomwall, roomfriends, roomstart
+    extern bool roomOpen, roomEdit, roomPick, roomFriends; extern int8_t roomSel; extern uint8_t roomPickCat, roomPickPage;
+    void roomActorsSimulate(uint32_t ms);
+    // two of the party to share it, and a third left out today
+    { const int16_t D[4] = { 25, 133, 7, 39 }; const char *NK[4] = { "SPARKY", "", "", "PUFF" };
+      for (int i = 0; i < 4; i++) {
+        PartyMon m; m.dex = D[i]; m.level = (uint16_t)(18 + i * 5); m.ivAtk = (uint8_t)(3 + i); m.ivDef = (uint8_t)(9 + i);
+        snprintf(m.nick, sizeof(m.nick), "%s", NK[i]);
+        party.replaceAt(i, m);
+      } }
+    roomClearAll();
+    for (int i = 0; i < 8; i++) pet.winBadge(0, i, false);
+    for (int i = 0; i < 5; i++) pet.winBadge(1, i, false);
+    pet.winBadge(0, TRAINER_COUNT - 1, true);
+    pet.bestStreak = 31; pet.totalMedals = 12; pet.newMedal = 0;
+    for (int d = 1; d <= 60; d++) pet.dbgHatchAs(d, false);
+    pet.dbgHatchAs(6, false);
+    while (pet.hasLearnOffer()) pet.declineLearn();
+    // fork: dolls come from farewells -- as if PIKACHU, BULBASAUR and CHARIZARD
+    // had said theirs ("roomdollsnone": none yet, the list's hint)
+    memset(pet.dexDoll, 0, sizeof(pet.dexDoll));
+    if (strcmp(screen, "roomdollsnone")) { pet.earnDollLine(25); pet.earnDollLine(1); pet.earnDollLine(6); }
+    towerClearAll(); towerStartRun(3); for (int i = 0; i < 15; i++) towerWin(nullptr);
+    roomCheckRewards();   // the starter room, furnished, and the rest
+    // a lived-in room
+    for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+    roomApply(FURN_ROSE_FLORAL_WALL);
+    furnGive(FURN_OAK_CLOCK); furnGive(FURN_WALNUT_BADGE_CASE);   // not won yet on this save
+    roomPlace(FURN_PINK_WINDOW, 3, 0);
+    roomPlace(FURN_RED_POSTER, 5, 0);
+    roomPlace(FURN_WALNUT_BADGE_CASE, 6, 0);
+    roomPlace(FURN_OAK_CLOCK, 2, 0);
+    roomPlace(FURN_OAK_BOOKSHELF, 1, 1);
+    roomPlace(FURN_OAK_DESK, 4, 1);
+    roomPlace(FURN_BLACK_TV, 4, 1);
+    roomPlace(FURN_GOLD_TROPHY, 5, 1);
+    roomPlace(FURN_WHITE_TALL_PLANT, 7, 1);
+    roomPlace(FURN_BLUE_PLAIN_RUG, 3, 3);
+    roomPlace(FURN_RED_ARMCHAIR, 1, 3);
+    roomPlace(FURN_PINK_HEART_CUSHION, 6, 4);
+    roomPlace(FURN_DOLL | 25, 7, 3);
+    furnGive(FURN_PINK_BED); furnGive(FURN_RED_SOFA);
+    roomPlace(FURN_RED_POTTED_PLANT, 1, 5);
+    roomPlace(FURN_PINK_BED, 0, 2);
+    roomPlace(FURN_RED_SOFA, 4, 5);
+    roomPlace(FURN_DOLL | 1, 7, 4);
+    roomTogglePin(partyPrint(party.slots[0]));   // SPARKY always stays
+    // fork: the themed sets, a whole room each: roomburrow, roomelven, roomashen (+ "night")
+    {
+      auto put = [](uint16_t k, int x, int y) { furnGive(k); roomPlace(k, x, y); };
+      auto fresh = [](uint16_t w, uint16_t t, uint16_t f) {
+        for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+        furnGive(w); furnGive(t); furnGive(f); roomApply(w); roomApply(t); roomApply(f);
+      };
+      if (!strncmp(screen, "roomburrow", 10)) {
+        fresh(FURN_HONEY_BURROW_WALL, FURN_WALNUT_ARCH_TRIM, FURN_TERRA_FLAGSTONE_FLOOR);
+        put(FURN_MOSS_GARDEN_WINDOW, 2, 0); put(FURN_MOSS_ROUND_DOOR, 3, 0); put(FURN_COPPER_HANGING_PANS, 5, 0);
+        put(FURN_MOSS_GARDEN_WINDOW, 6, 0);
+        put(FURN_OAK_PANTRY_SHELF, 1, 1); put(FURN_STONE_HEARTH, 5, 1); put(FURN_OAK_BARREL, 7, 1);
+        put(FURN_HONEY_PATCHWORK_RUG, 3, 3); put(FURN_HONEY_PATCHWORK_CHAIR, 2, 3);
+        put(FURN_OAK_ROUND_TABLE, 4, 3); put(FURN_ROSE_TEAPOT, 4, 3); put(FURN_WALNUT_MUSHROOM_BASKET, 6, 4);
+        put(FURN_HONEY_PATCHWORK_CHAIR, 5, 3);
+      } else if (!strncmp(screen, "roomelven", 9)) {
+        fresh(FURN_PEARL_ARCH_WALL, FURN_SILVER_LEAF_TRIM, FURN_PEARL_MOONSTONE_FLOOR);
+        put(FURN_SILVER_ARCH_WINDOW, 2, 0); put(FURN_SAGE_LEAF_BANNER, 3, 0); put(FURN_SILVER_ARCH_WINDOW, 4, 0);
+        put(FURN_SAGE_LEAF_BANNER, 5, 0); put(FURN_SILVER_ARCH_WINDOW, 6, 0);
+        put(FURN_PEARL_MOON_TREE, 1, 1); put(FURN_WALNUT_BOOK_STAND, 2, 1); put(FURN_PEARL_FOUNTAIN, 4, 1);
+        put(FURN_GOLD_HARP, 6, 1); put(FURN_SILVER_LEAF_LANTERN, 7, 1);
+        put(FURN_SAGE_LEAF_RUG, 3, 3); put(FURN_SAGE_HIGHBACK_CHAIR, 2, 3); put(FURN_SAGE_HIGHBACK_CHAIR, 5, 3);
+        put(FURN_SILVER_LEAF_LANTERN, 1, 4); put(FURN_PEARL_MOON_TREE, 7, 4);
+      } else if (!strncmp(screen, "roomseaside", 11)) {
+        fresh(FURN_SKY_SEA_SKY, FURN_TEAL_SEA_TRIM, FURN_SAND_BEACH_FLOOR);
+        put(FURN_PINK_KITE, 2, 0); put(FURN_WHITE_GULLS, 5, 0);
+        put(FURN_OAK_PALM_TREE, 1, 1); put(FURN_RED_LIGHTHOUSE, 3, 1); put(FURN_ORANGE_SURFBOARD, 6, 1); put(FURN_OAK_PALM_TREE, 7, 1);
+        put(FURN_TEAL_BEACH_TOWEL, 2, 3); put(FURN_RED_BEACH_UMBRELLA, 4, 3); put(FURN_BLUE_DECK_CHAIR, 5, 3);
+        put(FURN_STONE_TIDE_POOL, 5, 4); put(FURN_SAND_SANDCASTLE, 1, 4); put(FURN_BLUE_SAND_PAIL, 2, 5);
+        put(FURN_PEACH_SHELL_SEAT, 7, 4);
+      } else if (!strncmp(screen, "roomsnow", 8)) {
+        fresh(FURN_SILVER_SNOW_SKY, FURN_MOSS_PINE_TRIM, FURN_WHITE_SNOW_FLOOR);
+        put(FURN_WHITE_AURORA, 3, 0);
+        put(FURN_MOSS_SNOWY_PINE, 1, 1); put(FURN_SKY_IGLOO, 2, 1); put(FURN_MOSS_SNOWY_PINE, 5, 1);
+        put(FURN_OAK_WOODPILE, 6, 1); put(FURN_MOSS_SNOWY_PINE, 7, 1);
+        put(FURN_STONE_CAMPFIRE, 4, 3); put(FURN_WALNUT_LOG_BENCH, 3, 4); put(FURN_RED_SNOWMAN, 6, 3);
+        put(FURN_SKY_ICE_POND, 1, 4); put(FURN_OAK_SLED, 6, 5); put(FURN_BLUE_SKIS, 7, 3);
+      } else if (!strncmp(screen, "roomashen", 9)) {
+        fresh(FURN_BASALT_BLOCK_WALL, FURN_IRON_SPIKE_TRIM, FURN_BASALT_LAVA_FLOOR);
+        put(FURN_BASALT_WAR_BANNER, 2, 0); put(FURN_IRON_CAGE_LANTERN, 3, 0); put(FURN_IRON_CHAINS, 4, 0);
+        put(FURN_IRON_CAGE_LANTERN, 5, 0); put(FURN_BASALT_WAR_BANNER, 6, 0);
+        put(FURN_IRON_BRAZIER, 1, 1); put(FURN_BASALT_OBSIDIAN_SPIRE, 2, 1); put(FURN_BASALT_SPIKED_THRONE, 4, 1);
+        put(FURN_BASALT_WATCHTOWER, 6, 1); put(FURN_IRON_BRAZIER, 7, 1);
+        put(FURN_EMBER_LAVA_POOL, 3, 3); put(FURN_IRON_ANVIL, 6, 4); put(FURN_BASALT_OBSIDIAN_SPIRE, 1, 4);
+      }
+      if (strstr(screen, "night")) pet.lastSeenEpoch = 1767225600 + 22 * 3600;
+    }
+    roomOpen = true;
+    if (!strcmp(screen, "roomnight")) pet.lastSeenEpoch = 1767225600 + 22 * 3600;
+    if (!strcmp(screen, "roomfriends")) { roomEdit = true; roomFriends = true; }
+    if (!strcmp(screen, "room") || !strcmp(screen, "roomnight")) roomActorsSimulate(!strcmp(screen, "room") ? 9000 : 40000);
+    if (!strcmp(screen, "roomedit")) { roomEdit = true; roomSel = 5; }
+    if (!strncmp(screen, "roomtheme", 9)) {   // fork: a room furnished from two themes (run it with TP_NODECOR=1 to leave Seaside off the card)
+      for (uint16_t k = 0; k < FURN_COUNT; k++) if (furnDecor(k) && !furnOwned(k)) furnGive(k);
+      for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+      roomApply(FURN_SKY_SEA_SKY); roomApply(FURN_TEAL_SEA_TRIM); roomApply(FURN_SAND_BEACH_FLOOR);
+      roomPlace(FURN_RED_BEACH_UMBRELLA, 1, 2); roomPlace(FURN_BLUE_DECK_CHAIR, 3, 2); roomPlace(FURN_RED_LIGHTHOUSE, 6, 1);
+      roomPlace(FURN_OAK_DESK, 4, 3); roomPlace(FURN_RED_POTTED_PLANT, 7, 3); roomPlace(FURN_MOSS_ROUND_DOOR, 2, 0);
+      if (screen[9] == 'e') roomEdit = true;
+    }
+    if (!strcmp(screen, "roompick")) { roomEdit = true; roomPick = true; roomPickCat = FC_CHAIR; }
+    if (!strncmp(screen, "roomdolls", 9)) { roomEdit = true; roomPick = true; roomPickCat = FC_DOLL; }
+    if (!strcmp(screen, "roomdollsnone")) { roomEdit = true; roomPick = true; roomPickCat = FC_DOLL; if (getenv("TP_LANG")) gLang = (Lang)atoi(getenv("TP_LANG")); }
+    if (!strcmp(screen, "roomwall")) { roomEdit = true; roomPick = true; roomPickCat = FC_WALLPAPER; }
+    if (!strncmp(screen, "roomnew", 7)) {   // fork: the later pieces: metal posters, wall paints, floors
+      const int v = screen[7] ? screen[7] - '1' : 0;
+      const uint16_t WALL[3] = { FURN_NAVY_PAINT_WALL, FURN_SKY_CLOUD_WALL, FURN_LILAC_HARLEQUIN_WALL };
+      const uint16_t FLOOR[3] = { FURN_OAK_CHEVRON_FLOOR, FURN_WHITE_MARBLE_FLOOR, FURN_WALNUT_PARQUET_FLOOR };
+      const uint16_t A[3] = { FURN_STEEL_BOLT_METAL_POSTER, FURN_COPPER_ROUND_METAL_SIGN, FURN_SAGE_LEAF_METAL_POSTER };
+      const uint16_t B[3] = { FURN_RED_WIDE_METAL_POSTER, FURN_NAVY_WIDE_METAL_POSTER, FURN_RED_WIDE_METAL_POSTER };
+      const uint16_t C[3] = { FURN_BLACK_FLAME_METAL_POSTER, FURN_NAVY_WAVE_METAL_POSTER, FURN_TEAL_WAVE_METAL_POSTER };
+      for (uint16_t k = 0; k < FURN_COUNT; k++) if (!furnOwned(k)) furnGive(k);
+      for (int i = room().n - 1; i >= 0; i--) if (furnLayer(room().item[i].kind) == FL_WALL) roomStore(i);
+      roomApply(WALL[v]); roomApply(FLOOR[v]);
+      roomPlace(A[v], 2, 0); roomPlace(FURN_PINK_WINDOW, 3, 0); roomPlace(C[v], 4, 0); roomPlace(B[v], 5, 0);
+      roomActorsSimulate(6000);
+    }
+    if (!strncmp(screen, "roomtrim", 8)) {   // fork: wall art on the trim too (roomtrim, roomtrimedit, roomtrimpick)
+      for (int i = room().n - 1; i >= 0; i--) if (room().item[i].kind == FURN_OAK_DESK) roomStore(i);   // the desk and what is on it: the trim behind it shows
+      furnGive(FURN_RED_CALENDAR); furnGive(FURN_OAK_WALL_SHELF); furnGive(FURN_OAK_MAP); furnGive(FURN_OAK_CLOCK);
+      roomPlace(FURN_RED_CALENDAR, 2, ROOM_TRIM_ROW);   // behind the bookshelf: the floor's front row stands in front
+      roomPlace(FURN_OAK_WALL_SHELF, 3, ROOM_TRIM_ROW);
+      roomPlace(FURN_OAK_MAP, 5, ROOM_TRIM_ROW);
+      if (!strcmp(screen, "roomtrimdoor")) {   // the round door, standing on the floor's line
+        for (int i = room().n - 1; i >= 0; i--) if (room().item[i].kind == FURN_OAK_MAP) roomStore(i);
+        for (int i = room().n - 1; i >= 0; i--) if (room().item[i].kind == FURN_RED_POSTER || room().item[i].kind == FURN_WALNUT_BADGE_CASE) roomStore(i);
+        furnGive(FURN_MOSS_ROUND_DOOR); roomPlace(FURN_MOSS_ROUND_DOOR, 5, ROOM_TRIM_ROW);
+        roomActorsSimulate(9000);
+      }
+      if (!strcmp(screen, "roomtrim")) roomActorsSimulate(9000);
+      if (!strcmp(screen, "roomtrimedit")) { roomEdit = true; roomSel = (int8_t)(room().n - 2); }
+      if (!strcmp(screen, "roomtrimpick")) { extern int8_t roomPickTx, roomPickTy; roomEdit = true; roomPick = true; roomPickCat = FC_WALLART; roomPickTx = 4; roomPickTy = ROOM_TRIM_ROW; }
+    }
+    if (!strcmp(screen, "roompoke")) {   // fork: the Pokemon world's things
+      for (uint16_t k = 0; k < FURN_COUNT; k++) if (!furnOwned(k)) furnGive(k);
+      for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+      roomApply(FURN_CREAM_STRIPE_WALL); roomApply(FURN_RED_CHECKER_FLOOR); roomApply(FURN_WHITE_BEAD_TRIM);
+      roomPlace(FURN_RED_BALL_CLOCK, 2, 0); roomPlace(FURN_OAK_REGION_MAP, 3, 0); roomPlace(FURN_PINK_WINDOW, 5, 0); roomPlace(FURN_WALNUT_BADGE_CASE, 6, 0);
+      roomPlace(FURN_WHITE_STORAGE_PC, 1, 1); roomPlace(FURN_RED_HEALING_MACHINE, 3, 1); roomPlace(FURN_BLUE_MART_SHELF, 6, 1);
+      roomPlace(FURN_RED_APRICORN_TREE, 7, 1); roomPlace(FURN_BLUE_GREAT_BALL_RUG, 3, 3); roomPlace(FURN_RED_BALL_TABLE, 6, 3);
+      roomPlace(FURN_RED_POKEDEX, 6, 3); roomPlace(FURN_STONE_GYM_STATUE, 0, 2); roomPlace(FURN_RED_BICYCLE, 1, 5);
+      roomPlace(FURN_BLACK_ULTRA_BALL_CUSHION, 2, 3); roomPlace(FURN_PURPLE_MASTER_BALL_CUSHION, 5, 5); roomPlace(FURN_BLUE_BERRY_PLANT, 7, 4);
+      roomPlace(FURN_CREAM_EGG_INCUBATOR, 7, 3); roomPlace(FURN_RED_BALL_LAMP, 4, 5); roomPlace(FURN_RED_MUSHROOM_STOOL, 6, 5);
+      roomActorsSimulate(14000);
+    }
+    if (!strcmp(screen, "roomcozy") || !strcmp(screen, "roomfantasy")) {   // fork: the cozy and the fantasy pieces
+      const bool fz = screen[4] == 'f';
+      for (uint16_t k = 0; k < FURN_COUNT; k++) if (!furnOwned(k)) furnGive(k);
+      for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+      if (fz) {
+        roomApply(FURN_STONE_CAVE_WALL); roomApply(FURN_STONE_STONE_FLOOR); roomApply(FURN_WALNUT_PLAIN_TRIM);
+        roomPlace(FURN_RED_BANNER, 2, 0); roomPlace(FURN_WALNUT_WALL_TORCH, 3, 0); roomPlace(FURN_BLUE_SHIELD, 4, 0);
+        roomPlace(FURN_WALNUT_WALL_TORCH, 5, 0); roomPlace(FURN_BLUE_BANNER, 6, 0);
+        roomPlace(FURN_WALNUT_POTION_SHELF, 1, 1); roomPlace(FURN_MAROON_THRONE, 4, 1); roomPlace(FURN_PURPLE_CRYSTAL_FLOWER, 7, 1);
+        roomPlace(FURN_RED_BIG_RUG, 3, 2); roomPlace(FURN_OAK_ROUND_TABLE, 6, 2); roomPlace(FURN_LILAC_CRYSTAL_BALL, 6, 2);
+        roomPlace(FURN_GREEN_CAULDRON, 1, 3); roomPlace(FURN_RED_MUSHROOM_STOOL, 2, 4); roomPlace(FURN_PURPLE_RUNE_PAD, 6, 4);
+        roomPlace(FURN_OAK_TREASURE_CHEST, 7, 3); roomPlace(FURN_TEAL_GLOW_MUSHROOMS, 1, 5); roomPlace(FURN_BLUE_MUSHROOM_CUSHION, 4, 5);
+        roomPlace(FURN_TEAL_CRYSTAL_FLOWER, 7, 5);
+      } else {
+        roomApply(FURN_SAGE_PAINT_WALL); roomApply(FURN_PINE_PLANK_FLOOR); roomApply(FURN_WHITE_BEAD_TRIM);
+        roomPlace(FURN_PINK_BUNTING, 2, 0); roomPlace(FURN_PINK_WINDOW, 4, 0); roomPlace(FURN_RED_WREATH, 5, 0); roomPlace(FURN_CREAM_HANGING_PLANT, 6, 0);
+        roomPlace(FURN_WHITE_MONSTERA, 1, 1); roomPlace(FURN_GREEN_BENCH, 3, 1); roomPlace(FURN_OAK_ORANGE_TREE, 7, 1);
+        roomPlace(FURN_GREEN_ROUND_RUG, 3, 3); roomPlace(FURN_OAK_ROCKING_CHAIR, 1, 3); roomPlace(FURN_SAND_WICKER_CHAIR, 6, 3);
+        roomPlace(FURN_PEACH_POUF, 2, 5); roomPlace(FURN_GREEN_LEAF_PAD, 5, 5); roomPlace(FURN_NAVY_MOON_PILLOW, 6, 5);
+        roomPlace(FURN_SAND_SUNFLOWERS, 7, 4); roomPlace(FURN_RED_TULIPS, 1, 5); roomPlace(FURN_STONE_FERN, 0, 2);
+        roomPlace(FURN_WALNUT_LOG_STOOL, 4, 4);
+      }
+      roomActorsSimulate(14000);
+    }
+    if (!strcmp(screen, "roompickart")) { for (uint16_t k = 119; k < FURN_COUNT; k++) furnGive(k); roomEdit = true; roomPick = true; roomPickCat = FC_WALLART; roomPickPage = 1; }
+    if (!strcmp(screen, "roompickfloor")) { roomEdit = true; roomPick = true; roomPickCat = FC_FLOOR; roomPickPage = 1; }
+    if (!strncmp(screen, "roompickfound", 13)) {   // fork: a themed set's wallpaper, not found yet: where it is found
+      extern char roomMsg[56]; extern uint64_t roomMsgUntil;
+      roomEdit = true; roomPick = true; roomPickCat = FC_WALLPAPER; roomPickPage = (uint8_t)atoi(screen + 13);
+      snprintf(roomMsg, sizeof roomMsg, T(S_HOW_FOUND_FMT), T(S_ADV_VOLCANO)); roomMsgUntil = deadlineIn(60000);
+    }
+    if (!strcmp(screen, "roompickpaper")) { for (uint16_t k = 119; k < FURN_COUNT; k++) furnGive(k); roomEdit = true; roomPick = true; roomPickCat = FC_WALLPAPER; roomPickPage = 1; }
+    if (!strcmp(screen, "roomstart")) {   // a new player's room
+      for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+      roomClearAll(); roomCheckRewards();
+    }
+  }
+  else if (!strcmp(screen, "buffs") || !strcmp(screen, "buffinfo")) {   // fork: the care badges
+    pet.buffLum = 90; pet.buffOran = 30; pet.careFlags |= CF_GUARD | CF_SWEET;
+    pet.newMedal = 0;   // no MEDAL! banner over the badges
+    pet.streak = 8;
+    if (!strcmp(screen, "buffinfo")) { extern uint64_t buffInfoUntil; buffInfoUntil = deadlineIn(60000); }
+  }
+  else if (!strcmp(screen, "bagheld")) {   // fork: the HELD ITEMS section of the party stop
+    bag.add(IT_LEFTOVERS, 1); bag.add(IT_SITRUSBERRY, 2);
+    pet.held = IT_QUICKCLAW;
+    PartyMon m; m.dex = 6; m.level = 40; m.setHeld(IT_FOCUSSASH); party.replaceAt(0, m);
+    PartyMon m2; m2.dex = 25; m2.level = 22; party.replaceAt(1, m2);
+    extern bool heldOpen; heldOpen = true;   // the party stop's second section
+  }
+  else if (!strcmp(screen, "progress")){cardOpen = true; cardPage = 3; }   // the last of CARD_PAGES
+  // fork: asleep it does not grow, so the card says so instead of a countdown
+  // ("de": the longest translation)
+  else if (!strncmp(screen, "progressasleep", 14)) {
+    cardOpen = true; cardPage = 3; pet.sleeping = true;
+    if (!strcmp(screen + 14, "de")) gLang = LANG_DE;
+  }
   else if (!strcmp(screen, "gallery")) {
     // The grid is static and guarded by galleryDirty, so setting galleryOpen
     // alone leaves the screenshot black -- the real UI sets both.
@@ -247,6 +583,65 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     extern uint8_t clockPage;
     clockOpen = true; clockPage = 2; levelSpeedSet(20); farewellLevelSet(60);
   }
+  else if (!strcmp(screen, "settheme")) { extern uint8_t clockPage; clockOpen = true; clockPage = 3; }
+  // fork: Settings > CLOCK, and the time page in 12 h
+  else if (!strcmp(screen, "clockset") || !strcmp(screen, "clockset12")) {
+    extern uint8_t clockPage; void clock24Set(bool);
+    clock24Set(strcmp(screen, "clockset12") != 0);
+    clockOpen = true; clockPage = 4;
+  }
+  // fork: Settings > UPDATES in each state, and the Wi-Fi keyboard (run with TP_NET_SSID=HomeNet for a name set)
+  else if (!strncmp(screen, "updates", 7) || !strncmp(screen, "wifikb", 6)) {
+    extern uint8_t clockPage, kbPage; extern uint8_t kbTarget; extern char textBuf[64]; extern uint8_t textLen;
+    void nuHostSet(NuState, NuError, uint32_t, uint32_t, const char *, uint32_t, bool);
+    void openWifiEntry();
+    clockOpen = true; clockPage = 5;
+    const char *w = screen + 7;
+    if (!strncmp(screen, "wifikb", 6)) {
+      openWifiEntry();
+      if (!strcmp(screen, "wifikb2")) { kbTarget = 3; kbPage = 2; strcpy(textBuf, "Tr0ub4dor&3-long-pass"); textLen = strlen(textBuf); }
+      else if (!strcmp(screen, "wifikb")) { strcpy(textBuf, "HomeNet"); textLen = 7; }
+    }
+    else if (!strcmp(w, "_pick") || !strcmp(w, "_picking") || !strcmp(w, "_pick2") || !strcmp(w, "_none")) {   // the networks in range
+      extern uint8_t updPickPage; void openWifiPicker(); void nuHostScan(int);
+      nuHostScan(!strcmp(w, "_picking") ? NU_SCAN_RUNNING : !strcmp(w, "_none") ? 0 : 6);
+      openWifiPicker();
+      if (!strcmp(w, "_pick2")) updPickPage = 1;
+    }
+    else if (!strcmp(w, "_avail"))  nuHostSet(NU_AVAILABLE, NUE_NONE, 0, 0, "5.3.0", 2455536, false);
+    else if (!strcmp(w, "_busy"))   nuHostSet(NU_CONNECTING, NUE_NONE, 0, 0, "", 0, true);
+    else if (!strcmp(w, "_down"))   nuHostSet(NU_DOWNLOADING, NUE_NONE, 1400000, 2455536, "5.3.0", 2455536, true);
+    else if (!strcmp(w, "_done"))   nuHostSet(NU_DONE, NUE_NONE, 2455536, 2455536, "5.3.0", 2455536, false);
+    else if (!strcmp(w, "_uptodate")) nuHostSet(NU_UP_TO_DATE, NUE_NONE, 0, 0, "", 0, false);
+    else if (!strcmp(w, "_err"))    nuHostSet(NU_ERROR, NUE_BAD_SIG, 0, 0, "", 0, false);
+    else if (!strcmp(w, "_pass"))   nuHostSet(NU_ERROR, NUE_BAD_PASS, 0, 0, "", 0, false);
+  }
+  else if (!strcmp(screen, "clock12")) {
+    extern uint8_t clockPage; void openClock(); void clock24Set(bool);
+    clock24Set(false); openClock(); clockPage = 1;
+  }
+  // fork: the standby clock: plugged in (the emulator always is) and untouched
+  // for two minutes. TP_EPOCH=<unix s> sets the time shown.
+  else if (!strncmp(screen, "standby", 7)) {
+    extern uint32_t lastInteract; void clock24Set(bool);
+    clock24Set(strcmp(screen, "standby12") != 0 && strcmp(screen, "standbynight") != 0);
+    void standbyFaceSet(uint8_t); void standbyInkSet(uint8_t);   // TP_FACE / TP_INK: which face, which ink
+    if (getenv("TP_FACE")) standbyFaceSet((uint8_t)atoi(getenv("TP_FACE")));
+    if (getenv("TP_INK")) standbyInkSet((uint8_t)atoi(getenv("TP_INK")));
+    if (getenv("TP_EPOCH")) pet.lastSeenEpoch = (uint32_t)strtoul(getenv("TP_EPOCH"), nullptr, 10);
+    if (!strcmp(screen, "standbynight")) { pet.lastSeenEpoch = 1767225600 + 23 * 3600 + 47 * 60; pet.sleeping = true; }
+    if (!strcmp(screen, "standbyegg")) pet.newEgg();
+    lastInteract = millis() - 120000;
+  }
+  // fork: the face picker over Settings > CLOCK
+  else if (!strcmp(screen, "facepick")) {
+    extern uint8_t clockPage; extern bool faceEdit;
+    if (getenv("TP_EPOCH")) pet.lastSeenEpoch = (uint32_t)strtoul(getenv("TP_EPOCH"), nullptr, 10);
+    clockOpen = true; clockPage = 4; faceEdit = true;
+    void standbyFaceSet(uint8_t); void standbyInkSet(uint8_t);
+    if (getenv("TP_FACE")) standbyFaceSet((uint8_t)atoi(getenv("TP_FACE")));
+    if (getenv("TP_INK")) standbyInkSet((uint8_t)atoi(getenv("TP_INK")));
+  }
   else if (!strcmp(screen, "menu"))    menuOpen = true;
   else if (!strcmp(screen, "jukebox")) {
     pet.tunes = (uint16_t)((1u << TUNE_COUNT) - 1) & ~(1u << TUNE_ROUTE1) & ~(1u << TUNE_WILD);
@@ -271,6 +666,10 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     pet.setStepsToday(4321);
   }
   else if (!strcmp(screen, "train"))   trainOpen = true;
+  else if (!strncmp(screen, "train", 5) && screen[5] >= '2' && screen[5] <= '3' && !screen[6]) {
+    extern uint8_t trainPage;          // fork: train2 and train3 are the later pages
+    trainOpen = true; trainPage = (uint8_t)(screen[5] - '1');
+  }
   else if (!strcmp(screen, "moves"))   { cardOpen = true; cardPage = 2; }
   else if (!strcmp(screen, "movepick")) {
     if (lvl <= 1) pet.ageMinutes = 49UL * MINUTES_PER_LEVEL;
@@ -285,9 +684,28 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   }
   else if (!strcmp(screen, "battle2")) { startBattle(9, 50); }
   else if (!strcmp(screen, "wild")) { startWildBattle(currentExploreRegion(), false); }
+  else if (!strcmp(screen, "wildshiny")) {               // both name-plate marks: a shiny you already own
+    startWildBattle(currentExploreRegion(), false);
+    pet.noteCaught(btlFoe.dex, false);
+    btlFoe.shiny = true; btlYou.shiny = true; btlMsgCount = 0;
+  }
   else if (!strcmp(screen, "btlmenu")) { startTrainerBattle(3, false); }
   else if (!strcmp(screen, "btlswitch")) { startTrainerBattle(3, false); btlMenu = 2; }
   else if (!strcmp(screen, "btlmoves")) { startTrainerBattle(3, false); btlMenu = 1; }
+  else if (!strcmp(screen, "btlbag")) {                   // the battle bag, with its pictures
+    bag.add(IT_GREATBALL, 3); bag.add(IT_SUPERPOTION, 2); bag.add(IT_FULLHEAL, 1);
+    startWildBattle(currentExploreRegion(), false); btlMenu = 3; btlMsgCount = 0;
+  }
+  else if (!strcmp(screen, "feed")) { feedMenuUntil = deadlineIn(60000); }
+  else if (!strcmp(screen, "advforest")) { advOpen = true; advPickSite = 1; advPickDur = 2; }
+  else if (!strcmp(screen, "advcoast") || !strcmp(screen, "advsnow")) { advOpen = true; advPickSite = screen[3] == 'c' ? 0 : 4; advPickDur = 1; }
+  else if (!strcmp(screen, "advvolcanoset") || !strcmp(screen, "advmountainset")) {   // fork: a set part found, a set whole
+    const bool whole = screen[3] == 'm';
+    const uint8_t s = whole ? 3 : 2;
+    const uint16_t *t; const uint8_t tn = roomTripTheme(s, &t);
+    for (uint8_t i = 0; i < (whole ? tn : 5); i++) furnGive(t[i]);
+    advOpen = true; advPickSite = s; advPickDur = 1;
+  }
   else if (!strcmp(screen, "battleanim")) {
     startBattle(9, 50);
     btlFoe.hp = btlFoe.maxHp / 3;      // bar mid-drain
@@ -300,8 +718,68 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     usleep((screen[4] == '_' ? atoi(screen + 5) : 0) * 1000);
   }
   else if (!strcmp(screen, "explore")) exploreOpen = true;
+  else if (!strcmp(screen, "exploretired")) {   // fork: too tired, and the toast
+    extern uint64_t exploreMsgUntil;
+    exploreOpen = true; pet.energy = 2; exploreMsgUntil = deadlineIn(60000);
+  }
+  // fork: a level-40 trainer in Kanto on HARD with half the dex caught, so the
+  // grass hint shows both the colour (caught) and shadow (not yet) cases
+  else if (!strcmp(screen, "explore2")) {
+    extern bool exploreHard; extern uint8_t exploreRegion;
+    pet.ageMinutes = 39UL * MINUTES_PER_LEVEL;
+    for (int16_t d = 1; d <= 151; d += 2) pet.noteCaught(d, false);
+    exploreHard = true; exploreRegion = 0; exploreOpen = true;
+  }
+  // Adventure: the plan page, a trip under way (walked part of the bonus),
+  // the pet back with its chest, and the journal.
+  else if (!strcmp(screen, "adventure")) { advOpen = true; advPickSite = 2; advPickDur = 1; }
+  else if (!strcmp(screen, "advtrip") || !strcmp(screen, "advready")) {
+    pet.energy = 90;
+    pet.advStart(ADV_SITE_COAST, 30, advNow(), 1234, 77, 0x2468ACEu);
+    if (!strcmp(screen, "advready")) { pet.advEnd = advNow() - 1; pet.advSteps = 500; }
+    else { pet.advEnd = advNow() + 14 * 60 + 58; pet.advSteps = 180; }
+    advOpen = true;
+  }
+  else if (!strcmp(screen, "advgot") || !strcmp(screen, "advgotfurn")) {   // the chest opened: a find, two extras, the walk bonus (and a piece for the room)
+    pet.energy = 90;
+    pet.advStart(ADV_SITE_FOREST, 60, advNow(), 1234, 77, 0x2468ACEu);
+    pet.advExtra[0] = IT_ULTRABALL; pet.advExtra[1] = IT_JUDGELENS;
+    pet.advEnd = advNow() - 1; pet.advSteps = 1000;
+    advGotBonus = true;
+    advGotN = pet.advClaim(advNow(), advGot);
+    advGotUntil = deadlineIn(60000);
+    advOpen = true;
+    if (!strcmp(screen, "advgotfurn")) {
+      extern uint16_t advGotFurn;
+      advGotFurn = roomTripPiece(ADV_SITE_FOREST, 3);
+      furnGive(advGotFurn);
+    }
+  }
+  else if (!strcmp(screen, "advjournal")) {
+    pet.setStepsToday(3120); pet.advTrips = 4; advOpen = true; advPage = 1;
+  }
+  else if (!strcmp(screen, "advmain")) {   // the main screen while it is away
+    pet.energy = 90;
+    pet.advStart(ADV_SITE_VOLCANO, 60, advNow(), 9, 9, 0x2468ACEu);
+  }
   else if (!strcmp(screen, "gyms")) { gymOpen = true; }
   else if (!strcmp(screen, "gympick")) { gymOpen = true; gymPick = true; }
+  else if (!strncmp(screen, "avatarpick", 10)) {   // fork: the avatar grid; avatarpick5 = page 5 (index 80 on)
+    extern bool avatarPickOpen; extern uint8_t avatarPickPage;
+    playerOpen = true; avatarPickOpen = true;
+    avatarPickPage = (uint8_t)atoi(screen + 10);
+    if (avatarPickPage) pet.avatar = (uint8_t)(avatarPickPage * 16 + 2);
+  }
+  else if (!strcmp(screen, "gympick3")) {   // fork: half a ladder won, in Hoenn
+    extern uint8_t gymRegion;
+    gymOpen = true; gymPick = true; gymRegion = 2;
+    for (int i = 0; i < 5; i++) pet.winBadge(2, (uint8_t)i, false);
+  }
+  else if (!strcmp(screen, "gympickall")) {   // fork: every trainer beaten
+    extern uint8_t gymRegion;
+    gymOpen = true; gymPick = true; gymRegion = 1;
+    for (int i = 0; i < 13; i++) pet.winBadge(1, (uint8_t)i, false);
+  }
   else if (!strcmp(screen, "dexpick")) {
     for (int d = 1; d <= 200; d++) pet.dbgHatchAs(d, false);
     galleryOpen = true; galleryPick = true;
@@ -393,11 +871,58 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   }
   else if (!strcmp(screen, "gymshard")) { gymOpen = true; gymHard = true; pet.badgesHard = 0x03; }
   else if (!strcmp(screen, "speed")) { startSpeedGame(); }
-  else if (!strcmp(screen, "quiz")) { startMemoGame(); }
+  else if (!strcmp(screen, "ball")) { startGame(); }     // ball rally (DEF)
+  else if (!strcmp(screen, "bag")) { startSack(); }      // training bag (ATK)
+  // the fork's four; pass --ms to see them mid-game rather than on frame one
+  else if (!strcmp(screen, "tilt")) {                     // a finger held up-right steers
+    startTiltGame(); gGameTouch = true; gGameTX = 330; gGameTY = 170;
+  }
+  else if (!strcmp(screen, "rhythm")) { startRhythmGame(); }
+  else if (!strcmp(screen, "memory")) { startMemoryGame(); }
+  else if (!strcmp(screen, "brace")) {                    // braced, finger held mid-screen
+    startBraceGame(); gGameTouch = true; gGameTX = 233; gGameTY = 300;
+  }
+  else if (!strncmp(screen, "bagpage", 7) || !strncmp(screen, "baginfo", 7)) {   // the bag page, a full one
+    const ItemKey all[] = { IT_POKEBALL, IT_GREATBALL, IT_ULTRABALL, IT_MASTERBALL, IT_POTION, IT_SUPERPOTION,
+                            IT_FULLHEAL, IT_PROTEIN, IT_IRON, IT_SWEETAPPLE, IT_ORANBERRY, IT_LUMBERRY,
+                            IT_SWEETHEART, IT_SOAP, IT_SPONGE, IT_JUDGELENS };
+    for (ItemKey k : all) bag.add(k, (uint8_t)(1 + (k * 7) % 12));
+    bagOpen = true;
+    const char *w = screen + 7;   // bagpage2 = page 2; baginfo<key> = that item's card
+    if (!strncmp(screen, "bagpage", 7) && *w) bagPage = (uint8_t)(atoi(w) - 1);
+    if (!strncmp(screen, "baginfo", 7)) bagInfo = (ItemKey)(*w ? atoi(w) : IT_GREATBALL);
+    if (getenv("TP_JUDGED")) pet.judged = true;   // fork: the card as a judged creature sees it
+    if (getenv("TP_CAREFAV")) { pet.careFavKnown = true; pet.berryKnown = true; }
+  }
+  else if (!strcmp(screen, "sumo")) { startSumoGame(); }
+  else if (!strncmp(screen, "fish", 4) && (!screen[4] || (screen[4] >= '0' && screen[4] <= '5'))) {
+    void fishDbgShow(uint8_t which);   // fork: fish, fish1 .. fish5
+    fishDbgShow(screen[4] ? (uint8_t)(screen[4] - '0') : 0);
+  }
+  else if (!strcmp(screen, "sumotired")) {                // you ran dry, a little ahead; it pushes on
+    startSumoGame(); sumoPhase = 1; sumoPhaseAt = millis() - 5000; sumoFoeBegin(sumoAI, millis(), 7);
+    sumoP = 0.25f; sumoYou.stam = 3; sumoYou.tired = true; sumoFoe.stam = sumoFoe.stamMax * 0.6f;
+  }
+  else if (!strcmp(screen, "sumobrace")) {                // you brace; it is spent and panting
+    startSumoGame(); sumoPhase = 1; sumoPhaseAt = millis() - 8000; sumoFoeBegin(sumoAI, millis(), 7);
+    sumoP = -0.2f; sumoYou.stam = sumoYou.stamMax * 0.7f; sumoFoe.stam = 2; sumoFoe.tired = true;
+    gGameTouch = true; gGameTX = 233; gGameTY = 300; sumoDownAt = millis() - 1000;
+  }
+  else if (!strcmp(screen, "strike")) { startStrikeGame(); }
+  else if (!strcmp(screen, "catch")) {                    // running toward a finger on the left
+    startCatchGame(); gGameTouch = true; gGameTX = 150; gGameTY = 380;
+  }
+  else if (!strcmp(screen, "balance")) { startBalanceGame(); }
   else if (!strcmp(screen, "avatars")) {
     pet.renameTrainer("DYLAN");
     playerOpen = true;
     gShowAllAvatars = true;
+  }
+  else if (!strcmp(screen, "player_unnamed")) { pet.badges = 0x0F; pet.streak = 2; playerOpen = true; }   // fork: no name yet
+  else if (!strcmp(screen, "player_name")) {   // fork: the name keyboard, as the first-run prompt shows it
+    extern void openKeyboardFor(uint8_t); extern char nameBuf[]; extern uint8_t nameLen;
+    openKeyboardFor(1);   // KB_TRAINER
+    strcpy(nameBuf, "RYAN"); nameLen = 4;
   }
   else if (!strcmp(screen, "player")) { pet.renameTrainer("DYLAN"); pet.badges = 0xBF; pet.badgesHard = 0x0A; pet.streak = 5; playerOpen = true; }
   else if (!strcmp(screen, "player2")) {
@@ -426,12 +951,27 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     }
     if (!strcmp(screen, "partyfull")) partyPick = true;
   }
+  else if (!strcmp(screen, "carebuffs")) {   // fork: every care effect running, and the guard
+    pet.buffOran = pet.buffLum = pet.buffSoap = 90; pet.careFlags = CF_SWEET | CF_GUARD;
+  }
+  else if (!strcmp(screen, "advlunch")) {    // fork: the plan page with a packed lunch and a Sponge
+    pet.lunchMin = 20; pet.spongeMin = 20; advOpen = true; advPickSite = 1; advPickDur = 2;
+  }
+  else if (!strcmp(screen, "carefood") || !strcmp(screen, "carewash")) {   // fork: FOOD / BATH held
+    bag.add(IT_SWEETAPPLE, 2); bag.add(IT_ORANBERRY, 5); bag.add(IT_SWEETHEART, 1); bag.add(IT_SOAP, 3);
+    careMenuKind = strcmp(screen, "carefood") ? 2 : 1;
+    careMenuUntil = deadlineIn(60000);
+  }
   else if (strcmp(screen, "main") && strcmp(screen, "region") &&
            strcmp(screen, "starter") && strcmp(screen, "starterj") && strcmp(screen, "egg")) {
     fprintf(stderr, "unknown screenshot: %s\n", screen);
     return 1;
   }
   render();
+  for (uint32_t t0 = millis(); g_shotMs > 0 && millis() - t0 < (uint32_t)g_shotMs;) {
+    SDL_Delay(40);
+    render();
+  }
   writePPM(out);
   return 0;
 }
@@ -451,6 +991,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--demo") && i + 1 < argc) demo = argv[++i];
     else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shot = argv[++i];
     else if (!strcmp(argv[i], "--out") && i + 1 < argc) shotOut = argv[++i];
+    else if (!strcmp(argv[i], "--ms") && i + 1 < argc) g_shotMs = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--lvl") && i + 1 < argc) shotLvl = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--iv") && i + 1 < argc) shotIv = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--dex") && i + 1 < argc) shotDex = atoi(argv[++i]);
