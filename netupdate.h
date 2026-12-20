@@ -61,6 +61,7 @@ struct NuStatus {
 // `fwVersion` is the running build's (FW_VERSION). battery: percent, or -1 if unknown.
 void nuInit(const char *fwVersion, int (*batteryPct)(), bool (*charging)());
 const NuStatus &nuStatus();
+int nuLastHttp();                  // the last request's HTTP status (or a negative HTTPClient error), 0 before any; shown beside "cannot reach the server"
 bool nuBusy();                     // a check or install is in flight
 
 bool nuHaveCreds();
