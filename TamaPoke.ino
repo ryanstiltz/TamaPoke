@@ -1383,7 +1383,7 @@ void uiArc(int cx, int cy, int r, int a0, int a1, int w, uint16_t col) {
 // The gesture model. Its tables and handlers live down beside uiCurrentScreen(),
 // but handleTouch() and onSwipe() sit ~1000 lines above them.
 // Fork: TRAINER holds the trainer card and the medals screen, OUTING holds
-// Adventure and its journal, BATTLE holds the gyms, Explore and the weekly
+// Explore, Adventure and its journal, BATTLE holds the gyms and the weekly
 // challenge; the rim pages across each (TILE_GROUP below).
 #define TILE_COUNT 8   // TRAINER . BAG . PARTY . [PET] . ROOM . OUTING . BATTLE . DEX
 #define TILE_PET 3
@@ -5549,7 +5549,7 @@ static const TileDef TILE[TILE_COUNT] = {
   { SCR_MAIN, SCR_MAIN },
   // fork (2026-12-09): the room right beside the pet, its home
   { SCR_ROOM, SCR_ROOM },
-  { SCR_ADVENTURE, SCR_ADVENTURE }, { SCR_GYM, SCR_GYMPICK },
+  { SCR_EXPLORE, SCR_ADVENTURE }, { SCR_GYM, SCR_GYMPICK },   // fork (2026-12-20): OUTING opens on Explore again
   { SCR_GALLERY, SCR_DEXPICK },
 };
 
@@ -5565,11 +5565,12 @@ static const TileGroup TILE_GROUP[] = {
   { 2, { { SCR_PARTY, 0, 1, S_PARTY }, { SCR_HELD, 0, 1, S_HELD_TAB } } },
   { 4, { { SCR_PLAYER, 0, PLAYER_PAGES, S_TRAINER }, { SCR_MEDALS, 0, 1, S_GOALS },
          { SCR_MEDALS, 1, 1, S_MEDALS_TAB }, { SCR_MEDALS, 2, 1, S_STONES } } },
-  { 2, { { SCR_ADVENTURE, 0, 1, S_ADVENTURE }, { SCR_ADVENTURE, 1, 1, S_ADV_JOURNAL } } },
+  // OUTING: Explore, Adventure and its journal (Explore moved back here from BATTLE, 2026-12-20)
+  { 3, { { SCR_EXPLORE, 0, 1, S_EXPLORE }, { SCR_ADVENTURE, 0, 1, S_ADVENTURE }, { SCR_ADVENTURE, 1, 1, S_ADV_JOURNAL } } },
   // fork (2026-12-19): everything about fighting in one stop. Its first section is
   // the region chooser (which opens the gym ladders, the LAN battle and the Tower),
   // then going looking for a wild creature, then the weekly challenge.
-  { 3, { { SCR_GYM, 0, 1, S_BATTLE }, { SCR_EXPLORE, 0, 1, S_EXPLORE }, { SCR_CHAL, 0, 1, S_WEEKLY } } },
+  { 2, { { SCR_GYM, 0, 1, S_BATTLE }, { SCR_CHAL, 0, 1, S_WEEKLY } } },
   // fork (2026-12-15): the Poke Mart beside the room, where furniture comes from
   // fork (2026-12-19): and the friends nearby, after the Mart
   { 3, { { SCR_ROOM, 0, 1, S_ROOM }, { SCR_MART, 0, 1, S_MART }, { SCR_FRIENDS, 0, 1, S_FRIENDS } } },
@@ -5694,6 +5695,7 @@ void uiTileGo(int i) {
     // region was last set. Opening straight into it is how Johto and Hoenn came
     // to be built, reachable, and completely invisible.
     case SCR_GYM: gymOpen = true; gymPick = true; gymPage = 0; rpickPage = 0; break;
+    case SCR_EXPLORE: exploreOpen = true; break;
     case SCR_ADVENTURE: advOpen = true; advPage = 0; advGotUntil = advMsgUntil = 0; break;
     case SCR_PARTY: partyOpen = true; break;
     case SCR_BAGSCR: bagOpen = true; bagPage = 0; bagInfo = ITEM_NONE; bagGive = ITEM_NONE; bagMsgUntil = 0; break;

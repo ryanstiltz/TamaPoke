@@ -155,37 +155,39 @@ int main(){
       bagOpen = false;
     }
 
-    // OUTING: adventure and its journal
-    clearAll(); advOpen=true; advPage=0;
-    const bool adv0 = uiGroupSections() == 2 && uiGroupSection() == 0;
+    // OUTING: Explore, Adventure and its journal (Explore is back here, 2026-12-20)
+    clearAll(); exploreOpen=true;
+    const bool ex0 = uiGroupSections() == 3 && uiGroupSection() == 0;
     onRim(1);
-    const bool jour = advOpen && advPage == 1 && uiGroupSection() == 1;
+    const bool adv0 = advOpen && advPage == 0 && !exploreOpen && uiGroupSection() == 1;
+    onRim(1);
+    const bool jour = advOpen && advPage == 1 && uiGroupSection() == 2;
     for (int i = 0; i < 4; i++) onRim(1);
     const bool jEnd = advOpen && advPage == 1;
-    for (int i = 0; i < 4; i++) onRim(-1);
-    const bool jStart = advOpen && advPage == 0 && !exploreOpen && !chalOpen;
-    if (!adv0 || !jour || !jEnd || !jStart) {
-      printf("FAIL  outing     rim does not run adventure -> journal and clamp (%d%d%d%d)\n", adv0, jour, jEnd, jStart); bad++;
-    } else printf("PASS  %-10s the rim runs adventure, journal, and clamps (explore and weekly are in BATTLE now)\n", "outing");
-    // BATTLE: the gym chooser, explore, the weekly challenge. Explore reaches both ends by the
-    // rim; the chooser keeps the rim for its own paging, and a gym ladder is a level deeper
-    clearAll(); exploreOpen=true;
-    const bool b0 = uiGroupSections() == 3 && uiGroupSection() == 1;
+    for (int i = 0; i < 6; i++) onRim(-1);
+    const bool jStart = exploreOpen && !advOpen && !chalOpen && uiGroupSection() == 0;
+    if (!ex0 || !adv0 || !jour || !jEnd || !jStart) {
+      printf("FAIL  outing     rim does not run explore -> adventure -> journal and clamp (%d%d%d%d%d)\n", ex0, adv0, jour, jEnd, jStart); bad++;
+    } else printf("PASS  %-10s the rim runs explore, adventure, journal, and clamps (the weekly challenge is in BATTLE)\n", "outing");
+    // BATTLE: the gym chooser and the weekly challenge. The chooser steps with arrows, so the rim
+    // runs straight on; a gym ladder is a level deeper and keeps its own paging
+    clearAll(); gymOpen=true; gymPick=true; gymRegion=0;
+    const bool b0 = uiGroupSections() == 2 && uiGroupSection() == 0;
     onRim(1);
-    const bool weekly = chalOpen && !advOpen && !towerOpen && !exploreOpen && uiGroupSection() == 2;
+    const bool weekly = chalOpen && !advOpen && !towerOpen && !exploreOpen && uiGroupSection() == 1;
     for (int i = 0; i < 4; i++) onRim(1);
     const bool bEnd = chalOpen && !towerOpen;
-    for (int i = 0; i < 8; i++) onRim(-1);
+    for (int i = 0; i < 4; i++) onRim(-1);
     const bool bStart = gymOpen && gymPick && !exploreOpen && !chalOpen && uiGroupSection() == 0;
     const int tileAtGyms = uiTileIndex();
-    clearAll(); exploreOpen=true;
+    clearAll(); chalOpen=true;
     const bool sameTile = uiTileIndex() == tileAtGyms;
     clearAll(); gymOpen=true; gymPick=false; gymRegion=0;
-    const bool ladderOwn = uiGroupSections() == 3 && uiRimPages() == (TRAINER_COUNT + 5 - 1) / 5;   // (GYM_ROWS = 5) the ladder's own pages, not the group's
+    const bool ladderOwn = uiGroupSections() == 2 && uiRimPages() == (TRAINER_COUNT + 5 - 1) / 5;   // (GYM_ROWS = 5) the ladder's own pages, not the group's
     if (!b0 || !weekly || !bEnd || !bStart || !sameTile || !ladderOwn) {
-      printf("FAIL  battle     rim does not run explore -> weekly, back to the chooser, and clamp (%d%d%d%d%d%d)\n",
+      printf("FAIL  battle     rim does not run chooser -> weekly and clamp (%d%d%d%d%d%d)\n",
              b0, weekly, bEnd, bStart, sameTile, ladderOwn); bad++;
-    } else printf("PASS  %-10s the BATTLE stop: chooser, explore, weekly on one tile; the ladder keeps its own paging\n", "battle");
+    } else printf("PASS  %-10s the BATTLE stop: chooser and weekly on one tile; the ladder keeps its own paging\n", "battle");
   }
   {   // fork: the Battle Tower lives on the gyms page, beside LAN BATTLE
     int fails = 0;
@@ -389,7 +391,7 @@ int main(){
     const bool tr = medalsOpen && medalsPage == 1;
     clearAll(); exploreOpen = true;
     onTap(340, 392);
-    const bool te = chalOpen && !exploreOpen;   // Explore's right tab is the weekly challenge
+    const bool te = advOpen && !exploreOpen;   // Explore's right tab is Adventure
     if (!tl || !tr || !te) { printf("FAIL  tabs       a neighbour tab did not go to its section (%d%d%d)\n", tl, tr, te); bad++; }
     else printf("PASS  %-10s a tap on a neighbour tab goes to that section\n", "tabs");
     // and the back row's middle still goes home, from every grouped screen
@@ -414,15 +416,9 @@ int main(){
     onSwipe(-1);                       // fork: the room is right beside the pet
     if (!roomOpen) { printf("FAIL  room       is not beside the main screen\n"); bad++; }
     else printf("PASS  %-10s is beside the main screen\n", "room");
-    onSwipe(-1);                       // then the outing stop (Adventure)
-    if (!advOpen || roomOpen) { printf("FAIL  outing     does not follow the room\n"); bad++; }
+    onSwipe(-1);                       // then the outing stop, opening on Explore
+    if (!exploreOpen || roomOpen) { printf("FAIL  outing     does not follow the room, on Explore\n"); bad++; }
     else printf("PASS  %-10s follows the room\n", "outing");
-    onSwipe(-1);                       // then BATTLE, opening on its region chooser
-    if (!gymOpen || !gymPick || advOpen) { printf("FAIL  battle     does not follow the outing stop\n"); bad++; }
-    else printf("PASS  %-10s follows the outing stop, on its chooser\n", "battle");
-    onTap(340, 400);                   // its right-hand tab: EXPLORE >
-    if (!exploreOpen || gymOpen) { printf("FAIL  explore    is not the battle chooser's next tab\n"); bad++; }
-    else printf("PASS  %-10s is the battle chooser's next tab\n", "explore");
     {
       // fork: EASY | HARD is a switch -- the half you tap, and tapping the
       // chosen half again leaves it chosen
@@ -438,6 +434,13 @@ int main(){
     if (!battleOpen || !btlWild || exploreOpen) {
       printf("FAIL  explore    its primary action does not start a wild battle\n"); bad++;
     } else printf("PASS  %-10s starts a wild battle from its primary action\n", "explore");
+    clearAll();
+    onSwipe(-1); onSwipe(-1); onSwipe(-1);   // room, outing, then BATTLE on its region chooser
+    if (!gymOpen || !gymPick || advOpen || exploreOpen) { printf("FAIL  battle     does not follow the outing stop\n"); bad++; }
+    else printf("PASS  %-10s follows the outing stop, on its chooser\n", "battle");
+    onTap(340, 400);                   // its right-hand tab: WEEKLY >
+    if (!chalOpen || gymOpen) { printf("FAIL  weekly     is not the battle chooser's next tab\n"); bad++; }
+    else printf("PASS  %-10s is the battle chooser's next tab\n", "weekly");
     clearAll();
     onSwipe(-1);
     onSwipe(-1);
@@ -519,9 +522,9 @@ int main(){
     // the rim no longer pages it: it runs on to the next section of the stop
     const uint8_t before = gymRegion;
     onRim(1);
-    if (gymRegion != before || rpickPage != 0 || !exploreOpen) {
-      printf("FAIL  gympick    the rim pages the chooser instead of running the stop (region %u, explore %d)\n", gymRegion, (int)exploreOpen); bad++;
-    } else printf("PASS  %-10s the rim runs on to Explore, not through ladders\n", "gympick");
+    if (gymRegion != before || rpickPage != 0 || !chalOpen) {
+      printf("FAIL  gympick    the rim pages the chooser instead of running the stop (region %u, weekly %d)\n", gymRegion, (int)chalOpen); bad++;
+    } else printf("PASS  %-10s the rim runs on to the weekly challenge, not through ladders\n", "gympick");
     // the badge opens the ladder, and a region without its pack refuses
     clearAll(); gRegionArt = 0xFFFF; gymOpen = true; gymPick = true; gymRegion = 1;
     onTap(233, uiGymEnterY());

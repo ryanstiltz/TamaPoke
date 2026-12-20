@@ -258,8 +258,8 @@ static void battleWorkflow(const Case &test, Collection &preserved, const char *
     click(PICK_BACK_X + PICK_BTN_W / 2, PICK_GO_Y + PICK_BTN_H / 2);
     onSwipeV(1);                          // down: out of the ladder, to the BATTLE chooser
     require(gymOpen && gymPick, "the gym ladder did not go back to the BATTLE chooser");
-    click(340, 400);                      // its tab to the right: EXPLORE >
-    require(exploreOpen, "Explore was not reached through the BATTLE chooser's tab");
+    onSwipe(1);                           // one stop back along the row: OUTING, which opens on Explore
+    require(exploreOpen, "Explore was not reached through the swipe handler");
     if (test.ending == Ending::Loss) click(233, EXPLORE_DIF_Y + EXPLORE_DIF_H / 2);
     click(EXPLORE_BTN_X + EXPLORE_BTN_W / 2, EXPLORE_BTN_Y + EXPLORE_BTN_H / 2);
   }
