@@ -1462,6 +1462,26 @@ uint8_t starterCountShown(uint8_t region) {
 // two lands back on the region, which is the harmless direction to fail in --
 // nothing has been chosen yet, and pet.setRegion() is idempotent.
 bool starterRegionDone = false;   // not static: starter_test drives both steps
+// fork: ask for the trainer's name once. The name was always settable (tap it on the
+// trainer card) but a new player never learned that, and the card read "TRAINER" for
+// ever. Asked once per game: the flag lives beside the other game preferences, so a
+// RESET GAME asks again and nothing else does.
+static bool pwrSheetOpen();         // defined with the power sheet, further down
+bool gNameAsked = true;            // false only until loaded, and while a nameless game waits to be asked
+bool gNameAskOn = true;            // tests that sit idle on the pet turn it off
+static void nameAskLoad() {
+  Preferences p;
+  if (!p.begin("tamapoke", true)) { gNameAsked = false; return; }
+  gNameAsked = p.getBool("tnask", false);
+  p.end();
+}
+static void nameAskDone() {
+  gNameAsked = true;
+  Preferences p;
+  if (!p.begin("tamapoke", false)) return;
+  p.putBool("tnask", true);
+  p.end();
+}
 #define STARTER_ROW_Y 110
 #define STARTER_ROW_H 70
 #define STARTER_ROW_GAP 8
@@ -1813,6 +1833,7 @@ void setup() {
   esp_register_shutdown_handler([]() { flushBeforePowerLoss("shutdown"); });
 
   nuInit(FW_VERSION, batPercent, batCharging);   // fork: the radio stays off until the player asks
+  nameAskLoad();
   lastInteract = millis();
 }
 
@@ -1868,6 +1889,17 @@ void loop() {
   // fork: over-the-air updates. A new build proves itself after a few seconds (or the
   // bootloader returns to the old one); the radio runs only while the UPDATES page is open.
   nuBootHealthy(now);
+  // fork: a game with no trainer name is asked for one, once, when the pet is on show and
+  // nothing else is under way
+  if (!gNameAsked && gNameAskOn && now > 6000) {
+    if (pet.trainerName[0]) nameAskDone();   // an older save that already has one
+    else if (!pet.awaitingStarter() && pet.ceremony == CER_NONE && !screenOff &&
+             uiCurrentScreen() == SCR_MAIN && !pwrSheetOpen() && now - lastInteract > 2500) {
+      nameAskDone();
+      openKeyboardFor(KB_TRAINER);
+      sfxPlay(SFX_TAP);
+    }
+  }
   {
     const bool onUpdates = clockOpen && clockPage == 5;
     if (updPick && !onUpdates) { updPick = false; nuScanEnd(); }   // left the page: the scan's radio goes off
@@ -12532,11 +12564,21 @@ void battleTap(int16_t x, int16_t y) {
 static void renderPlayerBadges() {
   // the player's name if they have set one, the generic title if not; either
   // way tapping it opens the keyboard
-  const char *tn = pet.trainerName[0] ? pet.trainerName : T(S_TRAINER);
-  gfx->setTextColor(UI_INK);
+  const bool named = pet.trainerName[0] != 0;
+  const char *tn = named ? pet.trainerName : T(S_TRAINER);
+  gfx->setTextColor(named ? UI_INK : UI_INK_SOFT);
   gfx->setTextSize(3);
   gfx->setCursor(CX - (int)strlen(tn) * 9, 40);
   gfx->print(tn);
+  if (playerBadgeRegion == 0) {
+    // fork: it is a button, so it looks like one: an underline and a pencil after it
+    // (this name was settable all along and nobody could tell)
+    const int tw = (int)strlen(tn) * 18;
+    gfx->fillRect(CX - tw / 2, 66, tw, 2, named ? UI_INK : UI_INK_SOFT);
+    const int px = CX + tw / 2 + 10;
+    for (int k = 0; k < 3; k++) gfx->drawLine(px + k, 58, px + 12 + k, 44, UI_INK);   // the shaft
+    gfx->fillTriangle(px, 58, px + 3, 61, px - 1, 62, UI_INK);                         // the nib
+  }
 
   // Pages 1 and 2 are the other regions' ladders: name them, and drop the
   // avatar so the badges have the room. Only page 0 is "you".
@@ -17233,8 +17275,9 @@ void renderKeyboard() {
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(2);
-  gfx->setCursor(CX - strlen(T(S_NAME)) * 6, 56);
-  gfx->print(T(S_NAME));
+  const char *kbTitle = kbTarget == KB_TRAINER ? T(S_YOUR_NAME) : T(S_NAME);   // fork: naming yourself
+  gfx->setCursor(CX - strlen(kbTitle) * 6, 56);
+  gfx->print(kbTitle);
   // buffer actual
   gfx->fillRoundRect(83, 84, 300, 40, 8, UI_WHITE);
   gfx->drawRoundRect(83, 84, 300, 40, 8, UI_INK);

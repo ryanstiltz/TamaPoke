@@ -880,6 +880,12 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     playerOpen = true;
     gShowAllAvatars = true;
   }
+  else if (!strcmp(screen, "player_unnamed")) { pet.badges = 0x0F; pet.streak = 2; playerOpen = true; }   // fork: no name yet
+  else if (!strcmp(screen, "player_name")) {   // fork: the name keyboard, as the first-run prompt shows it
+    extern void openKeyboardFor(uint8_t); extern char nameBuf[]; extern uint8_t nameLen;
+    openKeyboardFor(1);   // KB_TRAINER
+    strcpy(nameBuf, "RYAN"); nameLen = 4;
+  }
   else if (!strcmp(screen, "player")) { pet.renameTrainer("DYLAN"); pet.badges = 0xBF; pet.badgesHard = 0x0A; pet.streak = 5; playerOpen = true; }
   else if (!strcmp(screen, "player2")) {
     pet.renameTrainer("DYLAN");
