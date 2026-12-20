@@ -264,7 +264,7 @@ eperdeme; features live on their own branches and are merged in from there.
   spare bits of `PartyMon::berryKnown` (`PM_HELD_MASK`), so the 52-byte record
   and the save do not change. The bag card of a holdable item has USE | GIVE,
   GIVE opens a grid of your creatures (tap one to give, swap, or take back),
-  and the bag's last page, HELD ITEMS, shows who holds what. A spent berry or
+  and HELD ITEMS, the PARTY stop's second section (2026-12-19; it was the bag's last page), shows who holds what. A spent berry or
   sash is taken off the creature after the fight; releasing one returns its
   item to the bag. Battle plates show the item, and the log says when it fires.
   - **Foe teams hold one item at most**: from level 30 a trainer's team may
@@ -297,7 +297,8 @@ eperdeme; features live on their own branches and are merged in from there.
   time) and train the creatures that fought, as gyms do.
 - **Grouped swipe row**: eight stops, `TRAINER . BAG . PARTY . [PET] . ROOM .
   OUTING . BATTLE . DEX` (the room is right of the pet; the pet screen reads
-  `< PARTY  ROOM >`). TRAINER holds the trainer card (one badge page per region), then
+  `< PARTY  ROOM >`). PARTY holds the party and, one section on, HELD ITEMS (tab `HELD >`
+  beside CLOSE; its back row reads `< PARTY`). TRAINER holds the trainer card (one badge page per region), then
   TODAY, MEDALS and the streak STONES; OUTING holds Adventure and its Journal;
   BATTLE (2026-12-19, was GYMS) holds everything about fighting: the region chooser
   (which opens the gym ladders, LAN BATTLE and the Battle Tower), Explore, and the

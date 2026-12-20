@@ -532,7 +532,7 @@ enum : uint8_t {
   SCR_STARTER = 0, SCR_REGION, SCR_GALLERY, SCR_DEXPICK, SCR_MOVEPICK, SCR_BOX,
   SCR_PARTY, SCR_KEYBOARD, SCR_CARD, SCR_PLAYER, SCR_CLOCK, SCR_GYM, SCR_GYMPICK,
   SCR_EXPLORE, SCR_LAN, SCR_PICK, SCR_BATTLE, SCR_WIN, SCR_LEARN, SCR_TRAIN, SCR_MENU,
-  SCR_BAGSCR, SCR_GAME, SCR_JUKEBOX, SCR_MAIN, SCR_TRANSFER, SCR_MEDALS, SCR_EVOPICK, SCR_ADVENTURE, SCR_TOWER, SCR_CHAL, SCR_ROOM, SCR_MART, SCR_FRIENDS, SCR_COUNT
+  SCR_BAGSCR, SCR_GAME, SCR_JUKEBOX, SCR_MAIN, SCR_TRANSFER, SCR_MEDALS, SCR_EVOPICK, SCR_ADVENTURE, SCR_TOWER, SCR_CHAL, SCR_ROOM, SCR_MART, SCR_FRIENDS, SCR_HELD, SCR_COUNT
 };
 extern const char *const SCREEN_NAME[SCR_COUNT];   // const is internal linkage in C++
 
@@ -684,7 +684,7 @@ const char *const SCREEN_NAME[SCR_COUNT] = {
   "starter", "region", "gallery", "dexpick", "movepick", "box",
   "party", "keyboard", "card", "player", "clock", "gym", "gympick",
   "explore", "lan", "pick", "battle", "win", "learn", "train", "menu",
-  "bag", "minigame", "jukebox", "main", "transfer", "medals", "evopick", "adventure", "tower", "challenge", "room", "mart", "friends"
+  "bag", "minigame", "jukebox", "main", "transfer", "medals", "evopick", "adventure", "tower", "challenge", "room", "mart", "friends", "held"
 };
 
 // Badge art for a region, or nullptr when that region has none yet.
@@ -849,8 +849,8 @@ uint8_t btlMyAct = 0;        // host: our own action, latched until theirs lands
 // screen. Padding one button into its neighbour just moves the problem along.
 #define PARTYCLOSE_Y 376
 #define PARTYCLOSE_H UI_TAP_MIN
-#define PARTYCLOSE_X 133
-#define PARTYCLOSE_W 200
+#define PARTYCLOSE_X 163   // fork: narrower, so the HELD ITEMS tab fits beside it
+#define PARTYCLOSE_W 140
 
 // The confirm panel, in ONE place. Three callers draw it -- the evolve/farewell/
 // retire dialog on the main screen, and letting a banked creature go from the
@@ -1024,11 +1024,14 @@ bool roomOpen = false;   // fork: the trainer's room, the TRAINER stop's last se
 bool martOpen = false;   // fork: the Poke Mart, the room's neighbour
 int8_t martSlot = -1;    // fork: the Mart offer being paid for; -1: the offers
 uint8_t martPage = 0;    // fork: and the page of its rows
+bool heldOpen = false;      // fork: who holds what, the party stop's second section (it was the bag's last page)
 bool friendsOpen = false;   // fork: friends nearby, the room stop's third section
 enum : uint8_t { FV_LIST, FV_ADD, FV_CARD, FV_VISIT };
 uint8_t friendsView = FV_LIST;   // the list; adding someone; a friend's card; visiting their room
 void friendsClose();
 void renderFriends();
+void renderHeld();
+void heldTap(int16_t x, int16_t y);
 void friendsTap(int16_t x, int16_t y);
 void friendsBack();
 bool gMeetAskUp();
@@ -2849,6 +2852,7 @@ void onSwipeV(int dir) {
   if (advOpen) { if (back) uiTileGo(TILE_PET); return; }
   if (towerOpen) { if (back) { towerLeave(); sfxPlay(SFX_TAP); } return; }   // fork: back to the gyms
   if (chalOpen) { if (back) uiTileGo(TILE_PET); return; }   // fork
+  if (heldOpen) { if (back) uiTileGo(TILE_PET); return; }   // fork
   if (friendsOpen) { if (back) friendsBack(); return; }     // fork
   if (martOpen) { if (back) martBack(); return; }           // fork
   if (roomOpen) {   // fork: down closes the picker first, then leaves
@@ -3410,6 +3414,7 @@ void onTap(int16_t x, int16_t y) {
   if (towerOpen) { towerTap(x, y); return; }   // fork
   if (chalOpen) { chalTap(x, y); return; }     // fork
   if (friendsOpen) { friendsTap(x, y); return; }   // fork
+  if (heldOpen) { heldTap(x, y); return; }         // fork
   if (martOpen) { martTap(x, y); return; }     // fork
   if (roomOpen) { roomTap(x, y); return; }     // fork
   if (exploreOpen) {
@@ -5491,6 +5496,7 @@ uint8_t uiCurrentScreen() {
   if (advOpen) return SCR_ADVENTURE;
   if (towerOpen) return SCR_TOWER;   // fork
   if (chalOpen) return SCR_CHAL;     // fork
+  if (heldOpen) return SCR_HELD;         // fork
   if (friendsOpen) return SCR_FRIENDS;   // fork
   if (martOpen) return SCR_MART;     // fork
   if (roomOpen) return SCR_ROOM;     // fork
@@ -5534,7 +5540,7 @@ static const TileDef TILE[TILE_COUNT] = {
   // fork: the bag one further out than the party (2026-12-09): the party
   // is the one checked most, so it sits next to the pet
   { SCR_PLAYER, SCR_MEDALS }, { SCR_BAGSCR, SCR_BAGSCR },
-  { SCR_PARTY, SCR_PARTY },
+  { SCR_PARTY, SCR_PARTY },   // fork: also the held items, the stop's second section (TILE_GROUP)
   { SCR_MAIN, SCR_MAIN },
   // fork (2026-12-09): the room right beside the pet, its home
   { SCR_ROOM, SCR_ROOM },
@@ -5550,6 +5556,8 @@ static const TileDef TILE[TILE_COUNT] = {
 struct TileSection { uint8_t scr, page0, pages; StrId label; };
 struct TileGroup { uint8_t n; TileSection sec[5]; };
 static const TileGroup TILE_GROUP[] = {
+  // fork (2026-12-19): the held items moved here from the bag's last page
+  { 2, { { SCR_PARTY, 0, 1, S_PARTY }, { SCR_HELD, 0, 1, S_HELD_TAB } } },
   { 4, { { SCR_PLAYER, 0, PLAYER_PAGES, S_TRAINER }, { SCR_MEDALS, 0, 1, S_GOALS },
          { SCR_MEDALS, 1, 1, S_MEDALS_TAB }, { SCR_MEDALS, 2, 1, S_STONES } } },
   { 2, { { SCR_ADVENTURE, 0, 1, S_ADVENTURE }, { SCR_ADVENTURE, 1, 1, S_ADV_JOURNAL } } },
@@ -5570,7 +5578,8 @@ static bool tileGroupPaused() {
   // a gym ladder is a level deeper than the chooser: it has its own paging, and
   // its bottom row is LAN BATTLE and TOWER, so the tabs and the rim leave it be
   return (roomOpen && (roomEdit || roomPick || roomFriends)) || (martOpen && martSlot >= 0) ||
-         (friendsOpen && friendsView != FV_LIST) || (gymOpen && !gymPick);
+         (friendsOpen && friendsView != FV_LIST) || (gymOpen && !gymPick) ||
+         (partyOpen && (partyDetail || partyPick));   // a creature's sheet, or a newcomer waiting, is not a page to leave
 }
 // The gym chooser and the gym ladder are one section of the Battle stop.
 static inline uint8_t tileScr(uint8_t scr) { return scr == SCR_GYMPICK ? (uint8_t)SCR_GYM : scr; }
@@ -5619,6 +5628,7 @@ static void tileGroupGo(int g, int pos) {
     const uint8_t pg = (uint8_t)(s.page0 + pos);
     const uint8_t was = uiCurrentScreen();
     playerOpen = medalsOpen = exploreOpen = advOpen = towerOpen = chalOpen = roomOpen = gymOpen = false;
+    partyOpen = heldOpen = false;
     roomEdit = roomPick = roomFriends = false; roomSel = -1;
     martOpen = false; martSlot = -1;
     friendsClose();
@@ -5635,6 +5645,8 @@ static void tileGroupGo(int g, int pos) {
       case SCR_ROOM: roomOpen = true; break;     // fork
       case SCR_MART: martOpen = true; break;     // fork
       case SCR_FRIENDS: friendsOpen = true; break;   // fork
+      case SCR_PARTY: partyOpen = true; break;       // fork
+      case SCR_HELD: heldOpen = true; break;         // fork
       default: break;
     }
     return;
@@ -5666,6 +5678,7 @@ void uiTileGo(int i) {
   roomEdit = roomPick = roomFriends = false; roomSel = -1;
   martOpen = false; martSlot = -1;   // fork
   friendsClose();                    // fork: its radio goes off with it
+  heldOpen = false;                  // fork
   bagOpen = false; bagInfo = ITEM_NONE; bagGive = ITEM_NONE;
   boxOpen = false;
   boxJumpOpen = false;
@@ -5872,11 +5885,15 @@ static int secTabY() {          // the centre of the back row, per screen
     case SCR_EXPLORE: return EXPLORE_BACK_Y + BACK_PILL_H / 2;
     case SCR_ADVENTURE: return ADV_BACK_Y + BACK_PILL_H / 2;
     case SCR_TOWER: case SCR_CHAL: return 406 + BACK_PILL_H / 2;   // TW_BACK_Y, CH_BACK_Y
-    case SCR_ROOM: case SCR_MART: case SCR_FRIENDS: return 406 + BACK_PILL_H / 2;    // fork: RM_BACK_Y
+    case SCR_ROOM: case SCR_MART: case SCR_FRIENDS: case SCR_HELD: return 406 + BACK_PILL_H / 2;
+    case SCR_PARTY: return PARTYCLOSE_Y + PARTYCLOSE_H / 2;   // fork: beside its CLOSE button
     default: return 400;        // the trainer card's and medals' own "tap: back"
   }
 }
-static int secBackHalf() { return uiTextWidth(UIT_SMALL, T(S_BACK)) / 2 + 8; }
+static int secBackHalf() {
+  if (uiCurrentScreen() == SCR_PARTY) return PARTYCLOSE_W / 2;   // fork: the party's CLOSE button
+  return uiTextWidth(UIT_SMALL, T(S_BACK)) / 2 + 8;
+}
 // The tab beside the back label on side `dir` (-1 left, +1 right), if any.
 static bool secTab(int dir, int *x, int *w, char *txt, size_t n, int *pos) {
   const int g = tileGroupOf(uiCurrentScreen());
@@ -9399,6 +9416,7 @@ void render() {
   }
   if (towerOpen) { renderTower(); return; }      // fork
   if (chalOpen) { renderChallenge(); return; }   // fork
+  if (heldOpen) { renderHeld(); return; }        // fork
   if (friendsOpen) { renderFriends(); return; }  // fork
   if (martOpen) { renderMart(); return; }        // fork
   if (roomOpen) { renderRoom(); return; }        // fork
@@ -16602,8 +16620,7 @@ static uint8_t bagItemPages() {
 }
 // Fork: and one more at the end, HELD ITEMS: who holds what, and a tap takes
 // it back into the bag.
-uint8_t bagPages() { return (uint8_t)(bagItemPages() + 1); }
-bool bagOnHeldPage() { return bagPage >= bagItemPages(); }
+uint8_t bagPages() { return bagItemPages(); }   // fork: the held items left for the party stop
 
 // The battle bag shows 4 items a page -- the move grid's cells -- and holds up
 // to 8 kinds (four balls, three potions, FULL HEAL). btlBagPage existed but
@@ -16884,6 +16901,25 @@ static bool holderGridTap(int16_t x, int16_t y, ItemKey giving) {
   return true;
 }
 
+// The HELD ITEMS section of the party stop: who holds what; a tap takes an item back into the bag.
+void renderHeld() {
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  drawHolderGrid(ITEM_NONE);
+  uiDrawBackPill(BAG_BACK_Y);
+  if (bagMsgUntil && deadlinePending(bagMsgUntil)) {
+    gfx->fillRoundRect(66, CY - 26, 334, 52, 12, UI_WHITE);
+    gfx->drawRoundRect(66, CY - 26, 334, 52, 12, UI_INK);
+    uiDrawTextCenter(CX, CY - 26, 52, 310, UIT_SMALL, UIT_TINY, bagMsg, UI_INK);
+  }
+  uiChrome();
+  gfx->flush();
+}
+void heldTap(int16_t x, int16_t y) {
+  if (y >= BAG_BACK_Y - 2) { uiTileGo(TILE_PET); return; }
+  holderGridTap(x, y, ITEM_NONE);
+}
+
 static void bagDrawCard(ItemKey k) {
   // dim the list so the card reads as on top
   for (int y = 0; y < 466; y += 2) gfx->drawFastHLine(0, y, 466, 0x2104);
@@ -16937,7 +16973,7 @@ void renderBag() {
   uint8_t pages = bagPages();
   if (bagPage >= pages) bagPage = pages - 1;
   // fork: GIVE's chooser, or the HELD ITEMS page, in place of the list
-  const bool grid = bagGive != ITEM_NONE || bagOnHeldPage();
+  const bool grid = bagGive != ITEM_NONE;
   if (grid) {
     gfx->fillCircle(CX, CY, 231, UI_BG_DAY);   // over the title
     drawHolderGrid(bagGive);
@@ -17033,11 +17069,6 @@ void bagTap(int16_t x, int16_t y) {
     }
     bagInfo = ITEM_NONE;   // any other tap closes the card
     sfxPlay(SFX_TAP);
-    return;
-  }
-  if (bagOnHeldPage()) {        // fork: HELD ITEMS
-    if (holderGridTap(x, y, ITEM_NONE)) return;
-    if (y >= BAG_BACK_Y - 2) uiTileGo(TILE_PET);
     return;
   }
   uint8_t n = bag.distinctCount();

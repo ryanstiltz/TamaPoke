@@ -129,6 +129,31 @@ int main(){
              lastBadge, today, medals, stones, clampEnd, clampStart); bad++;
     } else printf("PASS  %-10s the rim runs the badges, today, medals, stones, and clamps\n", "trainer");
 
+    // PARTY: the party, then who holds what (it was the bag's last page)
+    {
+      extern bool heldOpen; extern bool bagOpen; extern uint8_t bagPages();
+      heldOpen = false;
+      clearAll(); partyOpen = true;
+      const bool p0 = uiGroupSections() == 2 && uiGroupSection() == 0 && !heldOpen;
+      onRim(1);
+      const bool held = heldOpen && !partyOpen && uiGroupSection() == 1 && !strcmp(SCREEN_NAME[uiCurrentScreen()], "held");
+      for (int i = 0; i < 3; i++) onRim(1);
+      const bool hEnd = heldOpen;
+      for (int i = 0; i < 3; i++) onRim(-1);
+      const bool back0 = partyOpen && !heldOpen && uiGroupSection() == 0;
+      partyDetail = 1; onRim(1);                       // a creature's sheet is open: the rim leaves the stop alone
+      const bool sheet = partyOpen && !heldOpen;
+      partyDetail = 0;
+      heldOpen = false; partyOpen = false;
+      // and the bag no longer ends with a held-items page: its pages are its items
+      clearAll(); bagOpen = true; bagPage = 0;
+      const bool bagOk = uiTileIndex() == 1;
+      if (!p0 || !held || !hEnd || !back0 || !sheet || !bagOk) {
+        printf("FAIL  party      party -> held on the rim (%d%d%d%d%d%d)\n", p0, held, hEnd, back0, sheet, bagOk); bad++;
+      } else printf("PASS  %-10s the rim runs the party, then the held items, and clamps; a sheet pauses it\n", "party");
+      bagOpen = false;
+    }
+
     // OUTING: adventure and its journal
     clearAll(); advOpen=true; advPage=0;
     const bool adv0 = uiGroupSections() == 2 && uiGroupSection() == 0;

@@ -544,13 +544,12 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     pet.streak = 8;
     if (!strcmp(screen, "buffinfo")) { extern uint64_t buffInfoUntil; buffInfoUntil = deadlineIn(60000); }
   }
-  else if (!strcmp(screen, "bagheld")) {   // fork: the bag's HELD ITEMS page
-    extern uint8_t bagPage; uint8_t bagPages();
+  else if (!strcmp(screen, "bagheld")) {   // fork: the HELD ITEMS section of the party stop
     bag.add(IT_LEFTOVERS, 1); bag.add(IT_SITRUSBERRY, 2);
     pet.held = IT_QUICKCLAW;
     PartyMon m; m.dex = 6; m.level = 40; m.setHeld(IT_FOCUSSASH); party.replaceAt(0, m);
     PartyMon m2; m2.dex = 25; m2.level = 22; party.replaceAt(1, m2);
-    bagOpen = true; bagPage = bagPages() - 1;
+    extern bool heldOpen; heldOpen = true;   // the party stop's second section
   }
   else if (!strcmp(screen, "progress")){cardOpen = true; cardPage = 3; }   // the last of CARD_PAGES
   // fork: asleep it does not grow, so the card says so instead of a countdown
