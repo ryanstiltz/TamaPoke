@@ -169,58 +169,57 @@ int main(){
     if (!ex0 || !adv0 || !jour || !jEnd || !jStart) {
       printf("FAIL  outing     rim does not run explore -> adventure -> journal and clamp (%d%d%d%d%d)\n", ex0, adv0, jour, jEnd, jStart); bad++;
     } else printf("PASS  %-10s the rim runs explore, adventure, journal, and clamps (the weekly challenge is in BATTLE)\n", "outing");
-    // BATTLE: the gym chooser and the weekly challenge. The chooser steps with arrows, so the rim
-    // runs straight on; a gym ladder is a level deeper and keeps its own paging
+    // BATTLE: the gym chooser, the Battle Tower and the weekly challenge. The chooser steps with
+    // arrows, so the rim runs straight on; a gym ladder is a level deeper and keeps its own paging
     clearAll(); gymOpen=true; gymPick=true; gymRegion=0;
-    const bool b0 = uiGroupSections() == 2 && uiGroupSection() == 0;
+    const bool b0 = uiGroupSections() == 3 && uiGroupSection() == 0;
     onRim(1);
-    const bool weekly = chalOpen && !advOpen && !towerOpen && !exploreOpen && uiGroupSection() == 1;
+    const bool tower = towerOpen && !chalOpen && !gymOpen && uiGroupSection() == 1 && !strcmp(SCREEN_NAME[uiCurrentScreen()], "tower");
+    onRim(1);
+    const bool weekly = chalOpen && !advOpen && !towerOpen && !exploreOpen && uiGroupSection() == 2;
     for (int i = 0; i < 4; i++) onRim(1);
     const bool bEnd = chalOpen && !towerOpen;
-    for (int i = 0; i < 4; i++) onRim(-1);
-    const bool bStart = gymOpen && gymPick && !exploreOpen && !chalOpen && uiGroupSection() == 0;
+    for (int i = 0; i < 6; i++) onRim(-1);
+    const bool bStart = gymOpen && gymPick && !exploreOpen && !chalOpen && !towerOpen && uiGroupSection() == 0;
     const int tileAtGyms = uiTileIndex();
     clearAll(); chalOpen=true;
     const bool sameTile = uiTileIndex() == tileAtGyms;
+    clearAll(); towerOpen=true;
+    const bool towerTile = uiTileIndex() == tileAtGyms;
     clearAll(); gymOpen=true; gymPick=false; gymRegion=0;
-    const bool ladderOwn = uiGroupSections() == 2 && uiRimPages() == (TRAINER_COUNT + 5 - 1) / 5;   // (GYM_ROWS = 5) the ladder's own pages, not the group's
-    if (!b0 || !weekly || !bEnd || !bStart || !sameTile || !ladderOwn) {
-      printf("FAIL  battle     rim does not run chooser -> weekly and clamp (%d%d%d%d%d%d)\n",
-             b0, weekly, bEnd, bStart, sameTile, ladderOwn); bad++;
-    } else printf("PASS  %-10s the BATTLE stop: chooser and weekly on one tile; the ladder keeps its own paging\n", "battle");
+    const bool ladderOwn = uiGroupSections() == 3 && uiRimPages() == (TRAINER_COUNT + 5 - 1) / 5;   // (GYM_ROWS = 5) the ladder's own pages, not the group's
+    if (!b0 || !tower || !weekly || !bEnd || !bStart || !sameTile || !towerTile || !ladderOwn) {
+      printf("FAIL  battle     rim does not run chooser -> tower -> weekly and clamp (%d%d%d%d%d%d%d%d)\n",
+             b0, tower, weekly, bEnd, bStart, sameTile, towerTile, ladderOwn); bad++;
+    } else printf("PASS  %-10s the BATTLE stop: chooser, tower and weekly on one tile; the ladder keeps its own paging\n", "battle");
   }
-  {   // fork: the Battle Tower lives on the gyms page, beside LAN BATTLE
+  {   // fork (2026-12-20): the Battle Tower is a page of BATTLE, not a button; LAN BATTLE left the gyms
     int fails = 0;
-    // the gym list: LAN BATTLE left, TOWER right, along the foot (y 380..424)
-    clearAll(); gymOpen=true; gymPick=false; gymRegion=0; gymPage=0;
+    clearAll(); lanOpen=false; gymOpen=true; gymPick=true; gymRegion=0;
     render();
-    onTap(233 + 5 + 63, 402);
-    if (!towerOpen || gymOpen) { printf("FAIL  tower      TOWER on the gym list did not open it\n"); fails++; }
-    if (uiTileIndex() >= 0) { printf("FAIL  tower      the tower is still a stop on the axis\n"); fails++; }
+    // nothing along the foot of the chooser or the ladder opens a tower or the LAN screen any more
+    for (int pass = 0; pass < 2; pass++) {
+      gymOpen = true; gymPick = (pass == 0); towerOpen = false; lanOpen = false;
+      for (int x = 60; x <= 400; x += 20) { onTap((int16_t)x, 358); gymOpen = true; gymPick = (pass == 0); }
+      if (towerOpen || lanOpen) { printf("FAIL  tower      a button along the foot of the %s still opens it\n", pass ? "ladder" : "chooser"); fails++; }
+    }
+    // its own page: its back pill goes home, a swipe moves along the row, a tab goes back to the chooser
+    clearAll(); towerOpen=true;
     render();
-    onTap(233, 406 + 20);   // its back pill
-    if (towerOpen || !gymOpen || gymPick) { printf("FAIL  tower      back did not return to the gym list\n"); fails++; }
-    onTap(233 + 5 + 63, 402);
-    onSwipeV(1);
-    if (towerOpen || !gymOpen || gymPick) { printf("FAIL  tower      swipe down did not return to the gym list\n"); fails++; }
-    onTap(233 + 5 + 63, 402);
-    onSwipe(1);
-    if (towerOpen || !gymOpen) { printf("FAIL  tower      a sideways swipe did not back out to the gyms\n"); fails++; }
-    onTap(233 - 5 - 63, 402);
-    if (towerOpen || gymOpen) { printf("FAIL  tower      LAN BATTLE is not where it was (left)\n"); fails++; }
-    // the gyms' region chooser: the same pair, at y 336..380
-    clearAll(); lanOpen=false; gymOpen=true; gymPick=true;
-    render();
-    onTap(233 + 5 + 70, 358);
-    if (!towerOpen) { printf("FAIL  tower      TOWER on the region chooser did not open it\n"); fails++; }
-    onSwipeV(1);
-    if (towerOpen || !gymOpen || !gymPick) { printf("FAIL  tower      back did not return to the region chooser\n"); fails++; }
+    onTap(233, 406 + 20);
+    if (towerOpen || strcmp(SCREEN_NAME[uiCurrentScreen()], "main")) { printf("FAIL  tower      tap: back did not go home\n"); fails++; }
+    clearAll(); towerOpen=true;
+    onTap(110, 418);                   // the < BATTLE tab
+    if (towerOpen || !gymOpen || !gymPick) { printf("FAIL  tower      its left tab did not go to the chooser\n"); fails++; }
+    clearAll(); towerOpen=true;
+    onSwipe(1);                        // along the row: the outing stop before it
+    if (towerOpen || !exploreOpen) { printf("FAIL  tower      a sideways swipe did not move along the row\n"); fails++; }
     // and nowhere else: no swipe through OUTING reaches it
     clearAll(); exploreOpen=true;
     bool seen = false;
     for (int i = 0; i < 8; i++) { onRim(1); seen |= towerOpen; }
-    if (seen) { printf("FAIL  tower      the OUTING rim still reaches it\n"); fails++; }
-    if (!fails) printf("PASS  %-10s only from TOWER beside LAN BATTLE; back returns to the gyms\n", "tower");
+    if (seen) { printf("FAIL  tower      the OUTING rim reaches it\n"); fails++; }
+    if (!fails) printf("PASS  %-10s its own page in BATTLE, no button; back goes home\n", "tower");
     bad += fails;
     clearAll(); lanOpen=false;
   }
@@ -438,9 +437,9 @@ int main(){
     onSwipe(-1); onSwipe(-1); onSwipe(-1);   // room, outing, then BATTLE on its region chooser
     if (!gymOpen || !gymPick || advOpen || exploreOpen) { printf("FAIL  battle     does not follow the outing stop\n"); bad++; }
     else printf("PASS  %-10s follows the outing stop, on its chooser\n", "battle");
-    onTap(340, 400);                   // its right-hand tab: WEEKLY >
-    if (!chalOpen || gymOpen) { printf("FAIL  weekly     is not the battle chooser's next tab\n"); bad++; }
-    else printf("PASS  %-10s is the battle chooser's next tab\n", "weekly");
+    onTap(340, 400);                   // its right-hand tab: TOWER >
+    if (!towerOpen || gymOpen) { printf("FAIL  tower      is not the battle chooser's next tab\n"); bad++; }
+    else printf("PASS  %-10s is the battle chooser's next tab\n", "tower");
     clearAll();
     onSwipe(-1);
     onSwipe(-1);
@@ -522,9 +521,9 @@ int main(){
     // the rim no longer pages it: it runs on to the next section of the stop
     const uint8_t before = gymRegion;
     onRim(1);
-    if (gymRegion != before || rpickPage != 0 || !chalOpen) {
-      printf("FAIL  gympick    the rim pages the chooser instead of running the stop (region %u, weekly %d)\n", gymRegion, (int)chalOpen); bad++;
-    } else printf("PASS  %-10s the rim runs on to the weekly challenge, not through ladders\n", "gympick");
+    if (gymRegion != before || rpickPage != 0 || !towerOpen) {
+      printf("FAIL  gympick    the rim pages the chooser instead of running the stop (region %u, tower %d)\n", gymRegion, (int)towerOpen); bad++;
+    } else printf("PASS  %-10s the rim runs on to the Battle Tower, not through ladders\n", "gympick");
     // the badge opens the ladder, and a region without its pack refuses
     clearAll(); gRegionArt = 0xFFFF; gymOpen = true; gymPick = true; gymRegion = 1;
     onTap(233, uiGymEnterY());

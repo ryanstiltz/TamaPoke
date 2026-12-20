@@ -1008,21 +1008,8 @@ bool advOpen = false;
 // sections. Like advOpen they stay set under the picker and the fight, so a
 // floor ends back on its page.
 bool towerOpen = false;
-// fork: the Battle Tower is opened from the gyms page (TOWER, beside LAN
-// BATTLE) and goes back there: to the region chooser or the gym list, as it
-// came from.
-static bool towerFromPick = false;
-static void towerEnter(bool fromPick) {
-  gymOpen = false; gymPick = false;
-  towerFromPick = fromPick;
-  towerOpen = true;
-}
-static void towerLeave() {
-  towerOpen = false;
-  gymOpen = true;
-  gymPick = towerFromPick;
-  if (gymPick) rpickPage = 0;
-}
+// fork (2026-12-20): the Battle Tower is a page of the BATTLE stop (between the gym chooser
+// and the weekly challenge), reached by the rim or the tabs like the others.
 bool chalOpen = false;
 bool roomOpen = false;   // fork: the trainer's room, the TRAINER stop's last section
 bool martOpen = false;   // fork: the Poke Mart, the room's neighbour
@@ -2856,7 +2843,7 @@ void onSwipeV(int dir) {
 
   if (exploreOpen) { if (back) uiTileGo(TILE_PET); return; }
   if (advOpen) { if (back) uiTileGo(TILE_PET); return; }
-  if (towerOpen) { if (back) { towerLeave(); sfxPlay(SFX_TAP); } return; }   // fork: back to the gyms
+  if (towerOpen) { if (back) uiTileGo(TILE_PET); return; }   // fork
   if (chalOpen) { if (back) uiTileGo(TILE_PET); return; }   // fork
   if (heldOpen) { if (back) uiTileGo(TILE_PET); return; }   // fork
   if (friendsOpen) { if (back) friendsBack(); return; }     // fork
@@ -3347,7 +3334,6 @@ void onSwipe(int dir) {
   // Off the axis are modals -- pickers, sheets, minigames. None of them page
   // any more, so here horizontal simply backs out.
   if (pickOpen) { pickOpen = false; return; }
-  if (towerOpen) { towerLeave(); return; }   // fork: off the axis now, it backs out to the gyms
   if (trainOpen) { trainTurn(-dir); return; }   // fork: pages, the content follows the finger
   if (evoPickOpen) return;
   if (movePickOpen) { movePickOpen = false; return; }
@@ -3493,20 +3479,6 @@ void onTap(int16_t x, int16_t y) {
   }
   if (gymOpen && gymPick) {
     if (gymPickTap(x, y)) return;   // fork: the arrows, and the badge that opens the ladder
-    if (y >= LANBTN_Y && y <= LANBTN_Y + LANBTN_H &&
-        x >= RPLAN_X && x <= RPLAN_X + RPLAN_W) {   // LAN battle
-      gymOpen = false; gymPick = false;
-      lan.state = LINK_OFF;
-      lanOpen = true;
-      sfxPlay(SFX_TAP);
-      return;
-    }
-    if (y >= LANBTN_Y && y <= LANBTN_Y + LANBTN_H &&
-        x >= RPTWR_X && x <= RPTWR_X + RPLAN_W) {   // fork: the Battle Tower
-      towerEnter(true);
-      sfxPlay(SFX_TAP);
-      return;
-    }
     if (y > 380) { gymOpen = false; gymPick = false; }
     return;
   }
@@ -3516,20 +3488,6 @@ void onTap(int16_t x, int16_t y) {
       if (gymRematch) { gymRematch = false; gymHard = false; }
       else if (gymHard && rematchUnlockedFor(pet, gymRegion % GYM_REGIONS)) { gymRematch = true; }
       else gymHard = !gymHard;
-      sfxPlay(SFX_TAP);
-      return;
-    }
-    if (x >= GYMBTN_X && x <= GYMBTN_X + GYMBTN_W &&
-        y >= GYMBTN_Y && y <= GYMBTN_Y + GYMBTN_H) {
-      gymOpen = false;
-      lan.state = LINK_OFF;
-      lanOpen = true;
-      sfxPlay(SFX_TAP);
-      return;
-    }
-    if (x >= GYMTWR_X && x <= GYMTWR_X + GYMBTN_W &&
-        y >= GYMBTN_Y && y <= GYMBTN_Y + GYMBTN_H) {   // fork: the Battle Tower
-      towerEnter(false);
       sfxPlay(SFX_TAP);
       return;
     }
@@ -5570,7 +5528,7 @@ static const TileGroup TILE_GROUP[] = {
   // fork (2026-12-19): everything about fighting in one stop. Its first section is
   // the region chooser (which opens the gym ladders, the LAN battle and the Tower),
   // then going looking for a wild creature, then the weekly challenge.
-  { 2, { { SCR_GYM, 0, 1, S_BATTLE }, { SCR_CHAL, 0, 1, S_WEEKLY } } },
+  { 3, { { SCR_GYM, 0, 1, S_BATTLE }, { SCR_TOWER, 0, 1, S_TOWER }, { SCR_CHAL, 0, 1, S_WEEKLY } } },
   // fork (2026-12-15): the Poke Mart beside the room, where furniture comes from
   // fork (2026-12-19): and the friends nearby, after the Mart
   { 3, { { SCR_ROOM, 0, 1, S_ROOM }, { SCR_MART, 0, 1, S_MART }, { SCR_FRIENDS, 0, 1, S_FRIENDS } } },
@@ -5643,6 +5601,7 @@ static void tileGroupGo(int g, int pos) {
       case SCR_PLAYER: playerOpen = true; playerPage = pg; break;
       case SCR_MEDALS: medalsOpen = true; medalsPage = pg; break;
       case SCR_EXPLORE: exploreOpen = true; break;
+      case SCR_TOWER: towerOpen = true; break;   // fork: the Battle Tower is a page of BATTLE
       case SCR_ADVENTURE:
         advOpen = true; advPage = pg;
         if (was != SCR_ADVENTURE) advGotUntil = advMsgUntil = 0;
@@ -6726,7 +6685,7 @@ void renderTower() {
 void pickDefault(uint8_t cap);
 
 void towerTap(int16_t x, int16_t y) {
-  if (y >= TW_BACK_Y - 2) { towerLeave(); sfxPlay(SFX_TAP); return; }   // back to the gyms
+  if (y >= TW_BACK_Y - 2) { uiTileGo(TILE_PET); return; }
   if (!towerUnlocked()) return;
   if (x < TW_BTN_X - 6 || x > TW_BTN_X + TW_BTN_W + 6 || y < TW_BTN_Y - 6 || y > TW_BTN_Y + TW_BTN_H + 6) return;
   if (pet.isEgg() || !towerNextTeam()) { sfxPlay(SFX_DENY); return; }
@@ -15962,14 +15921,6 @@ void renderGyms() {
       uiDrawTextRight(rx + rw - 14, y + 6, 18, 20, UIT_SMALL, UIT_SMALL, "*", UI_BAR_OK);
     }
   }
-  gfx->fillRoundRect(GYMBTN_X, GYMBTN_Y, GYMBTN_W, GYMBTN_H, 11, UI_BG_DAY);
-  gfx->drawRoundRect(GYMBTN_X, GYMBTN_Y, GYMBTN_W, GYMBTN_H, 11, UI_INK);
-  const char *gbl[2] = { T(S_LAN), T(S_TOWER) };   // fork: the pair in one size
-  const uint8_t gbt = uiUniformTier(UIT_SMALL, UIT_MICRO, gbl, 2, GYMBTN_W - 12);
-  uiDrawTextCenter(GYMBTN_X + GYMBTN_W / 2, GYMBTN_Y, GYMBTN_H, GYMBTN_W - 12, gbt, gbt, gbl[0], UI_INK);
-  gfx->fillRoundRect(GYMTWR_X, GYMBTN_Y, GYMBTN_W, GYMBTN_H, 11, UI_BG_DAY);
-  gfx->drawRoundRect(GYMTWR_X, GYMBTN_Y, GYMBTN_W, GYMBTN_H, 11, UI_INK);
-  uiDrawTextCenter(GYMTWR_X + GYMBTN_W / 2, GYMBTN_Y, GYMBTN_H, GYMBTN_W - 12, gbt, gbt, gbl[1], UI_INK);
   uiChrome();
   gfx->flush();
 }
@@ -15978,18 +15929,19 @@ void renderGyms() {
 // A list of three regions a page, paged by the rim, became ONE region at a time:
 // `<  KANTO  >` to move between them (the same arrows as Explore), the next badge
 // there is to win drawn large, the region's eight badges in a row, and the whole
-// middle is the button that opens the ladder. LAN BATTLE and TOWER keep the foot.
+// middle is the button that opens the ladder. (LAN BATTLE is on the friends page now, and
+// the Battle Tower is the next page of this stop.)
 // The rim is now free to run the stop's sections (BATTLE, EXPLORE, WEEKLY).
 #define GP_X 105
 #define GP_Y 40
 #define GP_W 256
 #define GP_H 50
 #define GP_ARROW_W 80
-#define GP_DISC_Y 162
+#define GP_DISC_Y 168
 #define GP_BTN_X 133
-#define GP_BTN_Y 292
+#define GP_BTN_Y 326
 #define GP_BTN_W 200
-#define GP_BTN_H 38
+#define GP_BTN_H UI_TAP_MIN
 
 static bool gymDone(uint8_t rg, uint8_t idx) {
   return gymRematch ? rematchWon(rg, idx) : pet.hasBadge(rg, idx, gymHard);
@@ -16065,7 +16017,7 @@ static void renderGymPick() {
 
   // the region's eight badges: won ones in colour, the next ringed
   for (uint8_t i = 0; i < TRAINER_GYMS; i++) {
-    const int bx = CX - (TRAINER_GYMS * 38) / 2 + 19 + i * 38, by = 271;
+    const int bx = CX - (TRAINER_GYMS * 38) / 2 + 19 + i * 38, by = 288;
     if (gymDone(rg, i)) drawBadgeAt(bx, by, rg, i, 1);
     else gfx->drawCircle(bx, by, 14, UI_TRACK);
     if (!all && i == nx) gfx->drawCircle(bx, by, 18, UI_ACCENT);
@@ -16076,15 +16028,6 @@ static void renderGymPick() {
   gfx->drawRoundRect(GP_BTN_X, GP_BTN_Y, GP_BTN_W, GP_BTN_H, 14, open ? UI_INK : UI_INK_SOFT);
   uiDrawTextCenter(CX, GP_BTN_Y, GP_BTN_H, GP_BTN_W - 20, UIT_MID, UIT_SMALL, T(S_GYMS), open ? UI_WHITE : UI_INK_SOFT);
 
-  // LAN BATTLE and TOWER, along the foot as before
-  const int bx2[2] = { RPLAN_X, RPTWR_X };
-  const char *lb[2] = { T(S_LAN), T(S_TOWER) };
-  const uint8_t tier = uiUniformTier(UIT_SMALL, UIT_MICRO, lb, 2, RPLAN_W - 12);
-  for (int b = 0; b < 2; b++) {
-    gfx->fillRoundRect(bx2[b], LANBTN_Y, RPLAN_W, LANBTN_H, 11, UI_BG_DAY);
-    gfx->drawRoundRect(bx2[b], LANBTN_Y, RPLAN_W, LANBTN_H, 11, UI_INK);
-    uiDrawTextCenter(bx2[b] + RPLAN_W / 2, LANBTN_Y, LANBTN_H, RPLAN_W - 12, tier, tier, lb[b], UI_INK);
-  }
   gfx->setTextColor(UI_INK_SOFT);
   gfx->setTextSize(2);
   gfx->setCursor(CX - strlen(T(S_BACK)) * 6, 392);
@@ -16108,7 +16051,7 @@ static bool gymPickTap(int16_t x, int16_t y) {
     return true;
   }
   // the whole middle, from the caption down to the foot buttons, opens the ladder
-  if (y > GP_Y + GP_H + 14 && y < LANBTN_Y && x >= 60 && x <= 2 * CX - 60) {
+  if (y > GP_Y + GP_H + 14 && y < 378 && x >= 60 && x <= 2 * CX - 60) {
     if (!regionAvailable((uint8_t)(gymRegion % GYM_REGIONS))) { sfxPlay(SFX_DENY); return true; }
     gymPage = 0;
     gymPick = false;
@@ -16321,16 +16264,6 @@ static void renderRegionPick(uint8_t mode) {
     gfx->setTextSize(2);
     gfx->setCursor(CX - (int)strlen(rl) * 6, LANBTN_Y + 14);
     gfx->print(rl);
-  }
-  if (forGyms) {   // fork: LAN BATTLE and TOWER
-    const int bx[2] = { RPLAN_X, RPTWR_X };
-    const char *lb[2] = { T(S_LAN), T(S_TOWER) };
-    const uint8_t tier = uiUniformTier(UIT_SMALL, UIT_MICRO, lb, 2, RPLAN_W - 12);
-    for (int b = 0; b < 2; b++) {
-      gfx->fillRoundRect(bx[b], LANBTN_Y, RPLAN_W, LANBTN_H, 11, UI_BG_DAY);
-      gfx->drawRoundRect(bx[b], LANBTN_Y, RPLAN_W, LANBTN_H, 11, UI_INK);
-      uiDrawTextCenter(bx[b] + RPLAN_W / 2, LANBTN_Y, LANBTN_H, RPLAN_W - 12, tier, tier, lb[b], UI_INK);
-    }
   }
   if (pages > 1) {                        // dots: which page of regions this is
     int total = pages * 16 - 8;
