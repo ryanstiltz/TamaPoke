@@ -63,7 +63,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "5.3.0"
+#define FW_VERSION "5.3.2"
 
 // Display flip (Settings -> clock page, button right of OK): rotates the whole
 // picture 180 deg for a case where the screen is mounted upside down. Drawing
@@ -1008,21 +1008,8 @@ bool advOpen = false;
 // sections. Like advOpen they stay set under the picker and the fight, so a
 // floor ends back on its page.
 bool towerOpen = false;
-// fork: the Battle Tower is opened from the gyms page (TOWER, beside LAN
-// BATTLE) and goes back there: to the region chooser or the gym list, as it
-// came from.
-static bool towerFromPick = false;
-static void towerEnter(bool fromPick) {
-  gymOpen = false; gymPick = false;
-  towerFromPick = fromPick;
-  towerOpen = true;
-}
-static void towerLeave() {
-  towerOpen = false;
-  gymOpen = true;
-  gymPick = towerFromPick;
-  if (gymPick) rpickPage = 0;
-}
+// fork (2026-12-20): the Battle Tower is a page of the BATTLE stop (between the gym chooser
+// and the weekly challenge), reached by the rim or the tabs like the others.
 bool chalOpen = false;
 bool roomOpen = false;   // fork: the trainer's room, the TRAINER stop's last section
 bool martOpen = false;   // fork: the Poke Mart, the room's neighbour
@@ -1383,7 +1370,7 @@ void uiArc(int cx, int cy, int r, int a0, int a1, int w, uint16_t col) {
 // The gesture model. Its tables and handlers live down beside uiCurrentScreen(),
 // but handleTouch() and onSwipe() sit ~1000 lines above them.
 // Fork: TRAINER holds the trainer card and the medals screen, OUTING holds
-// Adventure and its journal, BATTLE holds the gyms, Explore and the weekly
+// Explore, Adventure and its journal, BATTLE holds the gyms and the weekly
 // challenge; the rim pages across each (TILE_GROUP below).
 #define TILE_COUNT 8   // TRAINER . BAG . PARTY . [PET] . ROOM . OUTING . BATTLE . DEX
 #define TILE_PET 3
@@ -2856,7 +2843,7 @@ void onSwipeV(int dir) {
 
   if (exploreOpen) { if (back) uiTileGo(TILE_PET); return; }
   if (advOpen) { if (back) uiTileGo(TILE_PET); return; }
-  if (towerOpen) { if (back) { towerLeave(); sfxPlay(SFX_TAP); } return; }   // fork: back to the gyms
+  if (towerOpen) { if (back) uiTileGo(TILE_PET); return; }   // fork
   if (chalOpen) { if (back) uiTileGo(TILE_PET); return; }   // fork
   if (heldOpen) { if (back) uiTileGo(TILE_PET); return; }   // fork
   if (friendsOpen) { if (back) friendsBack(); return; }     // fork
@@ -3347,7 +3334,6 @@ void onSwipe(int dir) {
   // Off the axis are modals -- pickers, sheets, minigames. None of them page
   // any more, so here horizontal simply backs out.
   if (pickOpen) { pickOpen = false; return; }
-  if (towerOpen) { towerLeave(); return; }   // fork: off the axis now, it backs out to the gyms
   if (trainOpen) { trainTurn(-dir); return; }   // fork: pages, the content follows the finger
   if (evoPickOpen) return;
   if (movePickOpen) { movePickOpen = false; return; }
@@ -3372,6 +3358,9 @@ void onSwipe(int dir) {
 }
 
 void onTap(int16_t x, int16_t y) {
+  // fork: the keyboard is on top of whatever opened it. Renaming yourself opens it over the
+  // trainer card, and the card's own taps came first, so the keys never answered.
+  if (kbOpen) { keyboardTap(x, y); return; }
   if (pet.awaitingStarter()) {  // primera partida: region y luego inicial
     if (!starterRegionDone) {
       if (x >= LANBTN_X && x <= LANBTN_X + LANBTN_W &&
@@ -3493,20 +3482,6 @@ void onTap(int16_t x, int16_t y) {
   }
   if (gymOpen && gymPick) {
     if (gymPickTap(x, y)) return;   // fork: the arrows, and the badge that opens the ladder
-    if (y >= LANBTN_Y && y <= LANBTN_Y + LANBTN_H &&
-        x >= RPLAN_X && x <= RPLAN_X + RPLAN_W) {   // LAN battle
-      gymOpen = false; gymPick = false;
-      lan.state = LINK_OFF;
-      lanOpen = true;
-      sfxPlay(SFX_TAP);
-      return;
-    }
-    if (y >= LANBTN_Y && y <= LANBTN_Y + LANBTN_H &&
-        x >= RPTWR_X && x <= RPTWR_X + RPLAN_W) {   // fork: the Battle Tower
-      towerEnter(true);
-      sfxPlay(SFX_TAP);
-      return;
-    }
     if (y > 380) { gymOpen = false; gymPick = false; }
     return;
   }
@@ -3516,20 +3491,6 @@ void onTap(int16_t x, int16_t y) {
       if (gymRematch) { gymRematch = false; gymHard = false; }
       else if (gymHard && rematchUnlockedFor(pet, gymRegion % GYM_REGIONS)) { gymRematch = true; }
       else gymHard = !gymHard;
-      sfxPlay(SFX_TAP);
-      return;
-    }
-    if (x >= GYMBTN_X && x <= GYMBTN_X + GYMBTN_W &&
-        y >= GYMBTN_Y && y <= GYMBTN_Y + GYMBTN_H) {
-      gymOpen = false;
-      lan.state = LINK_OFF;
-      lanOpen = true;
-      sfxPlay(SFX_TAP);
-      return;
-    }
-    if (x >= GYMTWR_X && x <= GYMTWR_X + GYMBTN_W &&
-        y >= GYMBTN_Y && y <= GYMBTN_Y + GYMBTN_H) {   // fork: the Battle Tower
-      towerEnter(false);
       sfxPlay(SFX_TAP);
       return;
     }
@@ -5549,7 +5510,7 @@ static const TileDef TILE[TILE_COUNT] = {
   { SCR_MAIN, SCR_MAIN },
   // fork (2026-12-09): the room right beside the pet, its home
   { SCR_ROOM, SCR_ROOM },
-  { SCR_ADVENTURE, SCR_ADVENTURE }, { SCR_GYM, SCR_GYMPICK },
+  { SCR_EXPLORE, SCR_ADVENTURE }, { SCR_GYM, SCR_GYMPICK },   // fork (2026-12-20): OUTING opens on Explore again
   { SCR_GALLERY, SCR_DEXPICK },
 };
 
@@ -5565,11 +5526,12 @@ static const TileGroup TILE_GROUP[] = {
   { 2, { { SCR_PARTY, 0, 1, S_PARTY }, { SCR_HELD, 0, 1, S_HELD_TAB } } },
   { 4, { { SCR_PLAYER, 0, PLAYER_PAGES, S_TRAINER }, { SCR_MEDALS, 0, 1, S_GOALS },
          { SCR_MEDALS, 1, 1, S_MEDALS_TAB }, { SCR_MEDALS, 2, 1, S_STONES } } },
-  { 2, { { SCR_ADVENTURE, 0, 1, S_ADVENTURE }, { SCR_ADVENTURE, 1, 1, S_ADV_JOURNAL } } },
+  // OUTING: Explore, Adventure and its journal (Explore moved back here from BATTLE, 2026-12-20)
+  { 3, { { SCR_EXPLORE, 0, 1, S_EXPLORE }, { SCR_ADVENTURE, 0, 1, S_ADVENTURE }, { SCR_ADVENTURE, 1, 1, S_ADV_JOURNAL } } },
   // fork (2026-12-19): everything about fighting in one stop. Its first section is
   // the region chooser (which opens the gym ladders, the LAN battle and the Tower),
   // then going looking for a wild creature, then the weekly challenge.
-  { 3, { { SCR_GYM, 0, 1, S_BATTLE }, { SCR_EXPLORE, 0, 1, S_EXPLORE }, { SCR_CHAL, 0, 1, S_WEEKLY } } },
+  { 3, { { SCR_GYM, 0, 1, S_BATTLE }, { SCR_TOWER, 0, 1, S_TOWER }, { SCR_CHAL, 0, 1, S_WEEKLY } } },
   // fork (2026-12-15): the Poke Mart beside the room, where furniture comes from
   // fork (2026-12-19): and the friends nearby, after the Mart
   { 3, { { SCR_ROOM, 0, 1, S_ROOM }, { SCR_MART, 0, 1, S_MART }, { SCR_FRIENDS, 0, 1, S_FRIENDS } } },
@@ -5583,7 +5545,7 @@ static bool tileGroupPaused() {
   // a gym ladder is a level deeper than the chooser: it has its own paging, and
   // its bottom row is LAN BATTLE and TOWER, so the tabs and the rim leave it be
   return (roomOpen && (roomEdit || roomPick || roomFriends)) || (martOpen && martSlot >= 0) ||
-         (friendsOpen && friendsView != FV_LIST) || (gymOpen && !gymPick) ||
+         (friendsOpen && (friendsView != FV_LIST || gMeetAskUp())) || (gymOpen && !gymPick) ||
          (partyOpen && (partyDetail || partyPick)) || avatarPickOpen;   // a creature's sheet, or a newcomer waiting, is not a page to leave
 }
 // The gym chooser and the gym ladder are one section of the Battle stop.
@@ -5642,6 +5604,7 @@ static void tileGroupGo(int g, int pos) {
       case SCR_PLAYER: playerOpen = true; playerPage = pg; break;
       case SCR_MEDALS: medalsOpen = true; medalsPage = pg; break;
       case SCR_EXPLORE: exploreOpen = true; break;
+      case SCR_TOWER: towerOpen = true; break;   // fork: the Battle Tower is a page of BATTLE
       case SCR_ADVENTURE:
         advOpen = true; advPage = pg;
         if (was != SCR_ADVENTURE) advGotUntil = advMsgUntil = 0;
@@ -5694,6 +5657,7 @@ void uiTileGo(int i) {
     // region was last set. Opening straight into it is how Johto and Hoenn came
     // to be built, reachable, and completely invisible.
     case SCR_GYM: gymOpen = true; gymPick = true; gymPage = 0; rpickPage = 0; break;
+    case SCR_EXPLORE: exploreOpen = true; break;
     case SCR_ADVENTURE: advOpen = true; advPage = 0; advGotUntil = advMsgUntil = 0; break;
     case SCR_PARTY: partyOpen = true; break;
     case SCR_BAGSCR: bagOpen = true; bagPage = 0; bagInfo = ITEM_NONE; bagGive = ITEM_NONE; bagMsgUntil = 0; break;
@@ -6724,7 +6688,7 @@ void renderTower() {
 void pickDefault(uint8_t cap);
 
 void towerTap(int16_t x, int16_t y) {
-  if (y >= TW_BACK_Y - 2) { towerLeave(); sfxPlay(SFX_TAP); return; }   // back to the gyms
+  if (y >= TW_BACK_Y - 2) { uiTileGo(TILE_PET); return; }
   if (!towerUnlocked()) return;
   if (x < TW_BTN_X - 6 || x > TW_BTN_X + TW_BTN_W + 6 || y < TW_BTN_Y - 6 || y > TW_BTN_Y + TW_BTN_H + 6) return;
   if (pet.isEgg() || !towerNextTeam()) { sfxPlay(SFX_DENY); return; }
@@ -8555,18 +8519,31 @@ void roomTap(int16_t x, int16_t y) {
 // a room or ask for a battle. What is shown of a friend is their trainer picture and name
 // and the creature they are looking after. The radio is on only while this page is open,
 // and it asks for nothing but what the player taps.
-#define FR_ROW_Y 92
-#define FR_ROW_H 46
-#define FR_ROW_STEP 50
+#define FR_ROW_Y 96
+#define FR_ROW_H 62            // fork: three to a page, so the trainer and the creature can be seen
+#define FR_ROW_STEP 68
 #define FR_X 70
 #define FR_W 326
-#define FR_PER_PAGE 4
+#define FR_PER_PAGE 3
 #define FR_CTL_Y 300
 #define FR_CHIP_Y 352
 #define FR_IDLE_MS 180000UL
 static Meet gMeetLive;
 static bool gMeetRadio = false;       // the radio is up for this page
-static bool gMeetFail = false;        // it would not start; try again on the next visit
+static bool gMeetFail = false;        // it would not start (Wi-Fi busy with an update?); tried again shortly
+static uint32_t gMeetRetryAt = 0;
+// fork: opening the friends page opens the network for an hour. Leaving the page does not close it:
+// a friend can still ask to visit, or for a battle, while this board is on any other screen, and
+// whoever opens their own friends page later finds it there. Only a question needs the player,
+// and it comes to them (friendsPopUp).
+#define FR_WINDOW_MS 3600000UL
+static bool gFriendsWin = false;
+static uint32_t gFriendsUntil = 0;
+static bool gFriendsWasOpen = false;
+static bool gFriendsPopped = false;    // the page was opened by a question, not by the player: no new hour
+static uint32_t friendsAskPopAt = 0;   // when a question brought the page up: its buttons wait a moment
+static uint32_t friendsProfileAt = 0;
+static bool friendsWindowOn(uint32_t now) { return gFriendsWin && (int32_t)(gFriendsUntil - now) > 0; }
 static int8_t friendsSel = -1;        // the friend whose card is open
 uint8_t friendsPage = 0;
 static bool friendsConfirm = false;   // REMOVE asks first
@@ -8613,25 +8590,29 @@ static void friendsRadioOn() {
   gMeetLive.st = &meetStoreDefault();
   friendsProfile(&gMeetLive.me);
   gMeetLive.flags = friendsFlagsLoad();
-  if (!meetNowBegin(&gMeetLive)) { gMeetFail = true; return; }
+  if (!meetNowBegin(&gMeetLive)) { gMeetFail = true; gMeetRetryAt = millis() + 8000; return; }
   gMeetLive.begin();
   gMeetRadio = true;
+  gMeetFail = false;
   friendsAskSeen = false;
+  friendsProfileAt = millis();
 }
 static void friendsRadioOff() {
   if (!gMeetRadio) return;
   gMeetLive.end();
   meetNowEnd();
   gMeetRadio = false;
+  gMeetFail = false;
 }
 void friendsClose() {
-  friendsRadioOff();
+  // fork: leaving the page leaves the radio up (friendsTick takes it down when the hour is over).
+  // What we had asked of someone is dropped: its answer would land on a page that is gone.
+  if (gMeetRadio && gMeetLive.out != MX_NONE && !gMeetLive.battleGo) gMeetLive.cancelOut();
   if (roomVisiting()) { roomVisitSet(nullptr); roomVisitCastSet(0, nullptr, nullptr); }
   friendsOpen = false;
   friendsView = FV_LIST;
   friendsSel = -1;
   friendsConfirm = false;
-  gMeetFail = false;
 }
 void lanGoPick(bool host);
 
@@ -8681,35 +8662,78 @@ static void friendsToBattle() {
   gMeetLive.battleGo = false;
   gMeetLive.cancelOut();
   friendsClose();
+  friendsRadioOff();   // the LAN pairing brings up its own radio, so this one must be down first
   lan.state = LINK_OFF;
   lanGoPick(host);
 }
 
-// Called every frame from loop(). The radio follows the page.
+// A question can come to the player only where it will not interrupt something: a stop of the
+// swipe row, with no menu, sheet or ceremony over it. Anything else (a fight, a minigame, the
+// keyboard) lets it wait; it is answered "no answer" on the other side after twenty seconds.
+static bool friendsCalm() {
+  return uiTileIndex() >= 0 && !tileGroupPaused() && !pwrSheetOpen() && !pet.awaitingStarter() &&
+         !pet.evolving() && !pet.hasLearnOffer() && !menuOpen && !careMenuKind && !bathUntil &&
+         !kbOpen && !clockOpen && !lanOpen && !pickOpen && !battleOpen;
+}
+// Brings the friends page up over whichever stop is showing.
+static void friendsPopUp() {
+  const int g = tileGroupOf(SCR_FRIENDS);
+  if (g < 0) return;
+  int pos = 0;
+  for (int k = 0; k < TILE_GROUP[g].n && TILE_GROUP[g].sec[k].scr != SCR_FRIENDS; k++) pos += TILE_GROUP[g].sec[k].pages;
+  bagOpen = false; bagInfo = ITEM_NONE; bagGive = ITEM_NONE;
+  galleryOpen = false; galleryDetail = 0;
+  boxOpen = false; boxJumpOpen = false; boxDetail = partyDetail = 0;
+  gFriendsPopped = true;
+  friendsAskPopAt = millis();
+  tileGroupGo(g, pos);
+}
+
+// Called every frame from loop(). The radio follows the hour that opening the page started,
+// and the page itself while it is open.
 void friendsTick(uint32_t now) {
-  const bool want = friendsOpen && !screenOff && !lanOpen && !pickOpen && !battleOpen;
-  if (want && !gMeetRadio && !gMeetFail) friendsRadioOn();
+  if (friendsOpen && !gFriendsWasOpen) {
+    if (gFriendsPopped) gFriendsPopped = false;          // a question brought us here: the hour is not renewed
+    else { gFriendsWin = true; gFriendsUntil = now + FR_WINDOW_MS; }
+  }
+  gFriendsWasOpen = friendsOpen;
+  if (gFriendsWin && !friendsWindowOn(now)) gFriendsWin = false;
+  const bool onUpdates = clockOpen && clockPage == 5;    // a Wi-Fi update check has the radio
+  const bool want = (friendsOpen || gFriendsWin) && !lanOpen && !pickOpen && !battleOpen && !onUpdates;
+  if (want && !gMeetRadio && (!gMeetFail || (int32_t)(now - gMeetRetryAt) >= 0)) friendsRadioOn();
   if (!want && gMeetRadio) friendsRadioOff();
-  if (!friendsOpen) { gMeetFail = false; return; }
+  if (!want) gMeetFail = false;
   if (friendsOpen && !screenOff && now - lastInteract > FR_IDLE_MS && !gMeetLive.askPending) {
-    uiTileGo(TILE_PET);   // left alone: back to the pet, and the radio goes off
+    uiTileGo(TILE_PET);   // left alone: back to the pet (the radio stays up for the hour)
     return;
   }
   if (!gMeetRadio) return;
+  if (now - friendsProfileAt > 5000) { friendsProfileAt = now; friendsProfile(&gMeetLive.me); }   // a name, a level, an evolution
   meetNowPoll(now);
   gMeetLive.tick(now);
   if (gMeetLive.askPending && !friendsAskSeen) { friendsAskSeen = true; sfxPlay(SFX_MEDAL); lastInteract = now; lastRender = 0; }
   if (!gMeetLive.askPending) friendsAskSeen = false;
-  if (gMeetLive.out != MX_NONE && gMeetLive.outState != MS_WAITING && gMeetLive.outState != MS_IDLE) friendsOutDone();
+  if (gMeetLive.askPending && !friendsOpen && friendsCalm()) {
+    if (screenOff) { screenOff = false; pet.setScreenOff(false); }
+    lastInteract = now;
+    friendsPopUp();
+    lastRender = 0;
+  }
+  if (friendsOpen && gMeetLive.out != MX_NONE && gMeetLive.outState != MS_WAITING && gMeetLive.outState != MS_IDLE) friendsOutDone();
   if (gMeetLive.battleGo) friendsToBattle();
 }
 
 // A creature's picture in a box, its feet on the box's floor (the room's friends sheet did this
 // for its rows; now it is shared).
-static void drawDollThumb(int16_t dex, int bx, int by, int bw, int bh, int sc = 1) {
+static void drawDollThumb(int16_t dex, int bx, int by, int bw, int bh, int sc = 0) {   // sc 0: as large as the box allows
   uint16_t *fb = gfx->getFramebuffer();
   DollArt da;
   if (!fb || dex < 1 || !dollArt(dex, &da)) return;
+  if (sc <= 0) {   // the largest whole scale that fits the box (nearest-neighbour stays crisp)
+    const int cw = da.x1 - da.x0 + 1, ch = da.y1 - da.y0 + 1;
+    sc = 1;
+    while (sc < 4 && cw * (sc + 1) <= bw && ch * (sc + 1) <= bh - 2) sc++;
+  }
   RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, sc, bx + bw / 2 - sc * (da.x0 + da.x1) / 2, by + bh - 2 - sc * da.y1);
   d.cx0 = bx; d.cy0 = by; d.cx1 = bx + bw; d.cy1 = by + bh;
   for (int rr = da.y0; rr <= da.y1; rr++)
@@ -8726,16 +8750,17 @@ static const MeetNear *friendsNearOf(const uint8_t *id) {
   return i >= 0 ? &gMeetLive.nearby[i] : nullptr;
 }
 
-// one trainer: picture, creature, name and what it is
+// one trainer: picture, creature, name and what it is. The picture is 3x and the creature as large
+// as its box allows (it was 2x and 1x, and a small creature beside a small head was hard to make out).
 static void friendsRow(int y, const MeetProfile &p, const char *tag, bool here) {
   advCard(FR_X, y, FR_W, FR_ROW_H, UI_WHITE, UI_INK);
-  drawAvatar(p.avatar, FR_X + 8, y + (FR_ROW_H - AVATAR_PX * 2) / 2, 2);
-  drawDollThumb(p.dex, FR_X + 46, y + 2, 44, FR_ROW_H - 4);
+  drawAvatar(p.avatar, FR_X + 8, y + (FR_ROW_H - AVATAR_PX * 3) / 2, 3);
+  drawDollThumb(p.dex, FR_X + 60, y + 2, 88, FR_ROW_H - 4);
   char b[32];
   friendsLine(b, sizeof(b), p);
-  uiDrawTextLeft(FR_X + 98, y + 3, 20, 150, UIT_SMALL, UIT_MICRO, p.name[0] ? p.name : "?", UI_INK);
-  uiDrawTextLeft(FR_X + 98, y + 25, 16, 160, UIT_MICRO, UIT_MICRO, b, UI_INK_SOFT);
-  if (tag) uiDrawTextCenter(FR_X + FR_W - 40, y + 8, 28, 72, UIT_MICRO, UIT_MICRO, tag, here ? UI_ACCENT : UI_INK_SOFT);
+  uiDrawTextLeft(FR_X + 154, y + 5, 22, 164, UIT_SMALL, UIT_MICRO, p.name[0] ? p.name : "?", UI_INK);
+  uiDrawTextLeft(FR_X + 154, y + 27, 16, 164, UIT_MICRO, UIT_MICRO, b, UI_INK_SOFT);
+  if (tag) uiDrawTextLeft(FR_X + 154, y + 42, 16, 164, UIT_MICRO, UIT_MICRO, tag, here ? UI_ACCENT : UI_INK_SOFT);
 }
 static void friendsButton(int x, int y, int w, int h, const char *t, bool on, bool accent) {
   advCard(x, y, w, h, on ? (accent ? UI_ACCENT : UI_WHITE) : UI_TRACK, on ? UI_INK : UI_INK_SOFT);
@@ -8773,6 +8798,7 @@ static void friendsAskDraw() {
 static bool friendsAskTap(int16_t x, int16_t y) {
   Meet &m = gMeetLive;
   if (!m.askPending) return false;
+  if (friendsAskPopAt && millis() - friendsAskPopAt < 700) return true;   // it came up by itself: not under a finger already on its way
   if (y >= FR_ASK_Y + 118 && y <= FR_ASK_Y + 180) {
     bool yes = x < CX;
     if (yes && m.askKind == MT_REQ && meetFriendIndex(m.askId) < 0 && meetFriendCount() >= MEET_FRIENDS_MAX) {
@@ -8790,7 +8816,12 @@ static void friendsRenderList() {
   friendsFrame(T(S_FRIENDS));
   const uint8_t n = meetFriendCount(), pages = friendsPages();
   if (friendsPage >= pages) friendsPage = pages - 1;
-  if (gMeetFail) uiDrawTextCenter(CX, 80, 18, 320, UIT_MICRO, UIT_MICRO, T(S_FR_RADIO), UI_INK_SOFT);
+  if (gMeetFail) uiDrawTextCenter(CX, 79, 16, 320, UIT_MICRO, UIT_MICRO, T(S_FR_RADIO), UI_INK_SOFT);
+  else if (gMeetRadio && friendsWindowOn(millis())) {   // how long the network stays open after leaving the page
+    char o[40];
+    snprintf(o, sizeof(o), T(S_FR_OPEN_FMT), (unsigned)(((uint32_t)(gFriendsUntil - millis()) + 59999UL) / 60000UL));
+    uiDrawTextCenter(CX, 79, 16, 320, UIT_MICRO, UIT_MICRO, o, UI_INK_SOFT);
+  }
   if (!n) {
     uiDrawTextCenter(CX, 150, 30, 320, UIT_SMALL, UIT_MICRO, T(S_FR_NONE), UI_INK);
     uiDrawTextCenter(CX, 190, 40, 300, UIT_MICRO, UIT_MICRO, T(S_FR_NONE_HINT), UI_INK_SOFT);
@@ -15960,14 +15991,6 @@ void renderGyms() {
       uiDrawTextRight(rx + rw - 14, y + 6, 18, 20, UIT_SMALL, UIT_SMALL, "*", UI_BAR_OK);
     }
   }
-  gfx->fillRoundRect(GYMBTN_X, GYMBTN_Y, GYMBTN_W, GYMBTN_H, 11, UI_BG_DAY);
-  gfx->drawRoundRect(GYMBTN_X, GYMBTN_Y, GYMBTN_W, GYMBTN_H, 11, UI_INK);
-  const char *gbl[2] = { T(S_LAN), T(S_TOWER) };   // fork: the pair in one size
-  const uint8_t gbt = uiUniformTier(UIT_SMALL, UIT_MICRO, gbl, 2, GYMBTN_W - 12);
-  uiDrawTextCenter(GYMBTN_X + GYMBTN_W / 2, GYMBTN_Y, GYMBTN_H, GYMBTN_W - 12, gbt, gbt, gbl[0], UI_INK);
-  gfx->fillRoundRect(GYMTWR_X, GYMBTN_Y, GYMBTN_W, GYMBTN_H, 11, UI_BG_DAY);
-  gfx->drawRoundRect(GYMTWR_X, GYMBTN_Y, GYMBTN_W, GYMBTN_H, 11, UI_INK);
-  uiDrawTextCenter(GYMTWR_X + GYMBTN_W / 2, GYMBTN_Y, GYMBTN_H, GYMBTN_W - 12, gbt, gbt, gbl[1], UI_INK);
   uiChrome();
   gfx->flush();
 }
@@ -15976,18 +15999,19 @@ void renderGyms() {
 // A list of three regions a page, paged by the rim, became ONE region at a time:
 // `<  KANTO  >` to move between them (the same arrows as Explore), the next badge
 // there is to win drawn large, the region's eight badges in a row, and the whole
-// middle is the button that opens the ladder. LAN BATTLE and TOWER keep the foot.
+// middle is the button that opens the ladder. (LAN BATTLE is on the friends page now, and
+// the Battle Tower is the next page of this stop.)
 // The rim is now free to run the stop's sections (BATTLE, EXPLORE, WEEKLY).
 #define GP_X 105
 #define GP_Y 40
 #define GP_W 256
 #define GP_H 50
 #define GP_ARROW_W 80
-#define GP_DISC_Y 162
+#define GP_DISC_Y 168
 #define GP_BTN_X 133
-#define GP_BTN_Y 292
+#define GP_BTN_Y 326
 #define GP_BTN_W 200
-#define GP_BTN_H 38
+#define GP_BTN_H UI_TAP_MIN
 
 static bool gymDone(uint8_t rg, uint8_t idx) {
   return gymRematch ? rematchWon(rg, idx) : pet.hasBadge(rg, idx, gymHard);
@@ -16063,7 +16087,7 @@ static void renderGymPick() {
 
   // the region's eight badges: won ones in colour, the next ringed
   for (uint8_t i = 0; i < TRAINER_GYMS; i++) {
-    const int bx = CX - (TRAINER_GYMS * 38) / 2 + 19 + i * 38, by = 271;
+    const int bx = CX - (TRAINER_GYMS * 38) / 2 + 19 + i * 38, by = 288;
     if (gymDone(rg, i)) drawBadgeAt(bx, by, rg, i, 1);
     else gfx->drawCircle(bx, by, 14, UI_TRACK);
     if (!all && i == nx) gfx->drawCircle(bx, by, 18, UI_ACCENT);
@@ -16074,15 +16098,6 @@ static void renderGymPick() {
   gfx->drawRoundRect(GP_BTN_X, GP_BTN_Y, GP_BTN_W, GP_BTN_H, 14, open ? UI_INK : UI_INK_SOFT);
   uiDrawTextCenter(CX, GP_BTN_Y, GP_BTN_H, GP_BTN_W - 20, UIT_MID, UIT_SMALL, T(S_GYMS), open ? UI_WHITE : UI_INK_SOFT);
 
-  // LAN BATTLE and TOWER, along the foot as before
-  const int bx2[2] = { RPLAN_X, RPTWR_X };
-  const char *lb[2] = { T(S_LAN), T(S_TOWER) };
-  const uint8_t tier = uiUniformTier(UIT_SMALL, UIT_MICRO, lb, 2, RPLAN_W - 12);
-  for (int b = 0; b < 2; b++) {
-    gfx->fillRoundRect(bx2[b], LANBTN_Y, RPLAN_W, LANBTN_H, 11, UI_BG_DAY);
-    gfx->drawRoundRect(bx2[b], LANBTN_Y, RPLAN_W, LANBTN_H, 11, UI_INK);
-    uiDrawTextCenter(bx2[b] + RPLAN_W / 2, LANBTN_Y, LANBTN_H, RPLAN_W - 12, tier, tier, lb[b], UI_INK);
-  }
   gfx->setTextColor(UI_INK_SOFT);
   gfx->setTextSize(2);
   gfx->setCursor(CX - strlen(T(S_BACK)) * 6, 392);
@@ -16106,7 +16121,7 @@ static bool gymPickTap(int16_t x, int16_t y) {
     return true;
   }
   // the whole middle, from the caption down to the foot buttons, opens the ladder
-  if (y > GP_Y + GP_H + 14 && y < LANBTN_Y && x >= 60 && x <= 2 * CX - 60) {
+  if (y > GP_Y + GP_H + 14 && y < 378 && x >= 60 && x <= 2 * CX - 60) {
     if (!regionAvailable((uint8_t)(gymRegion % GYM_REGIONS))) { sfxPlay(SFX_DENY); return true; }
     gymPage = 0;
     gymPick = false;
@@ -16319,16 +16334,6 @@ static void renderRegionPick(uint8_t mode) {
     gfx->setTextSize(2);
     gfx->setCursor(CX - (int)strlen(rl) * 6, LANBTN_Y + 14);
     gfx->print(rl);
-  }
-  if (forGyms) {   // fork: LAN BATTLE and TOWER
-    const int bx[2] = { RPLAN_X, RPTWR_X };
-    const char *lb[2] = { T(S_LAN), T(S_TOWER) };
-    const uint8_t tier = uiUniformTier(UIT_SMALL, UIT_MICRO, lb, 2, RPLAN_W - 12);
-    for (int b = 0; b < 2; b++) {
-      gfx->fillRoundRect(bx[b], LANBTN_Y, RPLAN_W, LANBTN_H, 11, UI_BG_DAY);
-      gfx->drawRoundRect(bx[b], LANBTN_Y, RPLAN_W, LANBTN_H, 11, UI_INK);
-      uiDrawTextCenter(bx[b] + RPLAN_W / 2, LANBTN_Y, LANBTN_H, RPLAN_W - 12, tier, tier, lb[b], UI_INK);
-    }
   }
   if (pages > 1) {                        // dots: which page of regions this is
     int total = pages * 16 - 8;

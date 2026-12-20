@@ -9,7 +9,8 @@
 // picture and active creature, VISIT each other's room (read-only) and start a
 // battle. Nothing leaves the room: it is the ESP-NOW radio the LAN battle already
 // uses, no router, no internet, nothing hosted. Both players must have the FRIENDS
-// page open -- a board that is not listening cannot be seen, asked or visited.
+// page open -- a board that is not listening cannot be seen, asked or visited. Opening the page
+// starts an hour in which the radio stays up wherever the player goes (TamaPoke.ino, friendsTick).
 //
 // This file is the PROTOCOL and the friend list, and like link.cpp it touches no
 // radio and no screen: the transport is a function pointer, so two Meets

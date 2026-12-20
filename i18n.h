@@ -288,6 +288,7 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   // fork: friends nearby (meet.h)
   S_FRIENDS, S_FR_ADD, S_FR_NEARBY, S_FR_NONE, S_FR_NONE_HINT, S_FR_LOOKING, S_FR_HERE, S_FR_AWAY, S_FR_VISIT, S_FR_BATTLE, S_FR_REMOVE, S_FR_REMOVE_Q, S_FR_WANTS_FRIEND, S_FR_WANTS_BATTLE, S_FR_WAITING, S_FR_ADDED, S_FR_REFUSED, S_FR_NOANSWER, S_FR_NOT_KNOWN, S_FR_CLOSED, S_FR_BUSY, S_FR_RADIO, S_FR_FULL, S_FR_ROOM_OF, S_FR_VISITS_ON, S_FR_VISITS_OFF, S_FR_BATTLES_ON, S_FR_BATTLES_OFF,
   S_HELD_TAB,   // fork: the party stop's second section, as a short tab label
+  S_FR_OPEN_FMT,   // fork: friends page: the radio stays up for a while after leaving it (%u minutes left)
   STR_COUNT
 };
 

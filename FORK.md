@@ -270,9 +270,9 @@ eperdeme; features live on their own branches and are merged in from there.
   - **Foe teams hold one item at most**: from level 30 a trainer's team may
     carry one, on a random member: (best level - 30) x 2 % (+20 on HARD), up
     to 85 %. `held_test` pins the battle effects and the storage.
-- **Battle Tower** (on the GYMS page: the TOWER button beside LAN BATTLE, on
-  the region chooser and the gym list, and back there when you leave; it is
-  no longer on the Outing rim; port of vunguyen2712's, MIT): opens once any region's champion has fallen. 3 vs 3, both sides at
+- **Battle Tower** (2026-12-20: its own page of the BATTLE stop, between the gym
+  chooser and the weekly challenge, reached by the rim or the tabs; it was a TOWER
+  button beside LAN BATTLE; port of vunguyen2712's, MIT): opens once any region's champion has fallen. 3 vs 3, both sides at
   Lv.50, your creatures' own moves, no battle bag, no energy. Each floor's
   team is fixed by the run's seed, so the page shows exactly who is next (and
   what they hold: from floor 5 a Tower team may hold one item, 30% climbing to
@@ -304,15 +304,15 @@ eperdeme; features live on their own branches and are merged in from there.
   OUTING . BATTLE . DEX` (the room is right of the pet; the pet screen reads
   `< PARTY  ROOM >`). PARTY holds the party and, one section on, HELD ITEMS (tab `HELD >`
   beside CLOSE; its back row reads `< PARTY`). TRAINER holds the trainer card (one badge page per region), then
-  TODAY, MEDALS and the streak STONES; OUTING holds Adventure and its Journal;
-  BATTLE (2026-12-19, was GYMS) holds everything about fighting: the region chooser
-  (which opens the gym ladders, LAN BATTLE and the Battle Tower), Explore, and the
-  weekly challenge. The chooser shows ONE region at a time (2026-12-20): `<  KANTO  >`
+  TODAY, MEDALS and the streak STONES; OUTING holds Explore, Adventure and its Journal
+  (Explore moved back here on 2026-12-20); BATTLE (was GYMS) holds the region chooser
+  (which opens the gym ladders), the Battle Tower and the weekly challenge. LAN BATTLE
+  is no longer a button there: it is the BATTLE ask on a friend (ROOM > FRIENDS). The chooser shows ONE region at a time (2026-12-20): `<  KANTO  >`
   arrows like Explore's step through the ladders (wrapping), the next badge to win is
   drawn large with its leader, the region's eight badges sit in a row (won ones in
   colour, the next one ringed), and tapping the middle (or GYMS) opens the ladder;
   a region whose sprite pack is missing stays shut. The rim no longer pages a list,
-  so it runs straight on from the chooser to Explore and the weekly challenge. A gym
+  so it runs straight on from the chooser to the Tower and the weekly challenge. A gym
   ladder is a level deeper and keeps its own paging. The bag is one stop further out than the party, which is checked more often.
   Drag along the edge of the screen (the rim) to move through a stop's sections,
   or tap the small `< NAME` / `NAME >` tabs either side of "tap: back". The page
