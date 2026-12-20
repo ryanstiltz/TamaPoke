@@ -302,10 +302,13 @@ eperdeme; features live on their own branches and are merged in from there.
   TODAY, MEDALS and the streak STONES; OUTING holds Adventure and its Journal;
   BATTLE (2026-12-19, was GYMS) holds everything about fighting: the region chooser
   (which opens the gym ladders, LAN BATTLE and the Battle Tower), Explore, and the
-  weekly challenge. The rim pages the chooser itself, so from the chooser the tab
-  `EXPLORE >` is the way across; from Explore the rim runs on to the weekly
-  challenge, or back to the chooser. A gym ladder is a level deeper and keeps its own
-  paging. The bag is one stop further out than the party, which is checked more often.
+  weekly challenge. The chooser shows ONE region at a time (2026-12-20): `<  KANTO  >`
+  arrows like Explore's step through the ladders (wrapping), the next badge to win is
+  drawn large with its leader, the region's eight badges sit in a row (won ones in
+  colour, the next one ringed), and tapping the middle (or GYMS) opens the ladder;
+  a region whose sprite pack is missing stays shut. The rim no longer pages a list,
+  so it runs straight on from the chooser to Explore and the weekly challenge. A gym
+  ladder is a level deeper and keeps its own paging. The bag is one stop further out than the party, which is checked more often.
   Drag along the edge of the screen (the rim) to move through a stop's sections,
   or tap the small `< NAME` / `NAME >` tabs either side of "tap: back". The page
   dots follow the bottom curve of the glass, with the pet's stop as a white ring.

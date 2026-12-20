@@ -241,7 +241,7 @@ static void waitMusic(uint8_t music) {
 static void battleWorkflow(const Case &test, Collection &preserved, const char *sound) {
   onSwipe(-1); onSwipe(-1); onSwipe(-1);   // the room, OUTING, then the gyms
   require(gymOpen && gymPick, "gym chooser was not reached through the swipe handler");
-  click(uiRegionRowX(), uiRegionRowCenterY(0));
+  { extern int uiGymEnterY(); click(233, uiGymEnterY()); }   // fork: the chooser's badge opens the ladder
   require(gymOpen && !gymPick && gymRegion == 0, "Kanto selection did not reach the gym ladder");
   if (test.hard) click(233, GYMDIF_Y + GYMDIF_H / 2);
   int x, y, width, height;

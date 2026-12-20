@@ -57,6 +57,7 @@ extern uint8_t rpickPage;
 uint8_t rpickRegions(uint8_t mode);
 uint8_t rpickPageCount(uint8_t mode);
 uint8_t rpickModeNow();
+extern int uiGymEnterY();
 // rows per page, derived: nreg and pages both come from the firmware, so this
 // never becomes a second copy of RPICK_PER_PAGE.
 static uint8_t RPICK_PER_PAGE_T(){ uint8_t n=rpickRegions(rpickModeNow()), p=rpickPageCount(rpickModeNow()); return (uint8_t)((n + p - 1) / p); }
@@ -494,30 +495,43 @@ int main(){
     else printf("PASS  %-10s every region has a row across the pages\n", "dexpick");
   }
 
-  // THE GYM CHOOSER PAGES TOO, and that is not a copy of the case above: it
-  // runs in a different mode with its own region count. GYM_REGIONS became 4
-  // when Sinnoh got a ladder, so Sinnoh sits on PAGE 2 -- built, reachable only
-  // by paging, and invisible if paging does not engage here. That is the exact
-  // shape that hid Sinnoh in the Pokedex chooser.
+  // THE GYM CHOOSER STEPS WITH ARROWS (2026-12-19), not pages: one region at a time,
+  // `<  KANTO  >` like Explore. The rim is left to the stop's sections, so it runs on
+  // to Explore instead of paging a list. Every ladder must be reachable by the arrows,
+  // and they wrap in both directions so none can strand the player.
   {
     clearAll();
     gRegionArt = 0xFFFF;
-    gymOpen = true; gymPick = true; rpickPage = 0;
-    uint8_t nreg  = rpickRegions(rpickModeNow());
-    uint8_t pages = rpickPageCount(rpickModeNow());
+    extern uint8_t gymRegion; extern int uiGymArrowX(int); extern int uiGymArrowY();
+    gymOpen = true; gymPick = true; rpickPage = 0; gymRegion = 0;
+    uint8_t nreg = rpickRegions(rpickModeNow());
     if (nreg != GYM_REGIONS) { printf("FAIL  gympick    lists %u regions, not GYM_REGIONS=%d\n", nreg, (int)GYM_REGIONS); bad++; }
     else printf("PASS  %-10s lists every ladder (%u)\n", "gympick", nreg);
-    if (pages < 2) { printf("FAIL  gympick    %u regions but only %u page -- the last ladder is unreachable\n", nreg, pages); bad++; }
-    else printf("PASS  %-10s needs %u pages and says so\n", "gympick", pages);
+    bool reach[16] = {false}; reach[0] = true;
+    for (int k = 0; k < GYM_REGIONS; k++) { onTap(uiGymArrowX(1), uiGymArrowY()); reach[gymRegion % 16] = true; }
+    int seen = 0; for (int k = 0; k < GYM_REGIONS; k++) seen += reach[k];
+    if (seen != GYM_REGIONS || gymRegion != 0 || !gymPick || !gymOpen) {
+      printf("FAIL  gympick    the > arrow reaches %d of %d ladders and wraps to %u\n", seen, (int)GYM_REGIONS, gymRegion); bad++;
+    } else printf("PASS  %-10s the > arrow reaches every ladder and wraps\n", "gympick");
+    onTap(uiGymArrowX(-1), uiGymArrowY());
+    if (gymRegion != GYM_REGIONS - 1 || !gymPick) { printf("FAIL  gympick    the < arrow does not wrap back (%u)\n", gymRegion); bad++; }
+    else printf("PASS  %-10s the < arrow wraps back to the last ladder\n", "gympick");
+    // the rim no longer pages it: it runs on to the next section of the stop
+    const uint8_t before = gymRegion;
     onRim(1);
-    if (!gymOpen || !gymPick) { printf("FAIL  gympick    closed while paging\n"); bad++; }
-    else if (rpickPage != 1) { printf("FAIL  gympick    did not advance a page (page=%u)\n", rpickPage); bad++; }
-    else printf("PASS  %-10s pages on the rim\n", "gympick");
-    // the LAST ladder must actually be selectable from the page it lands on
-    uint8_t last = (uint8_t)(nreg - 1);
-    rpickPage = (uint8_t)(last / RPICK_PER_PAGE_T());
-    if (rpickPage >= pages) { printf("FAIL  gympick    the last ladder is on no page\n"); bad++; }
-    else printf("PASS  %-10s the last ladder lands on page %u of %u\n", "gympick", rpickPage + 1, pages);
+    if (gymRegion != before || rpickPage != 0 || !exploreOpen) {
+      printf("FAIL  gympick    the rim pages the chooser instead of running the stop (region %u, explore %d)\n", gymRegion, (int)exploreOpen); bad++;
+    } else printf("PASS  %-10s the rim runs on to Explore, not through ladders\n", "gympick");
+    // the badge opens the ladder, and a region without its pack refuses
+    clearAll(); gRegionArt = 0xFFFF; gymOpen = true; gymPick = true; gymRegion = 1;
+    onTap(233, uiGymEnterY());
+    if (gymPick || !gymOpen || gymRegion != 1) { printf("FAIL  gympick    tapping the badge does not open the ladder\n"); bad++; }
+    else printf("PASS  %-10s tapping the badge opens that ladder\n", "gympick");
+    clearAll(); gRegionArt = 0x1; gymOpen = true; gymPick = true; gymRegion = 1;
+    onTap(233, uiGymEnterY());
+    if (!gymPick) { printf("FAIL  gympick    a ladder with no sprite pack opened\n"); bad++; }
+    else printf("PASS  %-10s a ladder with no pack stays shut\n", "gympick");
+    gRegionArt = 0xFFFF;
   }
 
   // The sprite pack is a real gate: without it the region is not selectable,

@@ -764,6 +764,16 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   }
   else if (!strcmp(screen, "gyms")) { gymOpen = true; }
   else if (!strcmp(screen, "gympick")) { gymOpen = true; gymPick = true; }
+  else if (!strcmp(screen, "gympick3")) {   // fork: half a ladder won, in Hoenn
+    extern uint8_t gymRegion;
+    gymOpen = true; gymPick = true; gymRegion = 2;
+    for (int i = 0; i < 5; i++) pet.winBadge(2, (uint8_t)i, false);
+  }
+  else if (!strcmp(screen, "gympickall")) {   // fork: every trainer beaten
+    extern uint8_t gymRegion;
+    gymOpen = true; gymPick = true; gymRegion = 1;
+    for (int i = 0; i < 13; i++) pet.winBadge(1, (uint8_t)i, false);
+  }
   else if (!strcmp(screen, "dexpick")) {
     for (int d = 1; d <= 200; d++) pet.dbgHatchAs(d, false);
     galleryOpen = true; galleryPick = true;

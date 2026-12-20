@@ -785,6 +785,8 @@ Link lan;
 #define RPICK_PER_PAGE  3
 extern uint8_t rpickPage;
 static void renderRegionPick(uint8_t mode);   // the region chooser, defined below
+static void renderGymPick();                  // fork: the BATTLE stop's own chooser
+static bool gymPickTap(int16_t x, int16_t y);
 // Not static: swipe_test drives these so it asks the FIRMWARE for the page
 // count instead of recomputing it from its own copy of RPICK_PER_PAGE, which
 // would prove the transcription rather than the screen.
@@ -3480,14 +3482,7 @@ void onTap(int16_t x, int16_t y) {
     return;
   }
   if (gymOpen && gymPick) {
-    int r = regionPickTap(x, y, RPICK_FOR_GYMS);
-    if (r >= 0) {
-      gymRegion = (uint8_t)r;
-      gymPage = 0;
-      gymPick = false;
-      sfxPlay(SFX_TAP);
-      return;
-    }
+    if (gymPickTap(x, y)) return;   // fork: the arrows, and the badge that opens the ladder
     if (y >= LANBTN_Y && y <= LANBTN_Y + LANBTN_H &&
         x >= RPLAN_X && x <= RPLAN_X + RPLAN_W) {   // LAN battle
       gymOpen = false; gymPick = false;
@@ -5780,14 +5775,14 @@ static uint8_t *uiRimTarget(uint8_t *pages) {
 
 uint8_t uiRimPages() {
   uint8_t n = 1;
-  if (rpickModeNow() != 0xFF) return rpickPageCount(rpickModeNow());
+  if (rpickModeNow() != 0xFF && rpickModeNow() != RPICK_FOR_GYMS) return rpickPageCount(rpickModeNow());
   { const int g = tileGroupOf(uiCurrentScreen()); if (g >= 0 && !tileGroupPaused()) return (uint8_t)tileGroupPages(g); }
   uiRimTarget(&n);
   return n;
 }
 
 uint8_t uiRimPage() {
-  if (rpickModeNow() != 0xFF) return rpickPage;
+  if (rpickModeNow() != 0xFF && rpickModeNow() != RPICK_FOR_GYMS) return rpickPage;
   { const int g = tileGroupOf(uiCurrentScreen()); if (g >= 0 && !tileGroupPaused()) return (uint8_t)tileGroupPos(g, nullptr); }
   uint8_t *p = uiRimTarget(nullptr);
   return p ? *p : 0;
@@ -9421,7 +9416,7 @@ void render() {
   if (martOpen) { renderMart(); return; }        // fork
   if (roomOpen) { renderRoom(); return; }        // fork
   if (gymOpen) {
-    if (gymPick) renderRegionPick(RPICK_FOR_GYMS);
+    if (gymPick) renderGymPick();
     else renderGyms();
     return;
   }
@@ -15889,6 +15884,148 @@ void renderGyms() {
   gfx->flush();
 }
 
+// ---------- fork: the BATTLE stop's chooser (2026-12-19) ----------
+// A list of three regions a page, paged by the rim, became ONE region at a time:
+// `<  KANTO  >` to move between them (the same arrows as Explore), the next badge
+// there is to win drawn large, the region's eight badges in a row, and the whole
+// middle is the button that opens the ladder. LAN BATTLE and TOWER keep the foot.
+// The rim is now free to run the stop's sections (BATTLE, EXPLORE, WEEKLY).
+#define GP_X 105
+#define GP_Y 40
+#define GP_W 256
+#define GP_H 50
+#define GP_ARROW_W 80
+#define GP_DISC_Y 162
+#define GP_BTN_X 133
+#define GP_BTN_Y 292
+#define GP_BTN_W 200
+#define GP_BTN_H 38
+
+static bool gymDone(uint8_t rg, uint8_t idx) {
+  return gymRematch ? rematchWon(rg, idx) : pet.hasBadge(rg, idx, gymHard);
+}
+// The first trainer of this ladder not yet beaten; *all when there is none.
+static uint8_t gymNextIdx(uint8_t rg, bool *all) {
+  for (uint8_t i = 0; i < TRAINER_COUNT; i++)
+    if (!gymDone(rg, i)) { if (all) *all = false; return i; }
+  if (all) *all = true;
+  return (uint8_t)(TRAINER_COUNT - 1);
+}
+// A badge at 1x, 2x or 3x; a stand-in disc in the leader's type colour where a
+// region has no art (the Elite 4 and the Champion never do).
+static void drawBadgeAt(int cx, int cy, uint8_t rg, uint8_t i, int scale) {
+  const BadgeArt *a = badgeArtFor(rg, i);
+  if (!a) {
+    const int r = BADGE_PX * scale / 2 - 4;
+    gfx->fillCircle(cx, cy, r, typeColor(TRAINER_SETS[rg].list[i].type));
+    gfx->drawCircle(cx, cy, r, UI_INK);
+    gfx->drawCircle(cx, cy, r - 1, UI_INK);
+    return;
+  }
+  const int x0 = cx - BADGE_PX * scale / 2, y0 = cy - BADGE_PX * scale / 2;
+  for (int r = 0; r < BADGE_PX; r++)
+    for (int c = 0; c < BADGE_PX; c++) {
+      const uint8_t v = a->idx[r * BADGE_PX + c];
+      if (v == 0xFF) continue;
+      gfx->fillRect(x0 + c * scale, y0 + r * scale, scale, scale, a->pal[v]);
+    }
+}
+
+static void renderGymPick() {
+  const uint8_t rg = (uint8_t)(gymRegion % GYM_REGIONS);
+  if (gymRematch && !rematchUnlockedFor(pet, rg)) gymRematch = false;
+  const bool open = regionAvailable(rg);
+  bool all = false;
+  const uint8_t nx = gymNextIdx(rg, &all);
+  const Trainer &t = TRAINER_SETS[rg].list[nx];
+
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+
+  // the region, with arrows
+  gfx->fillRoundRect(GP_X, GP_Y, GP_W, GP_H, 16, UI_WHITE);
+  gfx->drawRoundRect(GP_X, GP_Y, GP_W, GP_H, 16, UI_INK);
+  gfx->setTextColor(UI_INK);
+  gfx->setTextSize(3);
+  const int ay = GP_Y + (GP_H - 24) / 2;
+  gfx->setCursor(GP_X + 20, ay);
+  gfx->print("<");
+  gfx->setCursor(GP_X + GP_W - 38, ay);
+  gfx->print(">");
+  uiDrawTextCenter(CX, GP_Y, GP_H, GP_W - 2 * 52, UIT_MID, UIT_SMALL, TRAINER_SETS[rg].region,
+                   open ? UI_INK : UI_TRACK);
+
+  // how far along, and on which difficulty
+  char cap[48], bd[20];
+  uint8_t won = 0;   // the eight gym badges only: the Elite 4 and Champion set bits too
+  for (uint8_t i = 0; i < TRAINER_GYMS; i++) if (gymDone(rg, i)) won++;
+  snprintf(bd, sizeof(bd), T(S_BADGES_FMT), won);
+  snprintf(cap, sizeof(cap), "%s  %s", bd, T(gymRematch ? S_REMATCH : gymHard ? S_HARD : S_EASY));
+  uiDrawTextCenter(CX, GP_Y + GP_H, 16, 300, UIT_SMALL, UIT_MICRO, cap, UI_INK_SOFT);
+
+  // the next badge, big
+  gfx->fillCircle(CX, GP_DISC_Y, 50, UI_WHITE);
+  gfx->drawCircle(CX, GP_DISC_Y, 50, all ? 0xFDE0 : UI_INK);
+  if (all) gfx->drawCircle(CX, GP_DISC_Y, 49, 0xFDE0);
+  drawBadgeAt(CX, GP_DISC_Y, rg, nx, 3);
+  uiDrawTextCenter(CX, GP_DISC_Y + 50, 22, 280, UIT_MID, UIT_SMALL, t.name, open ? UI_INK : UI_TRACK);
+  uiDrawTextCenter(CX, GP_DISC_Y + 70, 14, 240, UIT_MICRO, UIT_MICRO, open ? t.place : T(S_NEED_PACK), UI_INK_SOFT);
+
+  // the region's eight badges: won ones in colour, the next ringed
+  for (uint8_t i = 0; i < TRAINER_GYMS; i++) {
+    const int bx = CX - (TRAINER_GYMS * 38) / 2 + 19 + i * 38, by = 271;
+    if (gymDone(rg, i)) drawBadgeAt(bx, by, rg, i, 1);
+    else gfx->drawCircle(bx, by, 14, UI_TRACK);
+    if (!all && i == nx) gfx->drawCircle(bx, by, 18, UI_ACCENT);
+  }
+
+  // the way in
+  gfx->fillRoundRect(GP_BTN_X, GP_BTN_Y, GP_BTN_W, GP_BTN_H, 14, open ? UI_ACCENT : UI_TRACK);
+  gfx->drawRoundRect(GP_BTN_X, GP_BTN_Y, GP_BTN_W, GP_BTN_H, 14, open ? UI_INK : UI_INK_SOFT);
+  uiDrawTextCenter(CX, GP_BTN_Y, GP_BTN_H, GP_BTN_W - 20, UIT_MID, UIT_SMALL, T(S_GYMS), open ? UI_WHITE : UI_INK_SOFT);
+
+  // LAN BATTLE and TOWER, along the foot as before
+  const int bx2[2] = { RPLAN_X, RPTWR_X };
+  const char *lb[2] = { T(S_LAN), T(S_TOWER) };
+  const uint8_t tier = uiUniformTier(UIT_SMALL, UIT_MICRO, lb, 2, RPLAN_W - 12);
+  for (int b = 0; b < 2; b++) {
+    gfx->fillRoundRect(bx2[b], LANBTN_Y, RPLAN_W, LANBTN_H, 11, UI_BG_DAY);
+    gfx->drawRoundRect(bx2[b], LANBTN_Y, RPLAN_W, LANBTN_H, 11, UI_INK);
+    uiDrawTextCenter(bx2[b] + RPLAN_W / 2, LANBTN_Y, LANBTN_H, RPLAN_W - 12, tier, tier, lb[b], UI_INK);
+  }
+  gfx->setTextColor(UI_INK_SOFT);
+  gfx->setTextSize(2);
+  gfx->setCursor(CX - strlen(T(S_BACK)) * 6, 392);
+  gfx->print(T(S_BACK));
+  uiChrome();
+  gfx->flush();
+}
+
+// Where the arrows and the way in are, so a test can tap them without restating the numbers.
+int uiGymArrowX(int dir) { return dir < 0 ? GP_X + GP_ARROW_W / 2 : GP_X + GP_W - GP_ARROW_W / 2; }
+int uiGymArrowY() { return GP_Y + GP_H / 2; }
+int uiGymEnterY() { return GP_DISC_Y; }
+
+static bool gymPickTap(int16_t x, int16_t y) {
+  if (y >= GP_Y && y <= GP_Y + GP_H + 14 && x >= GP_X && x <= GP_X + GP_W) {
+    if (x <= GP_X + GP_ARROW_W || x >= GP_X + GP_W - GP_ARROW_W) {   // < and >, wrapping
+      const int step = x <= GP_X + GP_ARROW_W ? GYM_REGIONS - 1 : 1;
+      gymRegion = (uint8_t)((gymRegion + step) % GYM_REGIONS);
+      sfxPlay(SFX_TAP);
+    }
+    return true;
+  }
+  // the whole middle, from the caption down to the foot buttons, opens the ladder
+  if (y > GP_Y + GP_H + 14 && y < LANBTN_Y && x >= 60 && x <= 2 * CX - 60) {
+    if (!regionAvailable((uint8_t)(gymRegion % GYM_REGIONS))) { sfxPlay(SFX_DENY); return true; }
+    gymPage = 0;
+    gymPick = false;
+    sfxPlay(SFX_TAP);
+    return true;
+  }
+  return false;
+}
+
 // The region pill under a waiting egg. Tapping it cycles; Pet::setRegion swaps
 // the egg to that region's creature, keeping the rarity it was granted and
 // remembering each region's answer so flipping back and forth is not a re-roll.
@@ -16011,7 +16148,8 @@ uint8_t rpickModeNow() {
 
 static bool rpickSwipe(int dir) {
   uint8_t mode = rpickModeNow();
-  if (mode == 0xFF) return false;
+  // fork: the gym chooser steps with arrows now, so the rim is free for the stop's sections
+  if (mode == 0xFF || mode == RPICK_FOR_GYMS) return false;
   uint8_t pages = rpickPageCount(mode);
   int p = (int)rpickPage + (dir > 0 ? -1 : 1);
   if (p < 0) p = pages - 1;
