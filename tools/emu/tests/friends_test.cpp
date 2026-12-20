@@ -2,8 +2,9 @@
 // section. The radio is the emulator's pretend neighbour (MISTY, in host_impl.cpp) who
 // answers through the same protocol the boards speak (meet_test.cpp proves that on its own).
 //
-// What matters: the page is a section of the room stop; the radio is on exactly while it is
-// open; adding is a question each side answers; a friend can be visited (their room, their
+// What matters: the page is a section of the room stop; opening it opens the network for an
+// hour, and leaving it does not close it (a friend can still visit, or ask for a battle, and the
+// question comes to the player wherever they are); adding is a question each side answers; a friend can be visited (their room, their
 // creatures, none of ours) and left again with our own room untouched; visits and battles
 // can be shut; a battle both agree to lands on the LAN squad picker, hosted by whoever asked;
 // a question from the other side takes the whole screen until it is answered; a page left
@@ -84,7 +85,7 @@ int main() {
   ck(meetNowUp(), "the radio comes up with the page");
   ck(uiGroupSections() == 3, "still one stop of the swipe row");
   onRim(-1);
-  ck(eq(scr(), "mart") && !meetNowUp() && !friendsOpen, "back to the Mart: the radio goes off at once");
+  ck(eq(scr(), "mart") && meetNowUp() && !friendsOpen, "back to the Mart: the page is gone, the network is not (it stays open for the hour)");
 
   // ---- nobody yet
   openFriends(); spin(1000);
@@ -96,7 +97,7 @@ int main() {
   tap(233, 430);   // the back pill
   ck(friendsView == 0 && friendsOpen, "back goes up one level, to the list");
   goHome();
-  ck(!meetNowUp() && eq(scr(), "main"), "home: the radio is off");
+  ck(meetNowUp() && eq(scr(), "main"), "home: the network is still open");
 
   // ---- asking someone to be friends: they say no, then yes
   g_meetNb = 2;
@@ -170,6 +171,90 @@ int main() {
   }
   uiTileGo(3); spin(200);
 
+  // ---- the network stays open when the page is left: she can visit us while we are at home
+  goHome(); spin(1500);
+  ck(meetNowUp() && !friendsOpen && eq(scr(), "main"), "at home, the network is up");
+  {
+    Meet &nb = hostMeetNb();
+    ck(nb.nearIndexOf(meetSelfId()) >= 0, "(she can still see us)");
+    ck(nb.askToVisit(0, millis()), "she asks to visit our room");
+    spin(1500);
+    ck(nb.outState == MS_DONE && nb.visitGot, "and sees it, with no page open on our side");
+    ck(eq(scr(), "main") && !friendsOpen, "without taking our screen");
+    nb.cancelOut();
+  }
+
+  // ---- a battle she asks for while we are somewhere else: the question comes to us
+  uiTileGo(1); spin(300);   // the bag
+  ck(eq(scr(), "bag"), "(on the bag)");
+  {
+    Meet &nb = hostMeetNb();
+    g_meetNb = 3;
+    ck(nb.askToBattle(0, millis()), "she asks us to battle");
+    spin(600);
+    ck(friendsOpen && gMeetAskUp() && eq(scr(), "friends"), "the question takes the screen, over the bag");
+    tap(150, 300); spin(100);
+    ck(gMeetAskUp() && !pickOpen, "a tap in the first moments is ignored (it was on its way to the bag)");
+    spin(800);
+    tap(150, 300);   // YES
+    spin(600);
+    ck(pickOpen && !lanWantHost && !friendsOpen && !meetNowUp(), "yes: the squad picker, she hosts, our radio is down for it");
+    pickOpen = false; lanOpen = false;
+    nb.cancelOut();
+    g_meetNb = 1;
+  }
+  uiTileGo(3); spin(1500);
+  ck(meetNowUp(), "the LAN fight over: the network is back, with the hour still running");
+
+  // ---- not while something else has the screen: it waits
+  {
+    extern bool menuOpen, screenOff;
+    Meet &nb = hostMeetNb();
+    g_meetNb = 3;
+    menuOpen = true;
+    ck(nb.askToBattle(0, millis()), "she asks again, with a menu open");
+    spin(600);
+    ck(gMeetAskUp() && !friendsOpen && menuOpen, "the menu is not taken from us");
+    menuOpen = false;
+    spin(600);
+    ck(friendsOpen && gMeetAskUp(), "the menu closed: the question comes");
+    spin(800);
+    tap(310, 300);   // NO
+    spin(600);
+    ck(!gMeetAskUp() && nb.outState == MS_REFUSED, "no: she is told");
+    nb.cancelOut();
+    uiTileGo(3); spin(300);
+    screenOff = true;
+    ck(nb.askToBattle(0, millis()), "she asks while the screen is off");
+    spin(600);
+    ck(!screenOff && friendsOpen && gMeetAskUp(), "the screen wakes for it");
+    spin(800);
+    tap(310, 300); spin(600);
+    nb.cancelOut();
+    g_meetNb = 1;
+  }
+  uiTileGo(3); spin(300);
+
+  // ---- an hour after opening the page, the network closes by itself
+  ck(meetNowUp(), "(still open)");
+  emuAdvanceMs(3500000); spin(300);
+  ck(meetNowUp(), "58 minutes on: still open");
+  emuAdvanceMs(200000); spin(300);
+  ck(!meetNowUp() && !friendsOpen, "an hour after the page was opened, the radio goes off");
+  lastInteract = millis();   // (a finger touched it in all that time)
+  openFriends(); spin(500);
+  ck(meetNowUp(), "opening the page opens it again");
+  // ... and each visit to the page starts a fresh hour
+  emuAdvanceMs(3400000); lastInteract = millis(); spin(300);
+  ck(meetNowUp(), "(56 minutes into that hour, the page still open)");
+  uiTileGo(3); spin(300);
+  openFriends(); spin(300);
+  uiTileGo(3); emuAdvanceMs(3400000); lastInteract = millis(); spin(300);
+  ck(meetNowUp(), "opened again: another full hour from then, not the rest of the old one");
+  emuAdvanceMs(300000); lastInteract = millis(); spin(300);
+  ck(!meetNowUp(), "and it still ends an hour after the last visit");
+  lastInteract = millis();
+
   // ---- remove her
   openFriends(); spin(2500);
   tap(200, 115); spin(300);
@@ -211,9 +296,9 @@ int main() {
   openFriends(); spin(1500);
   ck(meetFriendCount() == MEET_FRIENDS_MAX && friendsPage == 0, "twelve friends, on page one");
   tap(360, 322); spin(100);
-  ck(friendsPage == 1, "the arrow turns the page (four to a page)");
-  tap(360, 322); tap(360, 322); tap(360, 322);
-  ck(friendsPage == 2, "and stops at the last");
+  ck(friendsPage == 1, "the arrow turns the page (three to a page)");
+  tap(360, 322); tap(360, 322); tap(360, 322); tap(360, 322);
+  ck(friendsPage == 3, "and stops at the last");
   tap(233, 322); spin(100);
   ck(friendsView == 0, "the list is full: ADD does nothing");
   render();
@@ -236,7 +321,7 @@ int main() {
   ck(friendsOpen, "(the page is open)");
   lastInteract = millis() - 200000UL;
   spin(200);
-  ck(!friendsOpen && !meetNowUp() && eq(scr(), "main"), "left alone for three minutes: back to the pet, radio off");
+  ck(!friendsOpen && meetNowUp() && eq(scr(), "main"), "left alone for three minutes: back to the pet, the network still open");
 
   printf(bad ? "friends_test: %d FAILED\n" : "friends_test: all passed\n", bad);
   return bad ? 1 : 0;

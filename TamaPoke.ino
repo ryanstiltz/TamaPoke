@@ -63,7 +63,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "5.3.1"
+#define FW_VERSION "5.3.2"
 
 // Display flip (Settings -> clock page, button right of OK): rotates the whole
 // picture 180 deg for a case where the screen is mounted upside down. Drawing
@@ -3358,6 +3358,9 @@ void onSwipe(int dir) {
 }
 
 void onTap(int16_t x, int16_t y) {
+  // fork: the keyboard is on top of whatever opened it. Renaming yourself opens it over the
+  // trainer card, and the card's own taps came first, so the keys never answered.
+  if (kbOpen) { keyboardTap(x, y); return; }
   if (pet.awaitingStarter()) {  // primera partida: region y luego inicial
     if (!starterRegionDone) {
       if (x >= LANBTN_X && x <= LANBTN_X + LANBTN_W &&
@@ -5542,7 +5545,7 @@ static bool tileGroupPaused() {
   // a gym ladder is a level deeper than the chooser: it has its own paging, and
   // its bottom row is LAN BATTLE and TOWER, so the tabs and the rim leave it be
   return (roomOpen && (roomEdit || roomPick || roomFriends)) || (martOpen && martSlot >= 0) ||
-         (friendsOpen && friendsView != FV_LIST) || (gymOpen && !gymPick) ||
+         (friendsOpen && (friendsView != FV_LIST || gMeetAskUp())) || (gymOpen && !gymPick) ||
          (partyOpen && (partyDetail || partyPick)) || avatarPickOpen;   // a creature's sheet, or a newcomer waiting, is not a page to leave
 }
 // The gym chooser and the gym ladder are one section of the Battle stop.
@@ -8516,18 +8519,31 @@ void roomTap(int16_t x, int16_t y) {
 // a room or ask for a battle. What is shown of a friend is their trainer picture and name
 // and the creature they are looking after. The radio is on only while this page is open,
 // and it asks for nothing but what the player taps.
-#define FR_ROW_Y 92
-#define FR_ROW_H 46
-#define FR_ROW_STEP 50
+#define FR_ROW_Y 96
+#define FR_ROW_H 62            // fork: three to a page, so the trainer and the creature can be seen
+#define FR_ROW_STEP 68
 #define FR_X 70
 #define FR_W 326
-#define FR_PER_PAGE 4
+#define FR_PER_PAGE 3
 #define FR_CTL_Y 300
 #define FR_CHIP_Y 352
 #define FR_IDLE_MS 180000UL
 static Meet gMeetLive;
 static bool gMeetRadio = false;       // the radio is up for this page
-static bool gMeetFail = false;        // it would not start; try again on the next visit
+static bool gMeetFail = false;        // it would not start (Wi-Fi busy with an update?); tried again shortly
+static uint32_t gMeetRetryAt = 0;
+// fork: opening the friends page opens the network for an hour. Leaving the page does not close it:
+// a friend can still ask to visit, or for a battle, while this board is on any other screen, and
+// whoever opens their own friends page later finds it there. Only a question needs the player,
+// and it comes to them (friendsPopUp).
+#define FR_WINDOW_MS 3600000UL
+static bool gFriendsWin = false;
+static uint32_t gFriendsUntil = 0;
+static bool gFriendsWasOpen = false;
+static bool gFriendsPopped = false;    // the page was opened by a question, not by the player: no new hour
+static uint32_t friendsAskPopAt = 0;   // when a question brought the page up: its buttons wait a moment
+static uint32_t friendsProfileAt = 0;
+static bool friendsWindowOn(uint32_t now) { return gFriendsWin && (int32_t)(gFriendsUntil - now) > 0; }
 static int8_t friendsSel = -1;        // the friend whose card is open
 uint8_t friendsPage = 0;
 static bool friendsConfirm = false;   // REMOVE asks first
@@ -8574,25 +8590,29 @@ static void friendsRadioOn() {
   gMeetLive.st = &meetStoreDefault();
   friendsProfile(&gMeetLive.me);
   gMeetLive.flags = friendsFlagsLoad();
-  if (!meetNowBegin(&gMeetLive)) { gMeetFail = true; return; }
+  if (!meetNowBegin(&gMeetLive)) { gMeetFail = true; gMeetRetryAt = millis() + 8000; return; }
   gMeetLive.begin();
   gMeetRadio = true;
+  gMeetFail = false;
   friendsAskSeen = false;
+  friendsProfileAt = millis();
 }
 static void friendsRadioOff() {
   if (!gMeetRadio) return;
   gMeetLive.end();
   meetNowEnd();
   gMeetRadio = false;
+  gMeetFail = false;
 }
 void friendsClose() {
-  friendsRadioOff();
+  // fork: leaving the page leaves the radio up (friendsTick takes it down when the hour is over).
+  // What we had asked of someone is dropped: its answer would land on a page that is gone.
+  if (gMeetRadio && gMeetLive.out != MX_NONE && !gMeetLive.battleGo) gMeetLive.cancelOut();
   if (roomVisiting()) { roomVisitSet(nullptr); roomVisitCastSet(0, nullptr, nullptr); }
   friendsOpen = false;
   friendsView = FV_LIST;
   friendsSel = -1;
   friendsConfirm = false;
-  gMeetFail = false;
 }
 void lanGoPick(bool host);
 
@@ -8642,35 +8662,78 @@ static void friendsToBattle() {
   gMeetLive.battleGo = false;
   gMeetLive.cancelOut();
   friendsClose();
+  friendsRadioOff();   // the LAN pairing brings up its own radio, so this one must be down first
   lan.state = LINK_OFF;
   lanGoPick(host);
 }
 
-// Called every frame from loop(). The radio follows the page.
+// A question can come to the player only where it will not interrupt something: a stop of the
+// swipe row, with no menu, sheet or ceremony over it. Anything else (a fight, a minigame, the
+// keyboard) lets it wait; it is answered "no answer" on the other side after twenty seconds.
+static bool friendsCalm() {
+  return uiTileIndex() >= 0 && !tileGroupPaused() && !pwrSheetOpen() && !pet.awaitingStarter() &&
+         !pet.evolving() && !pet.hasLearnOffer() && !menuOpen && !careMenuKind && !bathUntil &&
+         !kbOpen && !clockOpen && !lanOpen && !pickOpen && !battleOpen;
+}
+// Brings the friends page up over whichever stop is showing.
+static void friendsPopUp() {
+  const int g = tileGroupOf(SCR_FRIENDS);
+  if (g < 0) return;
+  int pos = 0;
+  for (int k = 0; k < TILE_GROUP[g].n && TILE_GROUP[g].sec[k].scr != SCR_FRIENDS; k++) pos += TILE_GROUP[g].sec[k].pages;
+  bagOpen = false; bagInfo = ITEM_NONE; bagGive = ITEM_NONE;
+  galleryOpen = false; galleryDetail = 0;
+  boxOpen = false; boxJumpOpen = false; boxDetail = partyDetail = 0;
+  gFriendsPopped = true;
+  friendsAskPopAt = millis();
+  tileGroupGo(g, pos);
+}
+
+// Called every frame from loop(). The radio follows the hour that opening the page started,
+// and the page itself while it is open.
 void friendsTick(uint32_t now) {
-  const bool want = friendsOpen && !screenOff && !lanOpen && !pickOpen && !battleOpen;
-  if (want && !gMeetRadio && !gMeetFail) friendsRadioOn();
+  if (friendsOpen && !gFriendsWasOpen) {
+    if (gFriendsPopped) gFriendsPopped = false;          // a question brought us here: the hour is not renewed
+    else { gFriendsWin = true; gFriendsUntil = now + FR_WINDOW_MS; }
+  }
+  gFriendsWasOpen = friendsOpen;
+  if (gFriendsWin && !friendsWindowOn(now)) gFriendsWin = false;
+  const bool onUpdates = clockOpen && clockPage == 5;    // a Wi-Fi update check has the radio
+  const bool want = (friendsOpen || gFriendsWin) && !lanOpen && !pickOpen && !battleOpen && !onUpdates;
+  if (want && !gMeetRadio && (!gMeetFail || (int32_t)(now - gMeetRetryAt) >= 0)) friendsRadioOn();
   if (!want && gMeetRadio) friendsRadioOff();
-  if (!friendsOpen) { gMeetFail = false; return; }
+  if (!want) gMeetFail = false;
   if (friendsOpen && !screenOff && now - lastInteract > FR_IDLE_MS && !gMeetLive.askPending) {
-    uiTileGo(TILE_PET);   // left alone: back to the pet, and the radio goes off
+    uiTileGo(TILE_PET);   // left alone: back to the pet (the radio stays up for the hour)
     return;
   }
   if (!gMeetRadio) return;
+  if (now - friendsProfileAt > 5000) { friendsProfileAt = now; friendsProfile(&gMeetLive.me); }   // a name, a level, an evolution
   meetNowPoll(now);
   gMeetLive.tick(now);
   if (gMeetLive.askPending && !friendsAskSeen) { friendsAskSeen = true; sfxPlay(SFX_MEDAL); lastInteract = now; lastRender = 0; }
   if (!gMeetLive.askPending) friendsAskSeen = false;
-  if (gMeetLive.out != MX_NONE && gMeetLive.outState != MS_WAITING && gMeetLive.outState != MS_IDLE) friendsOutDone();
+  if (gMeetLive.askPending && !friendsOpen && friendsCalm()) {
+    if (screenOff) { screenOff = false; pet.setScreenOff(false); }
+    lastInteract = now;
+    friendsPopUp();
+    lastRender = 0;
+  }
+  if (friendsOpen && gMeetLive.out != MX_NONE && gMeetLive.outState != MS_WAITING && gMeetLive.outState != MS_IDLE) friendsOutDone();
   if (gMeetLive.battleGo) friendsToBattle();
 }
 
 // A creature's picture in a box, its feet on the box's floor (the room's friends sheet did this
 // for its rows; now it is shared).
-static void drawDollThumb(int16_t dex, int bx, int by, int bw, int bh, int sc = 1) {
+static void drawDollThumb(int16_t dex, int bx, int by, int bw, int bh, int sc = 0) {   // sc 0: as large as the box allows
   uint16_t *fb = gfx->getFramebuffer();
   DollArt da;
   if (!fb || dex < 1 || !dollArt(dex, &da)) return;
+  if (sc <= 0) {   // the largest whole scale that fits the box (nearest-neighbour stays crisp)
+    const int cw = da.x1 - da.x0 + 1, ch = da.y1 - da.y0 + 1;
+    sc = 1;
+    while (sc < 4 && cw * (sc + 1) <= bw && ch * (sc + 1) <= bh - 2) sc++;
+  }
   RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, sc, bx + bw / 2 - sc * (da.x0 + da.x1) / 2, by + bh - 2 - sc * da.y1);
   d.cx0 = bx; d.cy0 = by; d.cx1 = bx + bw; d.cy1 = by + bh;
   for (int rr = da.y0; rr <= da.y1; rr++)
@@ -8687,16 +8750,17 @@ static const MeetNear *friendsNearOf(const uint8_t *id) {
   return i >= 0 ? &gMeetLive.nearby[i] : nullptr;
 }
 
-// one trainer: picture, creature, name and what it is
+// one trainer: picture, creature, name and what it is. The picture is 3x and the creature as large
+// as its box allows (it was 2x and 1x, and a small creature beside a small head was hard to make out).
 static void friendsRow(int y, const MeetProfile &p, const char *tag, bool here) {
   advCard(FR_X, y, FR_W, FR_ROW_H, UI_WHITE, UI_INK);
-  drawAvatar(p.avatar, FR_X + 8, y + (FR_ROW_H - AVATAR_PX * 2) / 2, 2);
-  drawDollThumb(p.dex, FR_X + 46, y + 2, 44, FR_ROW_H - 4);
+  drawAvatar(p.avatar, FR_X + 8, y + (FR_ROW_H - AVATAR_PX * 3) / 2, 3);
+  drawDollThumb(p.dex, FR_X + 60, y + 2, 88, FR_ROW_H - 4);
   char b[32];
   friendsLine(b, sizeof(b), p);
-  uiDrawTextLeft(FR_X + 98, y + 3, 20, 150, UIT_SMALL, UIT_MICRO, p.name[0] ? p.name : "?", UI_INK);
-  uiDrawTextLeft(FR_X + 98, y + 25, 16, 160, UIT_MICRO, UIT_MICRO, b, UI_INK_SOFT);
-  if (tag) uiDrawTextCenter(FR_X + FR_W - 40, y + 8, 28, 72, UIT_MICRO, UIT_MICRO, tag, here ? UI_ACCENT : UI_INK_SOFT);
+  uiDrawTextLeft(FR_X + 154, y + 5, 22, 164, UIT_SMALL, UIT_MICRO, p.name[0] ? p.name : "?", UI_INK);
+  uiDrawTextLeft(FR_X + 154, y + 27, 16, 164, UIT_MICRO, UIT_MICRO, b, UI_INK_SOFT);
+  if (tag) uiDrawTextLeft(FR_X + 154, y + 42, 16, 164, UIT_MICRO, UIT_MICRO, tag, here ? UI_ACCENT : UI_INK_SOFT);
 }
 static void friendsButton(int x, int y, int w, int h, const char *t, bool on, bool accent) {
   advCard(x, y, w, h, on ? (accent ? UI_ACCENT : UI_WHITE) : UI_TRACK, on ? UI_INK : UI_INK_SOFT);
@@ -8734,6 +8798,7 @@ static void friendsAskDraw() {
 static bool friendsAskTap(int16_t x, int16_t y) {
   Meet &m = gMeetLive;
   if (!m.askPending) return false;
+  if (friendsAskPopAt && millis() - friendsAskPopAt < 700) return true;   // it came up by itself: not under a finger already on its way
   if (y >= FR_ASK_Y + 118 && y <= FR_ASK_Y + 180) {
     bool yes = x < CX;
     if (yes && m.askKind == MT_REQ && meetFriendIndex(m.askId) < 0 && meetFriendCount() >= MEET_FRIENDS_MAX) {
@@ -8751,7 +8816,12 @@ static void friendsRenderList() {
   friendsFrame(T(S_FRIENDS));
   const uint8_t n = meetFriendCount(), pages = friendsPages();
   if (friendsPage >= pages) friendsPage = pages - 1;
-  if (gMeetFail) uiDrawTextCenter(CX, 80, 18, 320, UIT_MICRO, UIT_MICRO, T(S_FR_RADIO), UI_INK_SOFT);
+  if (gMeetFail) uiDrawTextCenter(CX, 79, 16, 320, UIT_MICRO, UIT_MICRO, T(S_FR_RADIO), UI_INK_SOFT);
+  else if (gMeetRadio && friendsWindowOn(millis())) {   // how long the network stays open after leaving the page
+    char o[40];
+    snprintf(o, sizeof(o), T(S_FR_OPEN_FMT), (unsigned)(((uint32_t)(gFriendsUntil - millis()) + 59999UL) / 60000UL));
+    uiDrawTextCenter(CX, 79, 16, 320, UIT_MICRO, UIT_MICRO, o, UI_INK_SOFT);
+  }
   if (!n) {
     uiDrawTextCenter(CX, 150, 30, 320, UIT_SMALL, UIT_MICRO, T(S_FR_NONE), UI_INK);
     uiDrawTextCenter(CX, 190, 40, 300, UIT_MICRO, UIT_MICRO, T(S_FR_NONE_HINT), UI_INK_SOFT);

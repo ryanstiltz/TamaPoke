@@ -37,7 +37,7 @@ void loop();
 extern Pet pet;   // defined in the sketch
 extern bool trainOpen, sackOpen, gameOpen, menuOpen, cardOpen, movePickOpen, spdOpen;
 extern bool fishOpen;
-extern bool bagOpen, playerOpen;
+extern bool bagOpen, playerOpen, avatarPickOpen; extern uint8_t playerPage;
 int uiMenuRowCenterY(int i);
 // The training menu's geometry, read from the firmware rather than restated here.
 void uiTrainTileRect(int i, int *x, int *y, int *w, int *h);
@@ -295,6 +295,27 @@ int main(int argc, char **argv) {
     return 1;
   }
   printf("PASS: an avatar change persists immediately\n");
+
+  // fork: renaming yourself opens the keyboard OVER the trainer card. Its keys used to go
+  // to the card underneath, so nothing typed.
+  {
+    extern bool kbOpen; extern char nameBuf[]; extern uint8_t nameLen;
+    avatarPickOpen = false;
+    playerOpen = true; playerPage = 0;
+    click(233, 50);                                   // the name
+    if (!kbOpen) { printf("FAIL: tapping your name did not open the keyboard\n"); return 1; }
+    click(72, 176);                                   // the A key
+    if (nameLen != 1 || nameBuf[0] != 'A') {
+      printf("FAIL: a key tapped over the trainer card did not type (len=%u)\n", nameLen);
+      return 1;
+    }
+    click(386, 380);                                  // OK
+    if (kbOpen || strcmp(pet.trainerName, "A") != 0) {
+      printf("FAIL: OK over the trainer card did not save the name (kb=%d name='%s')\n", kbOpen, pet.trainerName);
+      return 1;
+    }
+    printf("PASS: the keyboard answers when it was opened over the trainer card\n");
+  }
   playerOpen = false;
 
   // Put the card back: everything below this line continues from it, and a

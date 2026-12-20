@@ -311,7 +311,16 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     const char *w = screen + 7;
     if (!strcmp(w, "_ask") || !strcmp(w, "_battle")) g_meetNb = 3;   // MISTY waits for the player's answer
     spin(2500);
-    if (strcmp(w, "_empty") && strcmp(w, "_ask") && strcmp(w, "_battle")) {   // add MISTY the way a player would
+    if (!strcmp(w, "_many")) {   // three friends of different shapes, for the list's layout
+      struct { const char *n; uint8_t av; int16_t dex; uint8_t lv, sh; } F[3] = { {"BROCK", 1, 95, 38, 0}, {"ERIKA", 22, 3, 52, 1}, {"LANCE", 40, 149, 61, 0} };
+      for (int i = 0; i < 3; i++) {
+        MeetProfile p; memset(&p, 0, sizeof(p)); snprintf(p.name, sizeof(p.name), "%s", F[i].n);
+        p.avatar = F[i].av; p.dex = F[i].dex; p.level = F[i].lv; p.shiny = F[i].sh;
+        uint8_t id[8] = { (uint8_t)(i + 1), 7, 7, 7, 7, 7, 7, 7 }; const uint8_t mac[6] = { 9, 9, 9, 9, 9, (uint8_t)i };
+        meetStoreDefault().upsert(id, 500 + i, p, mac);
+      }
+    }
+    if (strcmp(w, "_empty") && strcmp(w, "_ask") && strcmp(w, "_battle") && strcmp(w, "_many")) {   // add MISTY the way a player would
       friendsTap(233, 322);                       // ADD
       spin(300);
       friendsTap(200, 115);                       // the first trainer near
