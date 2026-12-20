@@ -2142,6 +2142,7 @@ void loop() {
   }
 }
 
+#define SLEEP_DIM_MS 20000UL   // fork: untouched this long while it sleeps, the screen dims
 // brillo segun sueno + inactividad (proteccion del AMOLED)
 void updateBrightness(uint32_t now) {
   // los eventos visibles despiertan la pantalla solos
@@ -2155,7 +2156,10 @@ void updateBrightness(uint32_t now) {
   uint32_t idle = (int32_t)(now - lastInteract) > 0 ? (now - lastInteract) : 0;
   dimStage = (idle > 300000) ? 2 : (idle > 90000) ? 1 : 0;
   const uint8_t base = brightBase(gBrightLevel, usbPresent());
-  uint8_t target = pet.sleeping ? 25 : base;
+  // fork (2026-12-19): a sleeping creature dims the screen, but only once it has been left
+  // alone a short while (SLEEP_DIM_MS, much sooner than the awake 90 s): a touch brings the
+  // normal brightness back, so settings and other pages can be read while it sleeps.
+  uint8_t target = (pet.sleeping && idle > SLEEP_DIM_MS) ? 25 : base;
   if (dimStage == 1) target = pet.sleeping ? 10 : 60;
   else if (dimStage == 2) target = 8;
   // fork: the standby clock stays readable, past both dim stages (dimmer at night)

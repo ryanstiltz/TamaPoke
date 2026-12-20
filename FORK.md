@@ -461,6 +461,11 @@ eperdeme; features live on their own branches and are merged in from there.
     frame, a board that never answers, the refusals, 40,000 random frames), `friends_test`
     (the real screen, driven by taps, against a pretend neighbour in `host_impl.cpp`;
     `g_meetNb` picks what she does with a request). The radio itself needs two boards.
+- **Dimming while it sleeps** (2026-12-19): a sleeping creature used to dim the screen to 25
+  at once, which made Settings and the other pages hard to read at night. Now the screen
+  keeps its normal brightness until it has been left alone `SLEEP_DIM_MS` (20 s, against
+  the awake 90 s), dims to 25, and a touch brings it straight back; left for 90 s / 5 min
+  it goes to 10 / 8 as before. `dim_test` pins it.
 - **The standby clock** (`standby.h`; the idea is botero50's TamaPoke
   "funpack", MIT, this is our own code)
   - Plugged in (USB) and untouched for 90 seconds on the home screen, the pet
