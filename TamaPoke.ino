@@ -63,7 +63,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "5.3.0"
+#define FW_VERSION "5.3.1"
 
 // Display flip (Settings -> clock page, button right of OK): rotates the whole
 // picture 180 deg for a case where the screen is mounted upside down. Drawing
