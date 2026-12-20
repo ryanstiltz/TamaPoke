@@ -953,6 +953,8 @@ uint8_t pickPage = 0;
 #define PICK_BACK_X (233 - PICK_BTN_W - 7)
 #define PICK_GO_X (233 + 7)
 bool playerOpen = false;
+bool avatarPickOpen = false;   // fork: choose any avatar from a grid (tap the avatar on the trainer card)
+uint8_t avatarPickPage = 0;
 // One badge page per gym region. Three ladders will not fit on one page, and
 // the page you are on IS the region -- no extra control needed. Derived from
 // GYM_REGIONS rather than written out, so adding a ladder adds its own page.
@@ -1033,6 +1035,8 @@ uint8_t friendsView = FV_LIST;   // the list; adding someone; a friend's card; v
 void friendsClose();
 void renderFriends();
 void renderHeld();
+static void renderAvatarPick();
+static void avatarPickTap(int16_t x, int16_t y);
 void heldTap(int16_t x, int16_t y);
 void friendsTap(int16_t x, int16_t y);
 void friendsBack();
@@ -2898,7 +2902,11 @@ void onSwipeV(int dir) {
     sfxPlay(SFX_TAP);
     return;
   }
-  if (playerOpen) { if (back) uiTileGo(TILE_PET); return; }
+  if (playerOpen) {
+    if (avatarPickOpen) { if (back) avatarPickOpen = false; return; }   // fork
+    if (back) uiTileGo(TILE_PET);
+    return;
+  }
   if (medalsOpen) { if (back) uiTileGo(TILE_PET); return; }
   if (partyOpen) {
     if (partyDetail) { if (back) partyDetail = 0; return; }
@@ -3313,6 +3321,7 @@ void onSwipe(int dir) {
     // A sheet drawn on top of a tile closes first; the axis is underneath it.
     if (galleryDetail) { galleryDetail = 0; galleryPmd.unload(); galleryDirty = true; return; }
     if (partyDetail) { partyDetail = 0; return; }
+    if (avatarPickOpen) { avatarPickOpen = false; return; }   // fork
     if (roomOpen && roomFriends) return;   // fork: the friends sheet has no sideways
     if (roomOpen && roomPick) {   // fork: the picker's sideways is its categories
       roomPickCat = (uint8_t)((roomPickCat + (dir < 0 ? 1 : FC_COUNT - 1)) % FC_COUNT);
@@ -3454,6 +3463,7 @@ void onTap(int16_t x, int16_t y) {
     return;
   }
   if (playerOpen) {
+    if (avatarPickOpen) { avatarPickTap(x, y); return; }   // fork
     if (playerPage == 0 && y >= 32 && y < 68) {   // the name: rename yourself
       openKeyboardFor(KB_TRAINER);
       sfxPlay(SFX_TAP);
@@ -3461,8 +3471,8 @@ void onTap(int16_t x, int16_t y) {
     }
     // only the bottom BACK band closes; a miss near the avatar/name stays put (#24)
     if (playerPage == 0 && x > CX - 40 && x < CX + 40 && y > 70 && y < 146) {
-      pet.avatar = (uint8_t)((pet.avatar + 1) % AVATAR_COUNT);
-      pet.saveNow();
+      avatarPickOpen = true;   // fork: any of them, not the next one along
+      avatarPickPage = (uint8_t)((pet.avatar % AVATAR_COUNT) / 16);
       sfxPlay(SFX_TAP);
       return;
     }
@@ -5443,7 +5453,7 @@ RTC_NOINIT_ATTR uint32_t gCrumbHeap;
 int uiTileCount() { return TILE_COUNT; }   // for the tests
 static int8_t gPwrPrevTile = -1;   // where the last click came from, for a double
 static bool pwrSheetOpen() {
-  return galleryDetail || partyDetail || partyPick || bagInfo != ITEM_NONE ||
+  return galleryDetail || partyDetail || partyPick || avatarPickOpen || bagInfo != ITEM_NONE ||
          feedMenuUntil || confirmUntil || choiceKind || pet.ceremony;
 }
 void pwrButton(uint8_t act, uint32_t now) {
@@ -5574,7 +5584,7 @@ static bool tileGroupPaused() {
   // its bottom row is LAN BATTLE and TOWER, so the tabs and the rim leave it be
   return (roomOpen && (roomEdit || roomPick || roomFriends)) || (martOpen && martSlot >= 0) ||
          (friendsOpen && friendsView != FV_LIST) || (gymOpen && !gymPick) ||
-         (partyOpen && (partyDetail || partyPick));   // a creature's sheet, or a newcomer waiting, is not a page to leave
+         (partyOpen && (partyDetail || partyPick)) || avatarPickOpen;   // a creature's sheet, or a newcomer waiting, is not a page to leave
 }
 // The gym chooser and the gym ladder are one section of the Battle stop.
 static inline uint8_t tileScr(uint8_t scr) { return scr == SCR_GYMPICK ? (uint8_t)SCR_GYM : scr; }
@@ -5623,7 +5633,7 @@ static void tileGroupGo(int g, int pos) {
     const uint8_t pg = (uint8_t)(s.page0 + pos);
     const uint8_t was = uiCurrentScreen();
     playerOpen = medalsOpen = exploreOpen = advOpen = towerOpen = chalOpen = roomOpen = gymOpen = false;
-    partyOpen = heldOpen = false;
+    partyOpen = heldOpen = avatarPickOpen = false;
     roomEdit = roomPick = roomFriends = false; roomSel = -1;
     martOpen = false; martSlot = -1;
     friendsClose();
@@ -5673,7 +5683,7 @@ void uiTileGo(int i) {
   roomEdit = roomPick = roomFriends = false; roomSel = -1;
   martOpen = false; martSlot = -1;   // fork
   friendsClose();                    // fork: its radio goes off with it
-  heldOpen = false;                  // fork
+  heldOpen = avatarPickOpen = false; // fork
   bagOpen = false; bagInfo = ITEM_NONE; bagGive = ITEM_NONE;
   boxOpen = false;
   boxJumpOpen = false;
@@ -5729,7 +5739,9 @@ static uint8_t *uiRimTarget(uint8_t *pages) {
     // galleryPages(), not GAL_PAGES: with a filter on, the grid is shorter than
     // the region, and paging past the filtered end draws an empty screen.
     case SCR_GALLERY: p = &galleryPage; n = galleryPages(); break;
-    case SCR_PLAYER:  p = &playerPage;  n = PLAYER_PAGES; break;
+    case SCR_PLAYER:
+      if (avatarPickOpen) { p = &avatarPickPage; n = (uint8_t)((AVATAR_COUNT + 15) / 16); break; }   // fork
+      p = &playerPage; n = PLAYER_PAGES; break;
     case SCR_MEDALS:  p = &medalsPage;  n = MEDALS_PAGES; break;
     case SCR_ADVENTURE: p = &advPage; n = ADV_PAGES; break;
     case SCR_MART: if (martSlot >= 0) { p = &martPage; n = martPages(); } break;   // fork: paying, its rows
@@ -9421,7 +9433,8 @@ void render() {
     return;
   }
   if (playerOpen) {
-    renderPlayer();
+    if (avatarPickOpen) renderAvatarPick();   // fork
+    else renderPlayer();
     return;
   }
   if (medalsOpen) {
@@ -13313,6 +13326,81 @@ static void renderPlayerGoals() {
   }
 }
 
+// ---------- fork (2026-12-20): the avatar picker ----------
+// Tapping the avatar used to step to the NEXT one, blind, which with a hundred of them
+// is a lottery. It opens a grid now: 16 to a page, tap the one you want. The rim and the
+// < > arrows page, a sideways swipe or "tap: back" closes without changing anything.
+#define AVP_COLS 4
+#define AVP_PER 16
+#define AVP_CW 76
+#define AVP_CH 66
+#define AVP_X0 (CX - AVP_COLS * AVP_CW / 2)
+#define AVP_Y0 66
+#define AVP_NAV_Y 340
+#define AVP_NAV_W 84
+static uint8_t avatarPickPages() { return (uint8_t)((AVATAR_COUNT + AVP_PER - 1) / AVP_PER); }
+
+static void renderAvatarPick() {
+  const uint8_t pages = avatarPickPages();
+  if (avatarPickPage >= pages) avatarPickPage = (uint8_t)(pages - 1);
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  uiDrawTextCenter(CX, 24, 36, 260, UIT_MID, UIT_SMALL, AVATARS[pet.avatar % AVATAR_COUNT].name, UI_INK);
+  for (int i = 0; i < AVP_PER; i++) {
+    const int idx = avatarPickPage * AVP_PER + i;
+    if (idx >= AVATAR_COUNT) break;
+    const int x = AVP_X0 + (i % AVP_COLS) * AVP_CW, y = AVP_Y0 + (i / AVP_COLS) * AVP_CH;
+    const bool mine = idx == pet.avatar % AVATAR_COUNT;
+    gfx->fillRoundRect(x + 3, y + 2, AVP_CW - 6, AVP_CH - 4, 10, mine ? UI_WHITE : UI_BG_DAY);
+    if (mine) {
+      gfx->drawRoundRect(x + 3, y + 2, AVP_CW - 6, AVP_CH - 4, 10, UI_ACCENT);
+      gfx->drawRoundRect(x + 4, y + 3, AVP_CW - 8, AVP_CH - 6, 9, UI_ACCENT);
+    }
+    drawAvatar((uint8_t)idx, x + (AVP_CW - AVATAR_PX * 3) / 2, y + 4, 3);
+    uiDrawTextCenter(x + AVP_CW / 2, y + AVP_CH - 17, 14, AVP_CW - 6, UIT_MICRO, UIT_MICRO, AVATARS[idx].name, UI_INK_SOFT);
+  }
+  // < n/N >
+  char pg[12];
+  snprintf(pg, sizeof(pg), "%u/%u", avatarPickPage + 1, pages);
+  uiDrawTextCenter(CX, AVP_NAV_Y, UI_TAP_MIN, 90, UIT_SMALL, UIT_TINY, pg, UI_INK);
+  for (int k = 0; k < 2; k++) {
+    const int x = k ? CX + 60 : CX - 60 - AVP_NAV_W;
+    gfx->fillRoundRect(x, AVP_NAV_Y, AVP_NAV_W, UI_TAP_MIN, 12, UI_TRACK);
+    gfx->drawRoundRect(x, AVP_NAV_Y, AVP_NAV_W, UI_TAP_MIN, 12, UI_INK);
+    uiDrawTextCenter(x + AVP_NAV_W / 2, AVP_NAV_Y, UI_TAP_MIN, AVP_NAV_W - 8, UIT_MID, UIT_SMALL, k ? ">" : "<", UI_INK);
+  }
+  uiDrawBackPill(406);
+  uiChrome();
+  gfx->flush();
+}
+
+// Where a cell and the arrows are, for the test.
+int uiAvatarCellX(int i) { return AVP_X0 + (i % AVP_COLS) * AVP_CW + AVP_CW / 2; }
+int uiAvatarCellY(int i) { return AVP_Y0 + (i / AVP_COLS) * AVP_CH + AVP_CH / 2; }
+int uiAvatarNavX(int dir) { return dir < 0 ? CX - 60 - AVP_NAV_W / 2 : CX + 60 + AVP_NAV_W / 2; }
+int uiAvatarNavY() { return AVP_NAV_Y + UI_TAP_MIN / 2; }
+
+static void avatarPickTap(int16_t x, int16_t y) {
+  if (y >= AVP_NAV_Y - 4 && y <= AVP_NAV_Y + UI_TAP_MIN + 4) {
+    const uint8_t pages = avatarPickPages();
+    if (x >= CX - 60 - AVP_NAV_W - 6 && x <= CX - 60 + 6) avatarPickPage = (uint8_t)((avatarPickPage + pages - 1) % pages);
+    else if (x >= CX + 60 - 6 && x <= CX + 60 + AVP_NAV_W + 6) avatarPickPage = (uint8_t)((avatarPickPage + 1) % pages);
+    else return;
+    sfxPlay(SFX_TAP);
+    return;
+  }
+  if (y >= AVP_Y0 && y < AVP_Y0 + (AVP_PER / AVP_COLS) * AVP_CH && x >= AVP_X0 && x < AVP_X0 + AVP_COLS * AVP_CW) {
+    const int idx = avatarPickPage * AVP_PER + ((y - AVP_Y0) / AVP_CH) * AVP_COLS + (x - AVP_X0) / AVP_CW;
+    if (idx >= AVATAR_COUNT) return;
+    pet.avatar = (uint8_t)idx;
+    pet.saveNow();
+    avatarPickOpen = false;
+    sfxPlay(SFX_TAP);
+    return;
+  }
+  if (y > 392) { avatarPickOpen = false; sfxPlay(SFX_TAP); }   // the back band; a miss on a cell does nothing
+}
+
 void renderPlayer() {
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
@@ -15964,12 +16052,14 @@ static void renderGymPick() {
   uiDrawTextCenter(CX, GP_Y + GP_H, 16, 300, UIT_SMALL, UIT_MICRO, cap, UI_INK_SOFT);
 
   // the next badge, big
-  gfx->fillCircle(CX, GP_DISC_Y, 50, UI_WHITE);
-  gfx->drawCircle(CX, GP_DISC_Y, 50, all ? 0xFDE0 : UI_INK);
-  if (all) gfx->drawCircle(CX, GP_DISC_Y, 49, 0xFDE0);
   drawBadgeAt(CX, GP_DISC_Y, rg, nx, 3);
   uiDrawTextCenter(CX, GP_DISC_Y + 50, 22, 280, UIT_MID, UIT_SMALL, t.name, open ? UI_INK : UI_TRACK);
-  uiDrawTextCenter(CX, GP_DISC_Y + 70, 14, 240, UIT_MICRO, UIT_MICRO, open ? t.place : T(S_NEED_PACK), UI_INK_SOFT);
+  if (all) {   // every trainer beaten: a gold star either side of the name
+    const int hw = uiTextWidth(UIT_MID, t.name) / 2 + 18;
+    uiDrawTextCenter(CX - hw, GP_DISC_Y + 50, 22, 24, UIT_MID, UIT_SMALL, "*", 0xFDE0);
+    uiDrawTextCenter(CX + hw, GP_DISC_Y + 50, 22, 24, UIT_MID, UIT_SMALL, "*", 0xFDE0);
+  }
+  uiDrawTextCenter(CX, GP_DISC_Y + 74, 14, 240, UIT_MICRO, UIT_MICRO, open ? t.place : T(S_NEED_PACK), UI_INK_SOFT);
 
   // the region's eight badges: won ones in colour, the next ringed
   for (uint8_t i = 0; i < TRAINER_GYMS; i++) {

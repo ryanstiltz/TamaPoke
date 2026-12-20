@@ -764,6 +764,12 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   }
   else if (!strcmp(screen, "gyms")) { gymOpen = true; }
   else if (!strcmp(screen, "gympick")) { gymOpen = true; gymPick = true; }
+  else if (!strncmp(screen, "avatarpick", 10)) {   // fork: the avatar grid; avatarpick5 = page 5 (index 80 on)
+    extern bool avatarPickOpen; extern uint8_t avatarPickPage;
+    playerOpen = true; avatarPickOpen = true;
+    avatarPickPage = (uint8_t)atoi(screen + 10);
+    if (avatarPickPage) pet.avatar = (uint8_t)(avatarPickPage * 16 + 2);
+  }
   else if (!strcmp(screen, "gympick3")) {   // fork: half a ladder won, in Hoenn
     extern uint8_t gymRegion;
     gymOpen = true; gymPick = true; gymRegion = 2;

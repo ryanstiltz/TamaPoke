@@ -295,6 +295,11 @@ eperdeme; features live on their own branches and are merged in from there.
   allows and filled to six with their type, in order, never a badge. The
   battle bag is allowed. Wins pay a berry (and balls or LEFTOVERS the first
   time) and train the creatures that fought, as gyms do.
+- **Avatar picker** (2026-12-20): `avatars.h` has 110 avatars (the original eight in their
+  old places, then the rest of the Red/Blue and Crystal people; saved avatar numbers did not
+  change). Tapping the avatar on the trainer card opens a grid, 16 a page: tap the one you
+  want (it saves at once), page with the `< >` buttons or the rim, leave by "tap: back" or a
+  sideways swipe. It used to step to the next one blindly. `avatar_pick_test` covers it.
 - **Grouped swipe row**: eight stops, `TRAINER . BAG . PARTY . [PET] . ROOM .
   OUTING . BATTLE . DEX` (the room is right of the pet; the pet screen reads
   `< PARTY  ROOM >`). PARTY holds the party and, one section on, HELD ITEMS (tab `HELD >`

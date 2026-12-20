@@ -285,7 +285,8 @@ int main(int argc, char **argv) {
 
   uint8_t oldAvatar = pet.avatar;
   playerOpen = true;
-  click(233, 100);
+  click(233, 100);                                  // fork: opens the picker...
+  { extern int uiAvatarCellX(int), uiAvatarCellY(int); click(uiAvatarCellX(5), uiAvatarCellY(5)); }   // ...and a tap on a cell chooses it
   Pet afterAvatar;
   afterAvatar.begin();
   if (pet.avatar == oldAvatar || afterAvatar.avatar != pet.avatar) {
