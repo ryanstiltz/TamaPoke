@@ -629,23 +629,25 @@ int main(){
     if (clockPage != 3 || !clockOpen) { printf("FAIL  settings   left swipe did not advance to page 3 (theme)\n"); bad++; }
     onSwipe(-1);   // fork: a fifth, CLOCK
     if (clockPage != 4 || !clockOpen) { printf("FAIL  settings   left swipe did not advance to page 4 (clock)\n"); bad++; }
+    onSwipe(-1);   // fork: a sixth, UPDATES
+    if (clockPage != 5 || !clockOpen) { printf("FAIL  settings   left swipe did not advance to page 5 (updates)\n"); bad++; }
     onSwipe(-1);
-    if (clockPage != 4 || !clockOpen) { printf("FAIL  settings   left swipe off end did not clamp\n"); bad++; }
+    if (clockPage != 5 || !clockOpen) { printf("FAIL  settings   left swipe off end did not clamp\n"); bad++; }
     onSwipe(1);
-    if (clockPage != 3 || !clockOpen) { printf("FAIL  settings   right swipe did not return to page 3\n"); bad++; }
+    if (clockPage != 4 || !clockOpen) { printf("FAIL  settings   right swipe did not return to page 4\n"); bad++; }
     resetConfirm = true;
     onSwipe(1);
-    if (clockPage != 3) { printf("FAIL  settings   swiped while resetConfirm was open\n"); bad++; }
+    if (clockPage != 4) { printf("FAIL  settings   swiped while resetConfirm was open\n"); bad++; }
     resetConfirm = false;
     onSwipe(-1);
-    if (clockPage != 4) { printf("FAIL  settings   did not return to page 4\n"); bad++; }
+    if (clockPage != 5) { printf("FAIL  settings   did not return to page 5\n"); bad++; }
     resetConfirm = true;
     onSwipe(1);
-    if (clockPage != 4) { printf("FAIL  settings   swiped off page 4 while resetConfirm was open\n"); bad++; }
+    if (clockPage != 5) { printf("FAIL  settings   swiped off page 5 while resetConfirm was open\n"); bad++; }
     resetConfirm = false;
-    onSwipe(1); onSwipe(1); onSwipe(1); onSwipe(1); onSwipe(1);
+    onSwipe(1); onSwipe(1); onSwipe(1); onSwipe(1); onSwipe(1); onSwipe(1);
     if (clockPage != 0 || !clockOpen) { printf("FAIL  settings   right swipe off start did not clamp\n"); bad++; }
-    else printf("PASS  settings   horizontal swipes page 0..4 cleanly and clamp\n");
+    else printf("PASS  settings   horizontal swipes page 0..5 cleanly and clamp\n");
     // fork: the THEME page's arrows step the theme and wrap; the sample does nothing
     {
       extern uint8_t gTheme; extern uint16_t gThemeBg;

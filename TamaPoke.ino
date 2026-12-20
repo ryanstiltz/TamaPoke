@@ -48,6 +48,7 @@
 #include "roomart.h"     // fork: its pictures, from the SD card
 #include "room_draw.h"   // fork: its drawing types
 #include "sdmon.h"
+#include "netupdate.h"   // fork: over-the-air updates, on request (Settings > UPDATES)
 #include "rtcbat.h"
 #include "imu.h"
 #include "steps.h"
@@ -61,7 +62,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "5.2.0"
+#define FW_VERSION "5.3.0"
 
 // Display flip (Settings -> clock page, button right of OK): rotates the whole
 // picture 180 deg for a case where the screen is mounted upside down. Drawing
@@ -358,10 +359,16 @@ PwrClicks gPwrClicks;         // fork: single click pages, double turns the scre
 bool gNvsLow = false;
 bool cardOpen = false;        // ficha del bicho (deslizar vertical)
 bool kbOpen = false;
-enum : uint8_t { KB_PET = 0, KB_TRAINER };
+enum : uint8_t { KB_PET = 0, KB_TRAINER, KB_WIFI_SSID, KB_WIFI_PASS };   // fork: the last two type the Wi-Fi to update over
 uint8_t kbTarget = KB_PET;          // teclado para renombrar al bicho
 char nameBuf[12] = "";
 uint8_t nameLen = 0;
+char textBuf[64] = "";             // fork: the Wi-Fi name / password being typed (the full-character keyboard)
+uint8_t textLen = 0;
+uint8_t kbPage = 0;                 // which key page: abc, ABC, 123, symbols
+char wifiTmp[33] = "";             // the name, kept while its password is typed
+bool updPick = false;               // Settings > UPDATES is showing the networks in range
+uint8_t updPickPage = 0;
 #define CARD_PAGES 4   // profile, stats, moves, progress -- medals moved to
                        // the player card, where the totals already live
 uint8_t cardPage = 0;         // 0 perfil, 1 stats+medallas
@@ -447,7 +454,7 @@ int clockH = 12, clockM = 0;  // hora en edicion
 // the reset. Declared up here with the other screen state because openClock()
 // resets both, and uiRimTarget() pages it -- both of which sit above the
 // settings screen's own section.
-#define CLOCK_PAGES 5   // the clock, the options, GAME (speed, farewell, eggs), THEME and CLOCK (fork)
+#define CLOCK_PAGES 6   // the clock, the options, GAME (speed, farewell, eggs), THEME, CLOCK and UPDATES (fork)
 uint8_t clockPage = 0;
 // The reset confirm, on the settings screen. Its own flag rather than another
 // choiceKind: that dialog is drawn over the MAIN screen, and this one is modal
@@ -1804,6 +1811,7 @@ void setup() {
   // long-press flush in loop() is for.
   esp_register_shutdown_handler([]() { flushBeforePowerLoss("shutdown"); });
 
+  nuInit(FW_VERSION, batPercent, batCharging);   // fork: the radio stays off until the player asks
   lastInteract = millis();
 }
 
@@ -1855,6 +1863,17 @@ void loop() {
   }
   uint32_t now = millis();
   pet.update(now);
+
+  // fork: over-the-air updates. A new build proves itself after a few seconds (or the
+  // bootloader returns to the old one); the radio runs only while the UPDATES page is open.
+  nuBootHealthy(now);
+  {
+    const bool onUpdates = clockOpen && clockPage == 5;
+    if (updPick && !onUpdates) { updPick = false; nuScanEnd(); }   // left the page: the scan's radio goes off
+    if (updPick) nuScanCount();                                     // finishes a scan (and the radio's power-down) promptly
+    if (nuBusy()) { if (onUpdates) lastInteract = now; else nuCancel(); }
+    else if (!onUpdates && nuStatus().state != NU_IDLE && nuStatus().state != NU_DONE) nuReset();
+  }
 
   // fork: furniture for what has been done since (and, the first time, the
   // starter kit and everything an old save has already earned)
@@ -2128,6 +2147,7 @@ void handleSerial() {
   line.trim();
   if (line.length() == 0) return;
   if (sdSerialCommand(line)) return;
+  if (nuConsole(line)) return;   // fork: NETSET / NETCHECK / NETINSTALL ...
 
   if (line == "HATCH") {
     pet.eggTap(); pet.eggTap(); pet.eggTap();
@@ -9934,6 +9954,229 @@ void clockFormatTap(int16_t x, int16_t y) {
   }
 }
 
+// ---------- page 6: UPDATES (fork) ----------
+// A newer firmware without a cable (netupdate.h). The radio is on only while a
+// check or an install runs, never by itself, so it costs no battery the rest of
+// the time. Rows: the Wi-Fi to use (tap: type its name, then its password), CHECK
+// (CANCEL while it runs), the status, and under it one action: INSTALL when a
+// newer build is ready, RESTART once it is in, FORGET WI-FI otherwise.
+#define UPD_Y_WIFI 92
+#define UPD_Y_CHECK 146
+#define UPD_Y_STATUS 204
+#define UPD_BAR_Y 270
+#define UPD_Y_ACT 312
+static void updRect(int y, int *rx, int *rw) { gameToggleRect(y, UI_TAP_MIN, rx, rw); }
+static bool updHit(int y, int16_t tx, int16_t ty) {
+  int rx, rw;
+  updRect(y, &rx, &rw);
+  return tx >= rx && tx <= rx + rw && ty >= y && ty <= y + UI_TAP_MIN;
+}
+static void updButton(int y, const char *label, uint16_t fill, uint16_t ink) {
+  int rx, rw;
+  updRect(y, &rx, &rw);
+  gfx->fillRoundRect(rx, y, rw, UI_TAP_MIN, 10, fill);
+  gfx->drawRoundRect(rx, y, rw, UI_TAP_MIN, 10, UI_INK);
+  uiDrawTextCenter(CX, y, UI_TAP_MIN, rw - 16, UIT_SMALL, UIT_TINY, label, ink);
+}
+static const char *updErrText(NuError e) {
+  switch (e) {
+    case NUE_NO_CREDS: return T(S_UPD_E_NOCREDS);
+    case NUE_NO_SSID:  return T(S_UPD_E_NOSSID);
+    case NUE_BAD_PASS: return T(S_UPD_E_PASS);
+    case NUE_SERVER:   return T(S_UPD_E_SERVER);
+    case NUE_BAD_SIG:  return T(S_UPD_E_SIG);
+    case NUE_BAD_FORMAT: return T(S_UPD_E_FORMAT);
+    case NUE_BAD_HASH: return T(S_UPD_E_HASH);
+    case NUE_WRITE:    return T(S_UPD_E_WRITE);
+    case NUE_BATTERY:  return T(S_UPD_E_BATT);
+    case NUE_LAYOUT:   return T(S_UPD_E_LAYOUT);
+    case NUE_BUSY:     return T(S_UPD_E_BUSY);
+    case NUE_TIMEOUT:  return T(S_UPD_E_TIMEOUT);
+    default:           return T(S_UPD_E_NONET);
+  }
+}
+// The networks in range: three-letter bars for the signal, a padlock when it has a
+// password. Four a page, < > to page, and TYPE A NAME for a hidden one.
+#define UPD_PICK_ROWS 4
+#define UPD_PICK_PITCH 54
+#define UPD_Y_PICKBAR 308
+#define UPD_PICK_ARROW_W 56
+static void drawSignal(int x, int y, int rssi, uint16_t ink) {     // 4 bars, bottom-left at (x, y)
+  const int lit = rssi > -55 ? 4 : rssi > -65 ? 3 : rssi > -75 ? 2 : 1;
+  for (int b = 0; b < 4; b++)
+    gfx->fillRect(x + b * 6, y - 4 - b * 4, 4, 4 + b * 4, b < lit ? ink : UI_TRACK);
+}
+static void drawLock(int x, int y, uint16_t ink) {                 // padlock, body's top-left at (x, y)
+  gfx->drawCircle(x + 5, y - 1, 4, ink);
+  gfx->fillRect(x + 1, y + 1, 9, 2, UI_WHITE);
+  gfx->fillRoundRect(x, y + 2, 11, 9, 2, ink);
+}
+static void renderWifiPicker() {
+  gfx->setTextColor(UI_INK);
+  gfx->setTextSize(3);
+  gfx->setCursor(CX - (int)strlen(T(S_UPD_WIFI)) * 9, 30);
+  gfx->print(T(S_UPD_WIFI));
+  const int n = nuScanCount();
+  int rx, rw;
+  if (n < 0 || n == 0) {
+    uiDrawTextCenter(CX, 150, 28, 330, UIT_SMALL, UIT_TINY, T(n == NU_SCAN_RUNNING ? S_UPD_SEARCHING : S_UPD_NONE_FOUND), UI_INK);
+  }
+  const int pages = n > 0 ? (n + UPD_PICK_ROWS - 1) / UPD_PICK_ROWS : 1;
+  if (updPickPage >= pages) updPickPage = pages - 1;
+  for (int i = 0; i < UPD_PICK_ROWS; i++) {
+    const int idx = updPickPage * UPD_PICK_ROWS + i;
+    if (n <= 0 || idx >= n) break;
+    const int y = UPD_Y_WIFI + i * UPD_PICK_PITCH;
+    char name[33]; int rssi = -90; bool secure = true;
+    nuScanGet(idx, name, sizeof(name), &rssi, &secure);
+    updRect(y, &rx, &rw);
+    gfx->fillRoundRect(rx, y, rw, UI_TAP_MIN, 10, UI_WHITE);
+    gfx->drawRoundRect(rx, y, rw, UI_TAP_MIN, 10, UI_INK);
+    uiDrawTextLeft(rx + 14, y, UI_TAP_MIN, rw - 84, UIT_SMALL, UIT_TINY, name, UI_INK);
+    drawSignal(rx + rw - 38, y + 30, rssi, UI_INK);
+    if (secure) drawLock(rx + rw - 58, y + 16, UI_INK);
+  }
+  // the bar under the list: < TYPE A NAME >
+  updRect(UPD_Y_PICKBAR, &rx, &rw);
+  const int gap = 6, mid = rw - 2 * (UPD_PICK_ARROW_W + gap);
+  const bool canPrev = updPickPage > 0, canNext = updPickPage + 1 < pages;
+  for (int k = 0; k < 3; k++) {
+    const int x = k == 0 ? rx : k == 1 ? rx + UPD_PICK_ARROW_W + gap : rx + rw - UPD_PICK_ARROW_W;
+    const int w = k == 1 ? mid : UPD_PICK_ARROW_W;
+    const bool live = k == 1 || (k == 0 ? canPrev : canNext);
+    gfx->fillRoundRect(x, UPD_Y_PICKBAR, w, UI_TAP_MIN, 10, live ? UI_WHITE : UI_TRACK);
+    gfx->drawRoundRect(x, UPD_Y_PICKBAR, w, UI_TAP_MIN, 10, UI_INK);
+    if (k == 1) uiDrawTextCenter(x + w / 2, UPD_Y_PICKBAR, UI_TAP_MIN, w - 12, UIT_SMALL, UIT_TINY, T(S_UPD_TYPE_NAME), UI_INK);
+    else { gfx->setTextColor(live ? UI_INK : 0x8410); gfx->setTextSize(3); gfx->setCursor(x + w / 2 - 9, UPD_Y_PICKBAR + 11); gfx->print(k == 0 ? "<" : ">"); }
+  }
+}
+void renderUpdates() {
+  if (updPick) { renderWifiPicker(); return; }
+  gfx->setTextColor(UI_INK);
+  gfx->setTextSize(3);
+  gfx->setCursor(CX - (int)strlen(T(S_UPD_TITLE)) * 9, 30);
+  gfx->print(T(S_UPD_TITLE));
+  const NuStatus &st = nuStatus();
+  const NuState state = st.state;
+  const bool busy = nuBusy();
+  char ssid[33];
+  nuSsid(ssid, sizeof(ssid));
+  const bool have = ssid[0] != 0;
+  int rx, rw;
+  updRect(UPD_Y_WIFI, &rx, &rw);
+  drawSwitchRow(UPD_Y_WIFI, rx, rw, T(S_UPD_WIFI), have ? ssid : T(S_UPD_NOT_SET), false);
+  if (busy) updButton(UPD_Y_CHECK, T(S_UPD_CANCEL), UI_BAR_BAD, UI_WHITE);
+  else updButton(UPD_Y_CHECK, T(S_UPD_CHECK), have ? UI_ACCENT : UI_TRACK, have ? UI_CREAM : UI_INK_SOFT);
+
+  char l1[72] = "", l2[72] = "";
+  switch (state) {
+    case NU_CONNECTING: snprintf(l1, sizeof(l1), "%s", T(S_UPD_CONNECTING)); break;
+    case NU_CHECKING:   snprintf(l1, sizeof(l1), "%s", T(S_UPD_CHECKING)); break;
+    case NU_UP_TO_DATE:
+      snprintf(l1, sizeof(l1), "%s", T(S_UPD_UPTODATE));
+      snprintf(l2, sizeof(l2), "v%s", FW_VERSION);
+      break;
+    case NU_AVAILABLE:
+      snprintf(l1, sizeof(l1), T(S_UPD_AVAIL_FMT), st.version);
+      snprintf(l2, sizeof(l2), T(S_UPD_SIZE_FMT), (unsigned)(st.bytes / 1048576UL), (unsigned)((st.bytes % 1048576UL) * 10 / 1048576UL));
+      break;
+    case NU_DOWNLOADING:
+      snprintf(l1, sizeof(l1), T(S_UPD_DOWNLOADING_FMT), st.total ? (unsigned)((uint64_t)st.done * 100 / st.total) : 0u);
+      break;
+    case NU_VERIFYING:  snprintf(l1, sizeof(l1), "%s", T(S_UPD_VERIFYING)); break;
+    case NU_DONE:
+      snprintf(l1, sizeof(l1), T(S_UPD_DONE_FMT), st.version);
+      snprintf(l2, sizeof(l2), "%s", T(S_UPD_DONE_HINT));
+      break;
+    case NU_ERROR:      snprintf(l1, sizeof(l1), "%s", updErrText(st.error)); break;
+    default:
+      snprintf(l1, sizeof(l1), "TamaPoke v%s", FW_VERSION);
+      snprintf(l2, sizeof(l2), "%s", T(S_UPD_HINT));
+      break;
+  }
+  uiDrawTextCenter(CX, UPD_Y_STATUS, 28, 330, UIT_SMALL, UIT_TINY, l1, UI_INK);
+  if (l2[0]) uiDrawTextCenter(CX, UPD_Y_STATUS + 30, 24, 330, UIT_SMALL, UIT_TINY, l2, UI_INK_SOFT);
+  if (state == NU_DOWNLOADING && st.total) {
+    const int bw = 260, bx = CX - bw / 2;
+    gfx->fillRoundRect(bx, UPD_BAR_Y, bw, 14, 7, UI_TRACK);
+    const int fw = (int)((uint64_t)st.done * bw / st.total);
+    if (fw > 0) gfx->fillRoundRect(bx, UPD_BAR_Y, fw < 14 ? 14 : fw, 14, 7, UI_ACCENT);
+    gfx->drawRoundRect(bx, UPD_BAR_Y, bw, 14, 7, UI_INK);
+  }
+  char b[40];
+  if (state == NU_AVAILABLE && !busy) {
+    snprintf(b, sizeof(b), T(S_UPD_INSTALL_FMT), st.version);
+    updButton(UPD_Y_ACT, b, UI_ACCENT, UI_CREAM);
+  } else if (state == NU_DONE) {
+    updButton(UPD_Y_ACT, T(S_UPD_RESTART), UI_ACCENT, UI_CREAM);
+  } else if (!busy && have) {
+    updButton(UPD_Y_ACT, T(S_UPD_FORGET), UI_TRACK, UI_INK);
+  }
+}
+void openWifiPicker() {
+  updPick = true;
+  updPickPage = 0;
+  nuScanStart();
+}
+static void updPickTap(int16_t x, int16_t y) {
+  const int n = nuScanCount();
+  int rx, rw;
+  for (int i = 0; i < UPD_PICK_ROWS; i++) {
+    const int idx = updPickPage * UPD_PICK_ROWS + i;
+    if (n <= 0 || idx >= n) break;
+    if (!updHit(UPD_Y_WIFI + i * UPD_PICK_PITCH, x, y)) continue;
+    char name[33]; bool secure = true;
+    nuScanGet(idx, name, sizeof(name), nullptr, &secure);
+    updPick = false;
+    nuScanEnd();
+    sfxPlay(SFX_TAP);
+    if (!secure) { nuSetCreds(name, ""); nuReset(); return; }   // an open network needs nothing typed
+    strncpy(wifiTmp, name, sizeof(wifiTmp) - 1);
+    wifiTmp[sizeof(wifiTmp) - 1] = 0;
+    kbTarget = KB_WIFI_PASS;
+    kbOpen = true;
+    kbPage = 0;
+    textBuf[0] = 0;
+    textLen = 0;
+    return;
+  }
+  updRect(UPD_Y_PICKBAR, &rx, &rw);
+  if (y < UPD_Y_PICKBAR || y > UPD_Y_PICKBAR + UI_TAP_MIN || x < rx || x > rx + rw) return;
+  const int pages = n > 0 ? (n + UPD_PICK_ROWS - 1) / UPD_PICK_ROWS : 1;
+  if (x < rx + UPD_PICK_ARROW_W + 3) {
+    if (updPickPage > 0) { updPickPage--; sfxPlay(SFX_TAP); } else sfxPlay(SFX_DENY);
+  } else if (x > rx + rw - UPD_PICK_ARROW_W - 3) {
+    if (updPickPage + 1 < pages) { updPickPage++; sfxPlay(SFX_TAP); } else sfxPlay(SFX_DENY);
+  } else {
+    updPick = false;
+    nuScanEnd();
+    sfxPlay(SFX_TAP);
+    openWifiEntry();
+  }
+}
+void updatesTap(int16_t x, int16_t y) {
+  if (updPick) { updPickTap(x, y); return; }
+  const NuStatus &st = nuStatus();
+  const bool busy = nuBusy();
+  char ssid[33];
+  nuSsid(ssid, sizeof(ssid));
+  const bool have = ssid[0] != 0;
+  if (updHit(UPD_Y_WIFI, x, y)) {
+    if (busy) { sfxPlay(SFX_DENY); return; }
+    sfxPlay(SFX_TAP);
+    openWifiPicker();
+  } else if (updHit(UPD_Y_CHECK, x, y)) {
+    sfxPlay(SFX_TAP);
+    if (busy) nuCancel();
+    else if (!have) openWifiPicker();
+    else { nuReset(); nuCheck(); }
+  } else if (updHit(UPD_Y_ACT, x, y)) {
+    if (st.state == NU_AVAILABLE && !busy) { sfxPlay(SFX_TAP); nuInstall(); }
+    else if (st.state == NU_DONE) { sfxPlay(SFX_TAP); delay(150); ESP.restart(); }   // the shutdown hook saves first
+    else if (!busy && have) { sfxPlay(SFX_TAP); nuClearCreds(); nuReset(); }
+  }
+}
+
 // The face picker: the standby clock as it will look (held still), with the
 // face's name and n/6 at the top, < > at the sides (or swipe sideways), and
 // COLOUR and DONE at the bottom. Down backs out, like DONE.
@@ -10010,7 +10253,8 @@ void renderClock() {
   else if (clockPage == 1) renderClockTime();
   else if (clockPage == 2) renderGameOptions();
   else if (clockPage == 3) renderThemePage();
-  else renderClockFormat();
+  else if (clockPage == 4) renderClockFormat();
+  else renderUpdates();
 
   // page indicator (and battery readout on Audio & Display) under the title
   {
@@ -10121,6 +10365,7 @@ void clockTap(int16_t x, int16_t y) {
   if (clockPage == 2) { gameOptionsTap(x, y); return; }
   if (clockPage == 3) { themeTap(x, y); return; }
   if (clockPage == 4) { clockFormatTap(x, y); return; }
+  if (clockPage == 5) { updatesTap(x, y); return; }
   if (clockPage == 0) {
     for (int i = 0; i < SET_ROWS; i++) {
       int rx, ry, rw, rh;
@@ -16860,7 +17105,120 @@ void openKeyboardFor(uint8_t target) {
 }
 void openKeyboard() { openKeyboardFor(KB_PET); }
 
+// fork: the full-character keyboard for the Wi-Fi name and password (Settings >
+// UPDATES). Four key pages: abc, ABC, digits and common symbols, and the rest of
+// ASCII; a name is 32 characters at most, a password 63. The name first, then the
+// password; an empty name with OK backs out. Seven columns of 58 px in the middle
+// of the glass, and a narrower bottom row (mode, space, <-, OK) so that OK is not
+// out in the round panel's corner.
+static const char KB_TXT[4][29] = {
+  "abcdefghijklmnopqrstuvwxyz",
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+  "0123456789!@#$%^&*()-_=+.,?",
+  "[]{}\\|;:'\"<>/`~",
+};
+#define TK_COLS 7
+#define TK_X (CX - TK_COLS * 29)
+#define TK_PITCH 58
+#define TK_Y 150
+#define TK_ROW 52
+#define TK_KEY_W 52
+#define TK_KEY_H 46
+// the bottom row: x offsets and widths of mode, space, <-, OK
+static const int16_t TK_BOT_X[4] = {88, 148, 252, 312};
+static const int16_t TK_BOT_W[4] = {54, 98, 54, 66};
+void openWifiEntry() {
+  kbTarget = KB_WIFI_SSID;
+  kbOpen = true;
+  kbPage = 0;
+  nuSsid(textBuf, sizeof(textBuf));   // start from the name already set: a typo in the password is then a short fix
+  textLen = (uint8_t)strlen(textBuf);
+  wifiTmp[0] = 0;
+}
+static void tkKey(int x, int y, int w, const char *label, uint16_t fill, int size) {
+  gfx->fillRoundRect(x, y, w, TK_KEY_H, 6, fill);
+  gfx->drawRoundRect(x, y, w, TK_KEY_H, 6, UI_INK);
+  if (!label) return;
+  gfx->setTextColor(UI_INK);
+  gfx->setTextSize(size);
+  gfx->setCursor(x + (w - (int)strlen(label) * 6 * size) / 2, y + (TK_KEY_H - 7 * size) / 2);
+  gfx->print(label);
+}
+static void renderTextEntry() {
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  const bool ssid = kbTarget == KB_WIFI_SSID;
+  const char *title = T(ssid ? S_KB_WIFI_NAME : S_KB_WIFI_PASS);
+  gfx->setTextColor(UI_INK);
+  gfx->setTextSize(2);
+  gfx->setCursor(CX - (int)strlen(title) * 6, 56);
+  gfx->print(title);
+  gfx->fillRoundRect(83, 84, 300, 40, 8, UI_WHITE);
+  gfx->drawRoundRect(83, 84, 300, 40, 8, UI_INK);
+  char shown[28];
+  const bool cut = textLen > 22;
+  snprintf(shown, sizeof(shown), "%s%s_", cut ? ".." : "", textBuf + (cut ? textLen - 20 : 0));
+  gfx->setCursor(95, 96);
+  gfx->print(shown);
+  uiDrawTextCenter(CX, 126, 18, 300, UIT_SMALL, UIT_TINY, ssid ? T(S_KB_EMPTY_CANCEL) : wifiTmp, UI_INK_SOFT);   // the name stage: how to back out; the password stage: for which network
+  static const char *const PAGE_LABEL[4] = {"ABC", "123", "#+=", "abc"};   // what the mode key switches TO
+  for (int i = 0; i < TK_COLS * 4; i++) {
+    const char c = KB_TXT[kbPage][i];       // beyond the page's last character this is NUL: a dead key
+    const int x = TK_X + (i % TK_COLS) * TK_PITCH, y = TK_Y + (i / TK_COLS) * TK_ROW;
+    char one[2] = {c, 0};
+    tkKey(x, y, TK_KEY_W, c ? one : nullptr, c ? UI_WHITE : UI_TRACK, 2);
+  }
+  const int by = TK_Y + 4 * TK_ROW;
+  tkKey(TK_BOT_X[0], by, TK_BOT_W[0], PAGE_LABEL[kbPage], UI_BAR_WARN, 2);
+  tkKey(TK_BOT_X[1], by, TK_BOT_W[1], "SPACE", UI_WHITE, 2);
+  tkKey(TK_BOT_X[2], by, TK_BOT_W[2], "<-", UI_BAR_WARN, 2);
+  tkKey(TK_BOT_X[3], by, TK_BOT_W[3], "OK", UI_BAR_WARN, 2);
+  gfx->flush();
+}
+static void textEntryAdd(char c) {
+  const uint8_t cap = kbTarget == KB_WIFI_SSID ? 32 : 63;
+  if (c && textLen < cap) { textBuf[textLen++] = c; textBuf[textLen] = 0; }
+}
+static void textEntryOk() {
+  if (kbTarget == KB_WIFI_SSID) {          // OK on the name
+    if (!textLen) { kbOpen = false; return; }          // empty: back out
+    strncpy(wifiTmp, textBuf, sizeof(wifiTmp) - 1);
+    wifiTmp[sizeof(wifiTmp) - 1] = 0;
+    kbTarget = KB_WIFI_PASS;
+    textBuf[0] = 0;
+    textLen = 0;
+    kbPage = 0;
+    return;
+  }
+  const bool ok = nuSetCreds(wifiTmp, textBuf);        // OK on the password
+  memset(textBuf, 0, sizeof(textBuf));                 // the password does not linger in RAM
+  memset(wifiTmp, 0, sizeof(wifiTmp));
+  textLen = 0;
+  kbOpen = false;
+  nuReset();
+  sfxPlay(ok ? SFX_TAP : SFX_DENY);
+}
+static void textEntryTap(int16_t x, int16_t y) {
+  const int row = (y - TK_Y) / TK_ROW;
+  if (y < TK_Y || row > 4) return;
+  if (row == 4) {
+    if (y > TK_Y + 4 * TK_ROW + TK_KEY_H) return;
+    for (int k = 0; k < 4; k++) {
+      if (x < TK_BOT_X[k] || x > TK_BOT_X[k] + TK_BOT_W[k]) continue;
+      if (k == 0) kbPage = (kbPage + 1) & 3;
+      else if (k == 1) textEntryAdd(' ');
+      else if (k == 2) { if (textLen) textBuf[--textLen] = 0; }
+      else textEntryOk();
+      return;
+    }
+    return;
+  }
+  const int col = (x - TK_X) / TK_PITCH;
+  if (x < TK_X || col >= TK_COLS || (y - TK_Y) % TK_ROW > TK_KEY_H || (x - TK_X) % TK_PITCH > TK_KEY_W) return;
+  textEntryAdd(KB_TXT[kbPage][row * TK_COLS + col]);
+}
 void renderKeyboard() {
+  if (kbTarget >= KB_WIFI_SSID) { renderTextEntry(); return; }   // fork: the Wi-Fi keyboard
   gfx->fillScreen(RGB565_BLACK);
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
   gfx->setTextColor(UI_INK);
@@ -16894,6 +17252,7 @@ void renderKeyboard() {
 }
 
 void keyboardTap(int16_t x, int16_t y) {
+  if (kbTarget >= KB_WIFI_SSID) { textEntryTap(x, y); return; }
   int col = (x - KB_X) / KB_W, row = (y - KB_Y) / KB_H;
   if (col < 0 || col >= KB_COLS || row < 0 || row >= 5) return;
   int i = row * KB_COLS + col;

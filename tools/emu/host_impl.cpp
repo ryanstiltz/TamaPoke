@@ -5,6 +5,7 @@
 #include "rtcbat.h"
 #include "audio.h"
 #include "linknow.h"
+#include "netupdate.h"
 #include "../../adpcm.h"
 #include <cstdio>
 #include <string>
@@ -217,6 +218,61 @@ bool linkNowUp() { return false; }
 void linkNowPoll() {}
 static LinkNowStats gNoStats;
 const LinkNowStats &linkNowStats() { return gNoStats; }
+
+// ---- fork: over-the-air updates (netupdate.cpp is firmware only: no radio here).
+// The stand-in keeps the state a screen or a test sets and answers CHECK / INSTALL
+// at once: TP_NET_NEWER=5.9.0 makes a newer build "exist"; otherwise it is up to date.
+static NuStatus gNu = {NU_IDLE, NUE_NONE, 0, 0, "", 0};
+static bool gNuBusy = false;
+static char gNuSsid[33] = "";
+static char gNuRunning[16] = "0";
+static int gNuPct = 100;
+void nuInit(const char *v, int (*)(), bool (*)()) { strncpy(gNuRunning, v, 15); if (const char *e = getenv("TP_NET_SSID")) strncpy(gNuSsid, e, 32); }
+const NuStatus &nuStatus() { return gNu; }
+bool nuBusy() { return gNuBusy; }
+bool nuHaveCreds() { return gNuSsid[0]; }
+void nuSsid(char *out, size_t cap) { strncpy(out, gNuSsid, cap - 1); out[cap - 1] = 0; }
+bool nuSetCreds(const char *ssid, const char *) { if (!ssid || !*ssid || strlen(ssid) > 32) return false; strcpy(gNuSsid, ssid); return true; }
+void nuClearCreds() { gNuSsid[0] = 0; }
+void nuReset() { if (!gNuBusy) { gNu.error = NUE_NONE; gNu.state = NU_IDLE; } }
+void nuCancel() { gNuBusy = false; gNu.state = NU_IDLE; }
+bool nuMinBattery() { return gNuPct >= 30; }
+void nuBootHealthy(uint32_t) {}
+bool nuConsole(const String &) { return false; }
+// the networks "in range" for the emulator and the tests: strongest first
+static const struct { const char *n; int8_t r; bool s; } kNuNets[] = {
+  {"HomeNet", -40, true}, {"Neighbor 2G", -62, true}, {"CoffeeShop Guest", -70, false},
+  {"Linksys-7F3A", -74, true}, {"TP-Link_5D12", -80, true}, {"AndroidAP", -85, true}};
+static int gNuScanN = NU_SCAN_NONE;
+static int gNuScanShow = 6;   // how many of the list a scan finds (a test or screen may change it)
+void nuScanStart() { gNuScanN = NU_SCAN_RUNNING; }
+int nuScanCount() {
+  if (gNuScanN == NU_SCAN_RUNNING && gNuScanShow != NU_SCAN_RUNNING) gNuScanN = gNuScanShow;
+  return gNuScanN;
+}
+void nuScanGet(int i, char *ssid, size_t cap, int *rssi, bool *secure) {
+  if (i < 0 || i >= (int)(sizeof(kNuNets) / sizeof(kNuNets[0]))) { if (cap) ssid[0] = 0; return; }
+  strncpy(ssid, kNuNets[i].n, cap - 1); ssid[cap - 1] = 0;
+  if (rssi) *rssi = kNuNets[i].r;
+  if (secure) *secure = kNuNets[i].s;
+}
+void nuScanEnd() { gNuScanN = NU_SCAN_NONE; }
+void nuHostScan(int shown) { gNuScanShow = shown; }
+void nuCheck() {
+  if (!gNuSsid[0]) { gNu.error = NUE_NO_CREDS; gNu.state = NU_ERROR; return; }
+  const char *newer = getenv("TP_NET_NEWER");
+  if (newer && *newer) { strncpy(gNu.version, newer, 15); gNu.bytes = 2455536; gNu.state = NU_AVAILABLE; }
+  else gNu.state = NU_UP_TO_DATE;
+}
+void nuInstall() {
+  if (gNu.state == NU_AVAILABLE) { gNu.done = gNu.total = gNu.bytes; gNu.state = NU_DONE; }
+}
+// for the screens and tests: put the page in any state
+void nuHostSet(NuState st, NuError err, uint32_t done, uint32_t total, const char *ver, uint32_t bytes, bool busy) {
+  gNu.state = st; gNu.error = err; gNu.done = done; gNu.total = total; gNu.bytes = bytes; gNuBusy = busy;
+  strncpy(gNu.version, ver ? ver : "", 15);
+}
+void nuHostBattery(int pct) { gNuPct = pct; }
 // audio is silent here, but the sketch calls these, so they have to exist
 #ifndef TAMA_REAL_AUDIO
 static uint8_t g_emuVol = 7, g_emuMusic = 0;

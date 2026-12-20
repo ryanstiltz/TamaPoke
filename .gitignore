@@ -58,3 +58,7 @@ tools/.cache/
 packart.bin
 **/packart.bin
 room-pack/
+
+# over-the-air updates: the signing key never lives here, and a release folder is build output
+*.pem
+release/

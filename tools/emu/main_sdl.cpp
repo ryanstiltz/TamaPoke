@@ -192,6 +192,7 @@ extern Arduino_Canvas *gfx;
 extern Pet pet;
 extern bool cardOpen, galleryOpen, clockOpen, kbOpen, menuOpen, partyOpen, partyPick, trainOpen, movePickOpen;
 extern bool evoPickOpen;
+#include "../../netupdate.h"
 extern uint8_t cardPage;
 
 #define PANEL 466
@@ -566,6 +567,32 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     extern uint8_t clockPage; void clock24Set(bool);
     clock24Set(strcmp(screen, "clockset12") != 0);
     clockOpen = true; clockPage = 4;
+  }
+  // fork: Settings > UPDATES in each state, and the Wi-Fi keyboard (run with TP_NET_SSID=HomeNet for a name set)
+  else if (!strncmp(screen, "updates", 7) || !strncmp(screen, "wifikb", 6)) {
+    extern uint8_t clockPage, kbPage; extern uint8_t kbTarget; extern char textBuf[64]; extern uint8_t textLen;
+    void nuHostSet(NuState, NuError, uint32_t, uint32_t, const char *, uint32_t, bool);
+    void openWifiEntry();
+    clockOpen = true; clockPage = 5;
+    const char *w = screen + 7;
+    if (!strncmp(screen, "wifikb", 6)) {
+      openWifiEntry();
+      if (!strcmp(screen, "wifikb2")) { kbTarget = 3; kbPage = 2; strcpy(textBuf, "Tr0ub4dor&3-long-pass"); textLen = strlen(textBuf); }
+      else if (!strcmp(screen, "wifikb")) { strcpy(textBuf, "HomeNet"); textLen = 7; }
+    }
+    else if (!strcmp(w, "_pick") || !strcmp(w, "_picking") || !strcmp(w, "_pick2") || !strcmp(w, "_none")) {   // the networks in range
+      extern uint8_t updPickPage; void openWifiPicker(); void nuHostScan(int);
+      nuHostScan(!strcmp(w, "_picking") ? NU_SCAN_RUNNING : !strcmp(w, "_none") ? 0 : 6);
+      openWifiPicker();
+      if (!strcmp(w, "_pick2")) updPickPage = 1;
+    }
+    else if (!strcmp(w, "_avail"))  nuHostSet(NU_AVAILABLE, NUE_NONE, 0, 0, "5.3.0", 2455536, false);
+    else if (!strcmp(w, "_busy"))   nuHostSet(NU_CONNECTING, NUE_NONE, 0, 0, "", 0, true);
+    else if (!strcmp(w, "_down"))   nuHostSet(NU_DOWNLOADING, NUE_NONE, 1400000, 2455536, "5.3.0", 2455536, true);
+    else if (!strcmp(w, "_done"))   nuHostSet(NU_DONE, NUE_NONE, 2455536, 2455536, "5.3.0", 2455536, false);
+    else if (!strcmp(w, "_uptodate")) nuHostSet(NU_UP_TO_DATE, NUE_NONE, 0, 0, "", 0, false);
+    else if (!strcmp(w, "_err"))    nuHostSet(NU_ERROR, NUE_BAD_SIG, 0, 0, "", 0, false);
+    else if (!strcmp(w, "_pass"))   nuHostSet(NU_ERROR, NUE_BAD_PASS, 0, 0, "", 0, false);
   }
   else if (!strcmp(screen, "clock12")) {
     extern uint8_t clockPage; void openClock(); void clock24Set(bool);
