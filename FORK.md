@@ -428,8 +428,39 @@ eperdeme; features live on their own branches and are merged in from there.
     party each day (TODAY marks it). A pin follows its creature through
     party moves and the box, and waits while it is out of the party. Saved
     in `roomPin`.
-  - Later: music (a record player), and visiting a friend's room over the
-    link.
+  - Later: music (a record player).
+- **Friends nearby** (2026-12-19; `meet.h`/`meet.cpp` the protocol, `meetnow.cpp` the
+  ESP-NOW half, the screen in `TamaPoke.ino`): the ROOM stop's third section, after the
+  Mart (`< MART`). Nothing is hosted anywhere and nothing leaves the room: two boards that
+  both have the page open hear each other's once-a-second beacon (trainer picture, name,
+  the creature looked after, level, the day's guests) and the page lists who is near.
+  - **Adding**: ADD FRIEND lists the trainers near; a tap asks, the other player gets a
+    YES / NO that takes the whole screen. A yes gives both boards the same secret token
+    (each contributes half; both can be asked again and give the same answer, so a lost
+    frame costs time, not correctness). A board that lost its list but is still on the
+    other's is re-added without a question. Twelve friends at most.
+  - **A friend's card**: their trainer picture, creature and level, HERE or NOT HERE (heard
+    within the last few seconds), VISIT ROOM, BATTLE and REMOVE (asks first).
+  - **Visiting** shows their room, snapshot-style, read-only: they send the room (a few
+    bytes per piece) when asked, and it is drawn with their creature and their two guests
+    in it, none of ours; pieces from a theme pack the visitor lacks are shadows. Back
+    leaves; our own room is never touched (`room()` is theirs only while visiting, every
+    edit goes to `roomOwn()`). A stranger, someone who removed us, or someone whose VISITS
+    switch is off gets nothing.
+  - **Battle**: BATTLE asks; a yes from both sides lands both players on the LAN squad
+    picker, the one who asked hosting. This is the existing `link.cpp`/`linknow.cpp` fight
+    and it has the same standing: UNTESTED ON TWO BOARDS (see HANDOVER.md).
+  - **Privacy**: the list, this board's random id (made once, not tied to the save) and the
+    VISITS / BATTLES switches (both on by default, on the page itself) live in NVS
+    namespace `tpfriend`. Moving a save to another board means adding friends again.
+    The radio is on only while the page is open, goes off the moment it is left, and the
+    page returns to the pet by itself after three idle minutes. Names a stranger sends are
+    reduced to printable ASCII, species and levels are range-checked, and a room that is
+    malformed is refused or has its bad pieces dropped.
+  - Tests: `meet_test` (two boards over a fake radio, including one that loses every third
+    frame, a board that never answers, the refusals, 40,000 random frames), `friends_test`
+    (the real screen, driven by taps, against a pretend neighbour in `host_impl.cpp`;
+    `g_meetNb` picks what she does with a request). The radio itself needs two boards.
 - **The standby clock** (`standby.h`; the idea is botero50's TamaPoke
   "funpack", MIT, this is our own code)
   - Plugged in (USB) and untouched for 90 seconds on the home screen, the pet

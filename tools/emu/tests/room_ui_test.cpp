@@ -74,8 +74,8 @@ int main() {
   onSwipe(-1);   // from the pet, the next stop right
   render();
   ck(!strcmp(SCREEN_NAME[uiCurrentScreen()], "room"), "the room is a screen of its own");
-  ck(uiTileIndex() == 4 && uiGroupSections() == 2 && uiGroupSection() == 0,
-     "its own stop, right of the pet, shared with the Mart (fork)");
+  ck(uiTileIndex() == 4 && uiGroupSections() == 3 && uiGroupSection() == 0,
+     "its own stop, right of the pet, shared with the Mart and the friends (fork)");
   {
     uint16_t *fb = gfx->getFramebuffer();
     // the far left of row 2, inside the glass but past the usable tiles, is still floor

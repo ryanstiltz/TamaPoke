@@ -99,6 +99,14 @@ class Party;
 void dollsMigrate(Pet &pet, const Party &party);
 void roomClearAll();              // tests, and the game reset
 const Room &room();
+// fork: a friend's room, drawn read-only in place of the player's (see meet.h). nullptr ends it.
+void roomVisitSet(const Room *r);
+bool roomVisiting();
+const Room &roomOwn();           // the player's own room, even while a friend's is shown
+// A room as it travels (7 + 4n bytes), and back, VALIDATED: false if it cannot be a room.
+size_t roomToBytes(const Room &r, uint8_t *out);
+bool roomFromBytes(const uint8_t *b, size_t len, Room *out);
+#define ROOM_WIRE_MAX (7 + 4 * ROOM_MAX)
 uint32_t roomRevision();          // changes whenever the room does (the screen's cache)
 
 uint8_t furnOwned(uint16_t kind);   // a doll: 1 if a farewell earned it

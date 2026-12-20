@@ -378,6 +378,12 @@ authenticated `gh`.
 
 - **LAN on two boards.** `linknow.cpp` has never executed. Treat the first
   session as debugging; `linkNowStats()` exists for it.
+- **Friends on two boards.** `meetnow.cpp` (the ESP-NOW half of the friends page) has
+  never executed either, and a friend's battle goes through `linknow.cpp`, so test them in
+  this order: friends page on both boards (does each list the other within a few seconds?
+  `meetNowStats()` and the serial lines `ESP-NOW (amigos) ...` say what the radio did), add,
+  visit, then BATTLE. The protocol itself (`meet.cpp`) is tested on the desktop, lossy
+  radio included.
 - **Battle background provenance** in `CREDITS.md` — the last licensing loose end
   before this goes public.
 - **Audio by ear.** Nobody has judged the battle loop, the six cues, or whether

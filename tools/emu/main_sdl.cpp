@@ -14,6 +14,7 @@
 #include "room.h"
 #include "challenge.h"
 #include "mart.h"
+#include "meet.h"
 #include "trainers.h"
 #include "deadline.h"
 #include "i18n.h"
@@ -299,6 +300,28 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   else if (!strcmp(screen, "roombanner")) {   // fork: the furniture banner on the main screen
     extern void roomRewardTick(); pet.newMedal = 0;
     roomClearAll(); roomRewardTick();
+  }
+  else if (!strncmp(screen, "friends", 7)) {   // fork: friends nearby: friends_empty, friends_list, friends_add, friends_card, friends_visit, friends_ask, friends_battle, friends_remove
+    extern bool friendsOpen, roomOpen, martOpen; extern uint8_t friendsView; void friendsTap(int16_t, int16_t); void uiTileGo(int);
+    extern int g_meetNb; extern Meet &hostMeetNb(); extern void emuAdvanceMs(uint32_t);
+    auto spin = [&](int ms) { for (int i = 0; i < ms / 100; i++) { emuAdvanceMs(100); loop(); } };
+    pet.renameTrainer("RYAN");
+    uiTileGo(4);
+    friendsOpen = true; roomOpen = false; martOpen = false;
+    const char *w = screen + 7;
+    if (!strcmp(w, "_ask") || !strcmp(w, "_battle")) g_meetNb = 3;   // MISTY waits for the player's answer
+    spin(2500);
+    if (strcmp(w, "_empty") && strcmp(w, "_ask") && strcmp(w, "_battle")) {   // add MISTY the way a player would
+      friendsTap(233, 322);                       // ADD
+      spin(300);
+      friendsTap(200, 115);                       // the first trainer near
+      spin(1500);
+      if (!strcmp(w, "_add")) { friendsTap(233, 322); spin(100); }   // and the add page again, with nobody left to add
+      if (!strcmp(w, "_card") || !strcmp(w, "_visit") || !strcmp(w, "_remove")) { friendsTap(200, 115); spin(300); }
+      if (!strcmp(w, "_visit")) { friendsTap(233, 248); spin(1500); }
+      if (!strcmp(w, "_remove")) { friendsTap(233, 348); spin(200); }
+    }
+    if (!strcmp(w, "_ask")) { Meet &nb = hostMeetNb(); const int i = nb.nearIndexOf(meetSelfId()); if (i >= 0) nb.askToBeFriends((uint8_t)i, millis()); spin(600); }
   }
   else if (!strncmp(screen, "mart", 4)) {   // fork: the Poke Mart: mart, martpay, martconfirm, martsold
     extern bool martOpen, roomOpen; extern int8_t martSlot; void martTap(int16_t, int16_t); void uiTileGo(int);

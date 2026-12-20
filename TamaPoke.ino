@@ -44,6 +44,7 @@
 #include "challenge.h"   // fork: the weekly gym challenge (vunguyen2712, MIT)
 #include "room.h"        // fork: the trainer's room
 #include "mart.h"        // fork: the Poke Mart
+#include "meetnow.h"    // fork: friends nearby (meet.h is the protocol)
 #include "mart_art.h"    // fork: its clerk
 #include "roomart.h"     // fork: its pictures, from the SD card
 #include "room_draw.h"   // fork: its drawing types
@@ -531,7 +532,7 @@ enum : uint8_t {
   SCR_STARTER = 0, SCR_REGION, SCR_GALLERY, SCR_DEXPICK, SCR_MOVEPICK, SCR_BOX,
   SCR_PARTY, SCR_KEYBOARD, SCR_CARD, SCR_PLAYER, SCR_CLOCK, SCR_GYM, SCR_GYMPICK,
   SCR_EXPLORE, SCR_LAN, SCR_PICK, SCR_BATTLE, SCR_WIN, SCR_LEARN, SCR_TRAIN, SCR_MENU,
-  SCR_BAGSCR, SCR_GAME, SCR_JUKEBOX, SCR_MAIN, SCR_TRANSFER, SCR_MEDALS, SCR_EVOPICK, SCR_ADVENTURE, SCR_TOWER, SCR_CHAL, SCR_ROOM, SCR_MART, SCR_COUNT
+  SCR_BAGSCR, SCR_GAME, SCR_JUKEBOX, SCR_MAIN, SCR_TRANSFER, SCR_MEDALS, SCR_EVOPICK, SCR_ADVENTURE, SCR_TOWER, SCR_CHAL, SCR_ROOM, SCR_MART, SCR_FRIENDS, SCR_COUNT
 };
 extern const char *const SCREEN_NAME[SCR_COUNT];   // const is internal linkage in C++
 
@@ -683,7 +684,7 @@ const char *const SCREEN_NAME[SCR_COUNT] = {
   "starter", "region", "gallery", "dexpick", "movepick", "box",
   "party", "keyboard", "card", "player", "clock", "gym", "gympick",
   "explore", "lan", "pick", "battle", "win", "learn", "train", "menu",
-  "bag", "minigame", "jukebox", "main", "transfer", "medals", "evopick", "adventure", "tower", "challenge", "room", "mart"
+  "bag", "minigame", "jukebox", "main", "transfer", "medals", "evopick", "adventure", "tower", "challenge", "room", "mart", "friends"
 };
 
 // Badge art for a region, or nullptr when that region has none yet.
@@ -1023,6 +1024,18 @@ bool roomOpen = false;   // fork: the trainer's room, the TRAINER stop's last se
 bool martOpen = false;   // fork: the Poke Mart, the room's neighbour
 int8_t martSlot = -1;    // fork: the Mart offer being paid for; -1: the offers
 uint8_t martPage = 0;    // fork: and the page of its rows
+bool friendsOpen = false;   // fork: friends nearby, the room stop's third section
+enum : uint8_t { FV_LIST, FV_ADD, FV_CARD, FV_VISIT };
+uint8_t friendsView = FV_LIST;   // the list; adding someone; a friend's card; visiting their room
+void friendsClose();
+void renderFriends();
+void friendsTap(int16_t x, int16_t y);
+void friendsBack();
+bool gMeetAskUp();
+const MeetProfile &friendsVisitProfile();
+void friendsTick(uint32_t now);
+void roomVisitCastSet(uint8_t n, const int16_t *dex, const uint8_t *shiny);
+void drawAvatar(uint8_t which, int x, int y, int s);
 uint8_t advPage = 0;          // 0 plan (or the trip), 1 journal
 #define ADV_PAGES 2
 uint8_t advPickSite = 0;
@@ -1834,6 +1847,7 @@ void setup() {
 
   nuInit(FW_VERSION, batPercent, batCharging);   // fork: the radio stays off until the player asks
   nameAskLoad();
+  meetStoreLoad();   // fork: the friends list and this board's id
   lastInteract = millis();
 }
 
@@ -1900,6 +1914,7 @@ void loop() {
       sfxPlay(SFX_TAP);
     }
   }
+  friendsTick(now);   // fork: the radio of the friends page, only while it is open
   {
     const bool onUpdates = clockOpen && clockPage == 5;
     if (updPick && !onUpdates) { updPick = false; nuScanEnd(); }   // left the page: the scan's radio goes off
@@ -2830,6 +2845,7 @@ void onSwipeV(int dir) {
   if (advOpen) { if (back) uiTileGo(TILE_PET); return; }
   if (towerOpen) { if (back) { towerLeave(); sfxPlay(SFX_TAP); } return; }   // fork: back to the gyms
   if (chalOpen) { if (back) uiTileGo(TILE_PET); return; }   // fork
+  if (friendsOpen) { if (back) friendsBack(); return; }     // fork
   if (martOpen) { if (back) martBack(); return; }           // fork
   if (roomOpen) {   // fork: down closes the picker first, then leaves
     if (back) {
@@ -3381,6 +3397,7 @@ void onTap(int16_t x, int16_t y) {
   }
   if (roomOpen && (roomPick || roomEdit)) { roomTap(x, y); return; }   // fork: over the tabs
   if (martOpen && martSlot >= 0) { martTap(x, y); return; }            // fork: paying
+  if (friendsOpen && (friendsView != FV_LIST || gMeetAskUp())) { friendsTap(x, y); return; }   // fork: a deeper view, or a question
   if (uiSectionTap(x, y)) return;   // fork: a grouped stop's neighbour tab
   if (advOpen) {
     advTap(x, y);
@@ -3388,6 +3405,7 @@ void onTap(int16_t x, int16_t y) {
   }
   if (towerOpen) { towerTap(x, y); return; }   // fork
   if (chalOpen) { chalTap(x, y); return; }     // fork
+  if (friendsOpen) { friendsTap(x, y); return; }   // fork
   if (martOpen) { martTap(x, y); return; }     // fork
   if (roomOpen) { roomTap(x, y); return; }     // fork
   if (exploreOpen) {
@@ -5469,6 +5487,7 @@ uint8_t uiCurrentScreen() {
   if (advOpen) return SCR_ADVENTURE;
   if (towerOpen) return SCR_TOWER;   // fork
   if (chalOpen) return SCR_CHAL;     // fork
+  if (friendsOpen) return SCR_FRIENDS;   // fork
   if (martOpen) return SCR_MART;     // fork
   if (roomOpen) return SCR_ROOM;     // fork
   if (gymOpen) return gymPick ? SCR_GYMPICK : SCR_GYM;
@@ -5535,7 +5554,8 @@ static const TileGroup TILE_GROUP[] = {
   // then going looking for a wild creature, then the weekly challenge.
   { 3, { { SCR_GYM, 0, 1, S_BATTLE }, { SCR_EXPLORE, 0, 1, S_EXPLORE }, { SCR_CHAL, 0, 1, S_WEEKLY } } },
   // fork (2026-12-15): the Poke Mart beside the room, where furniture comes from
-  { 2, { { SCR_ROOM, 0, 1, S_ROOM }, { SCR_MART, 0, 1, S_MART } } },
+  // fork (2026-12-19): and the friends nearby, after the Mart
+  { 3, { { SCR_ROOM, 0, 1, S_ROOM }, { SCR_MART, 0, 1, S_MART }, { SCR_FRIENDS, 0, 1, S_FRIENDS } } },
 };
 static_assert(MEDALS_PAGES == 3 && ADV_PAGES == 2, "TILE_GROUP names each of these pages");
 #define TILE_GROUPS (int)(sizeof(TILE_GROUP) / sizeof(TILE_GROUP[0]))
@@ -5546,7 +5566,7 @@ static bool tileGroupPaused() {
   // a gym ladder is a level deeper than the chooser: it has its own paging, and
   // its bottom row is LAN BATTLE and TOWER, so the tabs and the rim leave it be
   return (roomOpen && (roomEdit || roomPick || roomFriends)) || (martOpen && martSlot >= 0) ||
-         (gymOpen && !gymPick);
+         (friendsOpen && friendsView != FV_LIST) || (gymOpen && !gymPick);
 }
 // The gym chooser and the gym ladder are one section of the Battle stop.
 static inline uint8_t tileScr(uint8_t scr) { return scr == SCR_GYMPICK ? (uint8_t)SCR_GYM : scr; }
@@ -5597,6 +5617,7 @@ static void tileGroupGo(int g, int pos) {
     playerOpen = medalsOpen = exploreOpen = advOpen = towerOpen = chalOpen = roomOpen = gymOpen = false;
     roomEdit = roomPick = roomFriends = false; roomSel = -1;
     martOpen = false; martSlot = -1;
+    friendsClose();
     switch (s.scr) {
       case SCR_GYM: gymOpen = true; gymPick = true; gymPage = 0; rpickPage = 0; break;   // fork: the chooser
       case SCR_PLAYER: playerOpen = true; playerPage = pg; break;
@@ -5609,6 +5630,7 @@ static void tileGroupGo(int g, int pos) {
       case SCR_CHAL: chalOpen = true; break;     // fork
       case SCR_ROOM: roomOpen = true; break;     // fork
       case SCR_MART: martOpen = true; break;     // fork
+      case SCR_FRIENDS: friendsOpen = true; break;   // fork
       default: break;
     }
     return;
@@ -5639,6 +5661,7 @@ void uiTileGo(int i) {
   towerOpen = chalOpen = roomOpen = false;
   roomEdit = roomPick = roomFriends = false; roomSel = -1;
   martOpen = false; martSlot = -1;   // fork
+  friendsClose();                    // fork: its radio goes off with it
   bagOpen = false; bagInfo = ITEM_NONE; bagGive = ITEM_NONE;
   boxOpen = false;
   boxJumpOpen = false;
@@ -5845,7 +5868,7 @@ static int secTabY() {          // the centre of the back row, per screen
     case SCR_EXPLORE: return EXPLORE_BACK_Y + BACK_PILL_H / 2;
     case SCR_ADVENTURE: return ADV_BACK_Y + BACK_PILL_H / 2;
     case SCR_TOWER: case SCR_CHAL: return 406 + BACK_PILL_H / 2;   // TW_BACK_Y, CH_BACK_Y
-    case SCR_ROOM: case SCR_MART: return 406 + BACK_PILL_H / 2;    // fork: RM_BACK_Y
+    case SCR_ROOM: case SCR_MART: case SCR_FRIENDS: return 406 + BACK_PILL_H / 2;    // fork: RM_BACK_Y
     default: return 400;        // the trainer card's and medals' own "tap: back"
   }
 }
@@ -7451,7 +7474,7 @@ static void drawPiece(const RoomDst &d, int i) {
   roomBox(i, &x, &y, &w, &h);
   if (furnIsDoll(it.kind)) { drawDoll(d, furnDollDex(it.kind), x, y + h); return; }
   if (!furnDecorOn(it.kind)) {   // fork: its theme's file is not on the card: still kept, still in its place
-    if (roomEdit) dstDarken(d, x, y, w, h, 200);   // a shadow where it stands, so a gap in the room is understood
+    if (roomEdit || roomVisiting()) dstDarken(d, x, y, w, h, 200);   // a shadow where it stands, so a gap in the room is understood
     return;
   }
   const FurnEntry &e = FURN_ENTRY[it.kind];
@@ -7498,6 +7521,17 @@ static uint8_t roomPmdShiny[ROOM_GUESTS];
 static RoomActor roomActors[ROOM_ACTORS];
 static uint8_t roomActorN = 0;
 static bool roomActorsBuilt = false;
+// fork: a friend's room, visited (room.h's roomVisitSet): its creatures are not ours, so they
+// have sprites of their own, loaded only while the visit lasts. who is -2, pm 100 + n.
+static PmdMon visitPmd[ROOM_ACTORS];
+static int16_t gVisitDex[ROOM_ACTORS];
+static uint8_t gVisitShiny[ROOM_ACTORS];
+static uint8_t gVisitN = 0;
+void roomVisitCastSet(uint8_t n, const int16_t *dex, const uint8_t *shiny) {
+  gVisitN = n > ROOM_ACTORS ? ROOM_ACTORS : n;
+  for (uint8_t i = 0; i < gVisitN; i++) { gVisitDex[i] = dex[i]; gVisitShiny[i] = shiny[i]; }
+  roomActorsBuilt = false;   // the next sync rebuilds who is home
+}
 static uint32_t roomActorRev = 0;
 static uint32_t roomClock = 0, roomClockMs = 0;   // the room's own clock: it stops while you are away
 
@@ -7645,7 +7679,7 @@ static void roomActorPlace(RoomActor &a, int self) {
   a.y = roomFootY(a.ty);
 }
 
-static PmdMon *roomActorPmd(const RoomActor &a) { return a.pm < 0 ? &pmd : &roomPmd[a.pm]; }
+static PmdMon *roomActorPmd(const RoomActor &a) { return a.pm < 0 ? &pmd : a.pm >= 100 ? &visitPmd[a.pm - 100] : &roomPmd[a.pm]; }
 static uint8_t roomFlairAct(const RoomActor &a) {
   static const uint8_t ACTS[] = { PMD_POSE, PMD_HOP, PMD_NOD };
   const PmdMon *m = roomActorPmd(a);
@@ -7711,10 +7745,10 @@ static bool roomActorGetUp(RoomActor &a, int self) {
 // Sleepy at night (and the creature you look after when it is asleep or worn
 // out): off to bed, or a nap where it stands if no bed is free.
 static bool roomActorSleepy(const RoomActor &a) {
-  return gNight || (a.who < 0 && (pet.sleeping || pet.energy < 15));
+  return gNight || (a.who == -1 && (pet.sleeping || pet.energy < 15));
 }
 static void roomActorThink(RoomActor &a, int self) {
-  if (a.who < 0 && pet.isEgg()) { a.mode = RA_IDLE; return; }   // an egg stays put
+  if (a.who == -1 && pet.isEgg()) { a.mode = RA_IDLE; return; }   // an egg stays put
   const bool sleepy = roomActorSleepy(a);
   if (a.mode == RA_SLEEP) {
     if (!sleepy) roomActorGetUp(a, self);
@@ -7789,17 +7823,23 @@ static void roomActorsSync() {
   int8_t want[ROOM_ACTORS];
   uint32_t wprint[ROOM_ACTORS];
   uint8_t n = 0;
-  if (!pet.advActive(advNow())) { want[n] = -1; wprint[n++] = 0; }
+  const bool visiting = roomVisiting();
+  if (visiting) {   // a friend's creatures: who they look after and the guests they have today
+    for (uint8_t i = 0; i < gVisitN; i++) {
+      want[n] = -2;
+      wprint[n++] = (uint32_t)(uint16_t)gVisitDex[i] | ((uint32_t)gVisitShiny[i] << 16) | ((uint32_t)(i + 1) << 20);
+    }
+  } else if (!pet.advActive(advNow())) { want[n] = -1; wprint[n++] = 0; }
   uint8_t g[ROOM_GUESTS];
-  const uint8_t k = roomGuests(party.slots, PARTY_SLOTS, roomDay(), g);
+  const uint8_t k = visiting ? 0 : roomGuests(party.slots, PARTY_SLOTS, roomDay(), g);
   for (uint8_t i = 0; i < k; i++) { want[n] = (int8_t)g[i]; wprint[n++] = partyPrint(party.slots[g[i]]); }
   bool same = roomActorsBuilt && n == roomActorN;
   for (uint8_t i = 0; same && i < n; i++)
     same = roomActors[i].who == want[i] && roomActors[i].print == wprint[i] &&
-           (want[i] >= 0 || roomActors[i].dex == pet.speciesId);
+           (want[i] != -1 || roomActors[i].dex == pet.speciesId);
   if (!same) {
     roomActorN = 0;
-    int pm = 0;
+    int pm = 0, vi = 0;
     for (uint8_t i = 0; i < n; i++) {
       RoomActor &a = roomActors[roomActorN];
       memset(&a, 0, sizeof(a));
@@ -7807,7 +7847,13 @@ static void roomActorsSync() {
       a.print = wprint[i];
       a.seat = -1;
       a.tx = -1;
-      if (want[i] < 0) { a.pm = -1; a.dex = pet.speciesId; a.shiny = pet.shiny; }
+      if (want[i] == -2) {   // a visited creature
+        a.pm = (int8_t)(100 + vi);
+        a.dex = gVisitDex[vi];
+        a.shiny = gVisitShiny[vi];
+        if (!visitPmd[vi].loaded || visitPmd[vi].dex != a.dex) visitPmd[vi].load(a.dex, a.shiny);
+        vi++;
+      } else if (want[i] < 0) { a.pm = -1; a.dex = pet.speciesId; a.shiny = pet.shiny; }
       else {
         const PartyMon &m = party.slots[want[i]];
         a.pm = (int8_t)pm;
@@ -7825,6 +7871,7 @@ static void roomActorsSync() {
       roomActorPlace(a, roomActorN - 1);
     }
     for (; pm < ROOM_GUESTS; pm++) roomPmd[pm].unload();
+    for (; vi < ROOM_ACTORS; vi++) visitPmd[vi].unload();
     roomActorsBuilt = true;
     roomActorRev = roomRevision();
   }
@@ -7885,12 +7932,12 @@ static void roomActorDraw(const RoomActor &a, const RoomDst &d) {
   }
   if (roomActorOnFloor(a) || a.mode == RA_OFF) dstDarken(d, (int)a.x - 8, (int)a.y - 1, 16, 3, 205);
   const int sx = (int)lroundf(a.x * 2), sy = (int)lroundf(a.y * 2) + 2;
-  if (a.who < 0) {
+  if (a.who == -1) {
     if (!pmd.has(act) && (act == PMD_WALKL || act == PMD_WALKR)) act = act == PMD_WALKL ? PMD_WALKR : PMD_WALKL;
     drawGamePet(sx, sy, act, 2);
     return;
   }
-  PmdMon &m = roomPmd[a.pm];
+  PmdMon &m = *roomActorPmd(a);
   if (m.loaded) {
     if (!m.has(act)) {
       if (act == PMD_WALKL && m.has(PMD_WALKR)) act = PMD_WALKR;
@@ -8194,8 +8241,8 @@ void renderRoom() {
     gfx->flush();
     return;
   }
-  gNight = pet.sleeping || sceneHour() < 6 || sceneHour() >= 20;
-  const int8_t ckey = (int8_t)((gNight ? 1 : 0) | (roomEdit ? 2 : 0));   // fork: decorating also shows a missing theme's gaps
+  gNight = (!roomVisiting() && pet.sleeping) || sceneHour() < 6 || sceneHour() >= 20;
+  const int8_t ckey = (int8_t)((gNight ? 1 : 0) | (roomEdit ? 2 : 0) | (roomVisiting() ? 4 : 0));   // fork: decorating also shows a missing theme's gaps
   if (!roomCanvas || roomCanvasRev != roomRevision() || roomCanvasKey != ckey) {
     roomCompose();
     roomCanvasRev = roomRevision();
@@ -8256,6 +8303,16 @@ void renderRoom() {
       roomPill(CX - RM_B2_W - RM_B2_GAP / 2, RM_BTN_Y, RM_B2_W, T(S_ROOM_FRIENDS), false);
       roomPill(CX + RM_B2_GAP / 2, RM_BTN_Y, RM_B2_W, T(S_ROOM_DONE), true);
     }
+  } else if (roomVisiting()) {   // a friend's room: whose it is, and the way back
+    const MeetProfile &vp = friendsVisitProfile();
+    char t[40];
+    snprintf(t, sizeof(t), T(S_FR_ROOM_OF), vp.name);
+    const int w = uiTextWidth(UIT_SMALL, t) + 56;
+    advCard(CX - w / 2, 34, w, 34, UI_WHITE, UI_INK);
+    drawAvatar(vp.avatar, CX - w / 2 + 6, 42, 1);
+    uiDrawTextCenter(CX + 10, 34, 34, w - 40, UIT_SMALL, UIT_MICRO, t, UI_INK);
+    uiDrawBackPill(RM_BACK_Y);
+    uiChrome();
   } else {
     if (pet.advActive(advNow())) {   // out on a trip: say so, and when it is back
       char b[32];
@@ -8462,6 +8519,431 @@ void roomTap(int16_t x, int16_t y) {
   roomPick = true;
   sfxPlay(SFX_TAP);
 }
+
+// ===========================================================================
+// Fork: friends nearby (meet.h, meetnow.cpp). The ROOM stop's third section, after the
+// Mart. Two boards that both have this page open find each other over the radio, add each
+// other as friends (each player answers yes or no), and from then on can show each other
+// a room or ask for a battle. What is shown of a friend is their trainer picture and name
+// and the creature they are looking after. The radio is on only while this page is open,
+// and it asks for nothing but what the player taps.
+#define FR_ROW_Y 92
+#define FR_ROW_H 46
+#define FR_ROW_STEP 50
+#define FR_X 70
+#define FR_W 326
+#define FR_PER_PAGE 4
+#define FR_CTL_Y 300
+#define FR_CHIP_Y 352
+#define FR_IDLE_MS 180000UL
+static Meet gMeetLive;
+static bool gMeetRadio = false;       // the radio is up for this page
+static bool gMeetFail = false;        // it would not start; try again on the next visit
+static int8_t friendsSel = -1;        // the friend whose card is open
+uint8_t friendsPage = 0;
+static bool friendsConfirm = false;   // REMOVE asks first
+static bool friendsAskSeen = false;
+static char friendsMsg[48];
+static uint32_t friendsMsgUntil = 0;
+static uint8_t friendsMsgView = 0;   // a message belongs to the view it was said in
+
+static void friendsSay(const char *s, uint32_t ms = 2200) {
+  snprintf(friendsMsg, sizeof(friendsMsg), "%s", s);
+  friendsMsgUntil = deadlineIn(ms);
+  friendsMsgView = friendsView;
+  lastRender = 0;
+}
+static uint8_t friendsPages() { const uint8_t n = meetFriendCount(); return n ? (uint8_t)((n + FR_PER_PAGE - 1) / FR_PER_PAGE) : 1; }
+
+// what we tell the others: the trainer picture and name, the creature looked after, today's guests
+static void friendsProfile(MeetProfile *p) {
+  memset(p, 0, sizeof(*p));
+  snprintf(p->name, sizeof(p->name), "%.12s", pet.trainerName[0] ? pet.trainerName : T(S_TRAINER));
+  p->avatar = pet.avatar;
+  p->dex = pet.isEgg() ? 0 : (int16_t)pet.speciesId;
+  p->shiny = pet.shiny ? 1 : 0;
+  p->level = (uint8_t)(pet.level() < 1 ? 1 : pet.level());
+  uint8_t g[ROOM_GUESTS];
+  const uint8_t k = roomGuests(party.slots, PARTY_SLOTS, roomDay(), g);
+  for (uint8_t i = 0; i < k && i < 2; i++) {
+    p->guest[i] = party.slots[g[i]].dex;
+    if (party.slots[g[i]].shiny) p->guestShiny |= (uint8_t)(1 << i);
+  }
+}
+static uint8_t friendsFlagsLoad() {
+  Preferences p;
+  uint8_t v = MF_VISITS | MF_BATTLES;
+  if (p.begin("tpfriend", true)) { v = p.getUChar("fl", v) & (MF_VISITS | MF_BATTLES); p.end(); }
+  return v;
+}
+static void friendsFlagsSave(uint8_t v) {
+  Preferences p;
+  if (p.begin("tpfriend", false)) { p.putUChar("fl", v); p.end(); }
+}
+
+static void friendsRadioOn() {
+  gMeetLive.st = &meetStoreDefault();
+  friendsProfile(&gMeetLive.me);
+  gMeetLive.flags = friendsFlagsLoad();
+  if (!meetNowBegin(&gMeetLive)) { gMeetFail = true; return; }
+  gMeetLive.begin();
+  gMeetRadio = true;
+  friendsAskSeen = false;
+}
+static void friendsRadioOff() {
+  if (!gMeetRadio) return;
+  gMeetLive.end();
+  meetNowEnd();
+  gMeetRadio = false;
+}
+void friendsClose() {
+  friendsRadioOff();
+  if (roomVisiting()) { roomVisitSet(nullptr); roomVisitCastSet(0, nullptr, nullptr); }
+  friendsOpen = false;
+  friendsView = FV_LIST;
+  friendsSel = -1;
+  friendsConfirm = false;
+  gMeetFail = false;
+}
+void lanGoPick(bool host);
+
+static void friendsEnterVisit() {
+  const MeetProfile &p = gMeetLive.visitProfile;
+  int16_t dex[3]; uint8_t sh[3]; uint8_t n = 0;
+  if (p.dex >= 1) { dex[n] = p.dex; sh[n++] = p.shiny; }
+  for (int i = 0; i < 2; i++) if (p.guest[i] >= 1) { dex[n] = p.guest[i]; sh[n++] = (p.guestShiny >> i) & 1; }
+  roomVisitCastSet(n, dex, sh);
+  roomVisitSet(&gMeetLive.visitRoom);
+  friendsView = FV_VISIT;
+}
+static void friendsLeaveVisit() {
+  roomVisitSet(nullptr);
+  roomVisitCastSet(0, nullptr, nullptr);
+  friendsView = FV_CARD;
+}
+
+// What the other side said to something we asked.
+static void friendsOutDone() {
+  Meet &m = gMeetLive;
+  const uint8_t kind = m.out, st = m.outState;
+  StrId say = S_FR_NOANSWER;
+  if (st == MS_DENIED) say = m.outDeny == MD_NOT_FRIENDS ? S_FR_NOT_KNOWN : m.outDeny == MD_CLOSED ? S_FR_CLOSED : S_FR_BUSY;
+  else if (st == MS_REFUSED) say = S_FR_REFUSED;
+  if (kind == MX_ADD && st == MS_DONE) {
+    friendsView = FV_LIST;
+    friendsPage = (uint8_t)((meetFriendCount() ? meetFriendCount() - 1 : 0) / FR_PER_PAGE);
+    friendsSay(T(S_FR_ADDED));
+    sfxPlay(SFX_MEDAL);
+  } else if (kind == MX_VISIT && st == MS_DONE && m.visitGot) {
+    friendsEnterVisit();
+    sfxPlay(SFX_TAP);
+  } else if (kind == MX_BATTLE && st == MS_DONE) {
+    return;   // the battle hand-off below takes over (cancelOut is its job)
+  } else {
+    friendsSay(T(say));
+    sfxPlay(SFX_DENY);
+  }
+  m.cancelOut();
+}
+
+// Both sides said yes to a battle: off to the squad picker of the LAN fight. The radio of
+// this page goes down first; the LAN pairing brings up its own.
+static void friendsToBattle() {
+  const bool host = gMeetLive.battleHost;
+  gMeetLive.battleGo = false;
+  gMeetLive.cancelOut();
+  friendsClose();
+  lan.state = LINK_OFF;
+  lanGoPick(host);
+}
+
+// Called every frame from loop(). The radio follows the page.
+void friendsTick(uint32_t now) {
+  const bool want = friendsOpen && !screenOff && !lanOpen && !pickOpen && !battleOpen;
+  if (want && !gMeetRadio && !gMeetFail) friendsRadioOn();
+  if (!want && gMeetRadio) friendsRadioOff();
+  if (!friendsOpen) { gMeetFail = false; return; }
+  if (friendsOpen && !screenOff && now - lastInteract > FR_IDLE_MS && !gMeetLive.askPending) {
+    uiTileGo(TILE_PET);   // left alone: back to the pet, and the radio goes off
+    return;
+  }
+  if (!gMeetRadio) return;
+  meetNowPoll(now);
+  gMeetLive.tick(now);
+  if (gMeetLive.askPending && !friendsAskSeen) { friendsAskSeen = true; sfxPlay(SFX_MEDAL); lastInteract = now; lastRender = 0; }
+  if (!gMeetLive.askPending) friendsAskSeen = false;
+  if (gMeetLive.out != MX_NONE && gMeetLive.outState != MS_WAITING && gMeetLive.outState != MS_IDLE) friendsOutDone();
+  if (gMeetLive.battleGo) friendsToBattle();
+}
+
+// A creature's picture in a box, its feet on the box's floor (the room's friends sheet did this
+// for its rows; now it is shared).
+static void drawDollThumb(int16_t dex, int bx, int by, int bw, int bh, int sc = 1) {
+  uint16_t *fb = gfx->getFramebuffer();
+  DollArt da;
+  if (!fb || dex < 1 || !dollArt(dex, &da)) return;
+  RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, sc, bx + bw / 2 - sc * (da.x0 + da.x1) / 2, by + bh - 2 - sc * da.y1);
+  d.cx0 = bx; d.cy0 = by; d.cx1 = bx + bw; d.cy1 = by + bh;
+  for (int rr = da.y0; rr <= da.y1; rr++)
+    for (int c = da.x0; c <= da.x1; c++) {
+      const int ki = indexedKey(da.idx[rr * da.w + c], false);
+      if (ki >= 0) dstPut(d, c, rr, (uint16_t)(da.pal[ki * 2] | (da.pal[ki * 2 + 1] << 8)));
+    }
+}
+static void friendsLine(char *o, size_t n, const MeetProfile &p) {
+  snprintf(o, n, "Lv.%u %s%s", (unsigned)p.level, p.dex >= 1 ? DEX_TBL[p.dex].name : "-", p.shiny ? " *" : "");
+}
+static const MeetNear *friendsNearOf(const uint8_t *id) {
+  const int i = gMeetLive.nearIndexOf(id);
+  return i >= 0 ? &gMeetLive.nearby[i] : nullptr;
+}
+
+// one trainer: picture, creature, name and what it is
+static void friendsRow(int y, const MeetProfile &p, const char *tag, bool here) {
+  advCard(FR_X, y, FR_W, FR_ROW_H, UI_WHITE, UI_INK);
+  drawAvatar(p.avatar, FR_X + 8, y + (FR_ROW_H - AVATAR_PX * 2) / 2, 2);
+  drawDollThumb(p.dex, FR_X + 46, y + 2, 44, FR_ROW_H - 4);
+  char b[32];
+  friendsLine(b, sizeof(b), p);
+  uiDrawTextLeft(FR_X + 98, y + 3, 20, 150, UIT_SMALL, UIT_MICRO, p.name[0] ? p.name : "?", UI_INK);
+  uiDrawTextLeft(FR_X + 98, y + 25, 16, 160, UIT_MICRO, UIT_MICRO, b, UI_INK_SOFT);
+  if (tag) uiDrawTextCenter(FR_X + FR_W - 40, y + 8, 28, 72, UIT_MICRO, UIT_MICRO, tag, here ? UI_ACCENT : UI_INK_SOFT);
+}
+static void friendsButton(int x, int y, int w, int h, const char *t, bool on, bool accent) {
+  advCard(x, y, w, h, on ? (accent ? UI_ACCENT : UI_WHITE) : UI_TRACK, on ? UI_INK : UI_INK_SOFT);
+  uiDrawTextCenter(x + w / 2, y, h, w - 10, UIT_SMALL, UIT_MICRO, t, on ? (accent ? UI_WHITE : UI_INK) : UI_INK_SOFT);
+}
+static void friendsToast() {
+  if (!deadlinePending(friendsMsgUntil) || !friendsMsg[0] || friendsMsgView != friendsView) return;
+  const int w = uiTextWidth(UIT_SMALL, friendsMsg) + 28, y = friendsView == FV_CARD ? 372 : 262;
+  advCard(CX - w / 2, y, w, 30, UI_INK, UI_INK);
+  uiDrawTextCenter(CX, y, 30, w - 12, UIT_SMALL, UIT_MICRO, friendsMsg, UI_WHITE);
+}
+static void friendsFrame(const char *title) {
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  drawTitlePill(title);
+}
+
+// someone asked us something: a yes or a no, on top of whatever is showing
+#define FR_ASK_Y 150
+static void friendsAskDraw() {
+  Meet &m = gMeetLive;
+  advCard(58, FR_ASK_Y, 350, 190, UI_WHITE, UI_INK);
+  drawAvatar(m.askP.avatar, 84, FR_ASK_Y + 18, 3);
+  drawDollThumb(m.askP.dex, 150, FR_ASK_Y + 8, 72, 66, 2);
+  char b[56];
+  snprintf(b, sizeof(b), T(m.askKind == MT_BATTLE ? S_FR_WANTS_BATTLE : S_FR_WANTS_FRIEND), m.askP.name);
+  char l[32];
+  friendsLine(l, sizeof(l), m.askP);
+  uiDrawTextLeft(232, FR_ASK_Y + 20, 20, 160, UIT_SMALL, UIT_MICRO, m.askP.name, UI_INK);
+  uiDrawTextLeft(232, FR_ASK_Y + 44, 16, 160, UIT_MICRO, UIT_MICRO, l, UI_INK_SOFT);
+  uiDrawTextCenter(CX, FR_ASK_Y + 84, 24, 320, UIT_SMALL, UIT_MICRO, b, UI_INK);
+  friendsButton(84, FR_ASK_Y + 124, 140, 48, T(S_YES), true, true);
+  friendsButton(242, FR_ASK_Y + 124, 140, 48, T(S_NO), true, false);
+}
+static bool friendsAskTap(int16_t x, int16_t y) {
+  Meet &m = gMeetLive;
+  if (!m.askPending) return false;
+  if (y >= FR_ASK_Y + 118 && y <= FR_ASK_Y + 180) {
+    bool yes = x < CX;
+    if (yes && m.askKind == MT_REQ && meetFriendIndex(m.askId) < 0 && meetFriendCount() >= MEET_FRIENDS_MAX) {
+      friendsSay(T(S_FR_FULL)); yes = false;
+    }
+    m.answer(yes, millis());
+    if (yes && m.askKind == MT_REQ) friendsPage = (uint8_t)((meetFriendCount() ? meetFriendCount() - 1 : 0) / FR_PER_PAGE);
+    sfxPlay(yes ? SFX_MEDAL : SFX_TAP);
+  }
+  lastRender = 0;
+  return true;   // the question has the whole screen until it is answered
+}
+
+static void friendsRenderList() {
+  friendsFrame(T(S_FRIENDS));
+  const uint8_t n = meetFriendCount(), pages = friendsPages();
+  if (friendsPage >= pages) friendsPage = pages - 1;
+  if (gMeetFail) uiDrawTextCenter(CX, 80, 18, 320, UIT_MICRO, UIT_MICRO, T(S_FR_RADIO), UI_INK_SOFT);
+  if (!n) {
+    uiDrawTextCenter(CX, 150, 30, 320, UIT_SMALL, UIT_MICRO, T(S_FR_NONE), UI_INK);
+    uiDrawTextCenter(CX, 190, 40, 300, UIT_MICRO, UIT_MICRO, T(S_FR_NONE_HINT), UI_INK_SOFT);
+  }
+  for (uint8_t r = 0; r < FR_PER_PAGE; r++) {
+    const uint8_t i = (uint8_t)(friendsPage * FR_PER_PAGE + r);
+    const MeetFriend *f = meetFriendAt(i);
+    if (!f) break;
+    const MeetNear *nr = gMeetRadio ? friendsNearOf(f->id) : nullptr;
+    friendsRow(FR_ROW_Y + r * FR_ROW_STEP, nr ? nr->p : f->p, T(nr ? S_FR_HERE : S_FR_AWAY), nr != nullptr);
+  }
+  const bool full = n >= MEET_FRIENDS_MAX;
+  friendsButton(CX - 70, FR_CTL_Y, 140, 44, T(S_FR_ADD), !full && gMeetRadio, true);
+  if (pages > 1) {
+    friendsButton(FR_X + 4, FR_CTL_Y, 52, 44, "<", friendsPage > 0, false);
+    friendsButton(FR_X + FR_W - 56, FR_CTL_Y, 52, 44, ">", friendsPage + 1 < pages, false);
+  }
+  const uint8_t fl = gMeetLive.flags;
+  friendsButton(FR_X + 8, FR_CHIP_Y, 150, 40, T(fl & MF_VISITS ? S_FR_VISITS_ON : S_FR_VISITS_OFF), fl & MF_VISITS, false);
+  friendsButton(FR_X + FR_W - 158, FR_CHIP_Y, 150, 40, T(fl & MF_BATTLES ? S_FR_BATTLES_ON : S_FR_BATTLES_OFF), fl & MF_BATTLES, false);
+}
+static void friendsRenderAdd() {
+  friendsFrame(T(S_FR_ADD));
+  int r = 0;
+  for (int i = 0; i < MEET_NEAR_MAX && r < FR_PER_PAGE; i++) {
+    const MeetNear &x = gMeetLive.nearby[i];
+    if (!x.used || meetFriendIndex(x.id) >= 0) continue;
+    friendsRow(FR_ROW_Y + r * FR_ROW_STEP, x.p, nullptr, true);
+    r++;
+  }
+  if (!r) uiDrawTextCenter(CX, 190, 40, 320, UIT_SMALL, UIT_MICRO, T(S_FR_LOOKING), UI_INK_SOFT);
+  if (gMeetLive.out == MX_ADD) {
+    advCard(70, 296, 326, 50, UI_WHITE, UI_ACCENT);
+    uiDrawTextCenter(CX, 296, 50, 300, UIT_SMALL, UIT_MICRO, T(S_FR_WAITING), UI_INK);
+  }
+}
+static void friendsRenderCard() {
+  const MeetFriend *f = meetFriendAt((uint8_t)friendsSel);
+  if (!f) { friendsView = FV_LIST; return; }
+  const MeetNear *nr = gMeetRadio ? friendsNearOf(f->id) : nullptr;
+  const MeetProfile &p = nr ? nr->p : f->p;
+  friendsFrame(p.name[0] ? p.name : "?");
+  drawAvatar(p.avatar, 100, 80, 5);
+  drawDollThumb(p.dex, 236, 70, 130, 100, 3);
+  char b[32];
+  friendsLine(b, sizeof(b), p);
+  uiDrawTextCenter(CX, 176, 22, 300, UIT_SMALL, UIT_MICRO, b, UI_INK);
+  uiDrawTextCenter(CX, 200, 20, 300, UIT_MICRO, UIT_MICRO, T(nr ? S_FR_HERE : S_FR_AWAY), nr ? UI_ACCENT : UI_INK_SOFT);
+  const bool busy = gMeetLive.out != MX_NONE;
+  const bool canVisit = nr && (nr->flags & MF_VISITS) && !busy;
+  const bool canBattle = nr && (nr->flags & MF_BATTLES) && !busy;
+  friendsButton(84, 226, 298, 44, T(S_FR_VISIT), canVisit, true);
+  friendsButton(84, 276, 298, 44, T(S_FR_BATTLE), canBattle, false);
+  friendsButton(150, 328, 166, 40, T(S_FR_REMOVE), !busy, false);
+  if (busy) {
+    advCard(70, 370, 326, 30, UI_WHITE, UI_ACCENT);
+    uiDrawTextCenter(CX, 370, 30, 300, UIT_MICRO, UIT_MICRO, T(S_FR_WAITING), UI_INK);
+  }
+  if (friendsConfirm) {
+    advCard(58, 170, 350, 150, UI_WHITE, UI_INK);
+    char q[40];
+    snprintf(q, sizeof(q), T(S_FR_REMOVE_Q), p.name);
+    uiDrawTextCenter(CX, 188, 30, 320, UIT_SMALL, UIT_MICRO, q, UI_INK);
+    friendsButton(84, 244, 140, 48, T(S_YES), true, true);
+    friendsButton(242, 244, 140, 48, T(S_NO), true, false);
+  }
+}
+static void friendsRenderVisit() {
+  renderRoom();   // the visitor's view: roomVisitSet() has made room() theirs (see renderRoom)
+}
+void renderFriends() {
+  if (friendsView == FV_VISIT && !gMeetLive.askPending) { friendsRenderVisit(); return; }
+  if (gMeetLive.askPending) friendsFrame(T(S_FRIENDS));   // a question has the whole screen
+  else if (friendsView == FV_ADD) friendsRenderAdd();
+  else if (friendsView == FV_CARD) friendsRenderCard();
+  else friendsRenderList();
+  friendsToast();
+  if (gMeetLive.askPending) friendsAskDraw();
+  else uiDrawBackPill(RM_BACK_Y);
+  uiChrome();
+  gfx->flush();
+}
+
+void friendsBack() {
+  if (gMeetLive.askPending) return;
+  sfxPlay(SFX_TAP);
+  lastRender = 0;
+  if (friendsConfirm) { friendsConfirm = false; return; }
+  if (friendsView == FV_VISIT) { friendsLeaveVisit(); return; }
+  if (gMeetLive.out != MX_NONE) { gMeetLive.cancelOut(); return; }
+  if (friendsView == FV_ADD || friendsView == FV_CARD) { friendsView = FV_LIST; friendsSel = -1; return; }
+  uiTileGo(TILE_PET);
+}
+
+void friendsTap(int16_t x, int16_t y) {
+  lastInteract = millis();
+  if (friendsAskTap(x, y)) return;
+  Meet &m = gMeetLive;
+  const uint32_t now = millis();
+  if (friendsView == FV_VISIT) {
+    if (y >= RM_BACK_Y - 2) friendsBack();
+    return;
+  }
+  if (y >= RM_BACK_Y - 2) { friendsBack(); return; }   // the back pill: one level up
+  if (friendsView == FV_ADD) {
+    if (m.out != MX_NONE) return;
+    int r = 0;
+    for (int i = 0; i < MEET_NEAR_MAX && r < FR_PER_PAGE; i++) {
+      const MeetNear &nr = m.nearby[i];
+      if (!nr.used || meetFriendIndex(nr.id) >= 0) continue;
+      if (inBox(x, y, FR_X, FR_ROW_Y + r * FR_ROW_STEP, FR_W, FR_ROW_H)) {
+        if (m.askToBeFriends((uint8_t)i, now)) sfxPlay(SFX_TAP);
+        lastRender = 0;
+        return;
+      }
+      r++;
+    }
+    return;
+  }
+  if (friendsView == FV_CARD) {
+    const MeetFriend *f = meetFriendAt((uint8_t)friendsSel);
+    if (!f) { friendsView = FV_LIST; return; }
+    if (friendsConfirm) {
+      if (inBox(x, y, 84, 244, 140, 60)) {   // YES
+        meetFriendRemove((uint8_t)friendsSel);
+        friendsConfirm = false; friendsView = FV_LIST; friendsSel = -1;
+        sfxPlay(SFX_TAP);
+      } else if (inBox(x, y, 242, 244, 140, 60)) { friendsConfirm = false; sfxPlay(SFX_TAP); }
+      lastRender = 0;
+      return;
+    }
+    if (m.out != MX_NONE) return;
+    const MeetNear *nr = friendsNearOf(f->id);
+    if (inBox(x, y, 84, 222, 298, 52)) {
+      if (!nr) friendsSay(T(S_FR_AWAY));
+      else if (!(nr->flags & MF_VISITS)) friendsSay(T(S_FR_CLOSED));
+      else if (m.askToVisit((uint8_t)friendsSel, now)) { sfxPlay(SFX_TAP); return; }
+      sfxPlay(SFX_DENY);
+    } else if (inBox(x, y, 84, 276, 298, 48)) {
+      if (!nr) friendsSay(T(S_FR_AWAY));
+      else if (!(nr->flags & MF_BATTLES)) friendsSay(T(S_FR_CLOSED));
+      else if (m.askToBattle((uint8_t)friendsSel, now)) { sfxPlay(SFX_TAP); return; }
+      sfxPlay(SFX_DENY);
+    } else if (inBox(x, y, 150, 326, 166, 48)) {
+      friendsConfirm = true;
+      sfxPlay(SFX_TAP);
+    }
+    lastRender = 0;
+    return;
+  }
+  // the list
+  if (inBox(x, y, FR_X, FR_CTL_Y - 4, 56, 52) && friendsPages() > 1 && friendsPage > 0) { friendsPage--; sfxPlay(SFX_TAP); lastRender = 0; return; }
+  if (inBox(x, y, FR_X + FR_W - 60, FR_CTL_Y - 4, 56, 52) && friendsPage + 1 < friendsPages()) { friendsPage++; sfxPlay(SFX_TAP); lastRender = 0; return; }
+  if (inBox(x, y, CX - 74, FR_CTL_Y - 4, 148, 52)) {
+    if (meetFriendCount() >= MEET_FRIENDS_MAX) { friendsSay(T(S_FR_FULL)); sfxPlay(SFX_DENY); }
+    else if (!gMeetRadio) { friendsSay(T(S_FR_RADIO)); sfxPlay(SFX_DENY); }
+    else { friendsView = FV_ADD; sfxPlay(SFX_TAP); }
+    lastRender = 0;
+    return;
+  }
+  if (y >= FR_CHIP_Y - 4 && y < RM_BACK_Y - 2) {   // VISITS / BATTLES on or off
+    m.flags ^= x < CX ? MF_VISITS : MF_BATTLES;
+    friendsFlagsSave(m.flags);
+    sfxPlay(SFX_TAP);
+    lastRender = 0;
+    return;
+  }
+  for (uint8_t r = 0; r < FR_PER_PAGE; r++) {
+    const uint8_t i = (uint8_t)(friendsPage * FR_PER_PAGE + r);
+    if (i >= meetFriendCount()) break;
+    if (inBox(x, y, FR_X, FR_ROW_Y + r * FR_ROW_STEP, FR_W, FR_ROW_H)) {
+      friendsSel = (int8_t)i; friendsConfirm = false; friendsView = FV_CARD;
+      sfxPlay(SFX_TAP);
+      lastRender = 0;
+      return;
+    }
+  }
+}
+
+bool gMeetAskUp() { return gMeetRadio && gMeetLive.askPending; }
+const MeetProfile &friendsVisitProfile() { return gMeetLive.visitProfile; }
 
 static void crumbDrop() {
   gCrumbMagic = CRUMB_MAGIC;
@@ -8913,6 +9395,7 @@ void render() {
   }
   if (towerOpen) { renderTower(); return; }      // fork
   if (chalOpen) { renderChallenge(); return; }   // fork
+  if (friendsOpen) { renderFriends(); return; }  // fork
   if (martOpen) { renderMart(); return; }        // fork
   if (roomOpen) { renderRoom(); return; }        // fork
   if (gymOpen) {
@@ -15274,6 +15757,20 @@ static void lanOffer(bool host) {
   lan.start();
 }
 
+// To the squad picker of a LAN fight as the host or the joiner (the HOST / JOIN buttons, and a
+// friend's accepted battle invitation).
+void lanGoPick(bool host) {
+  lanWantHost = host;
+  lanOpen = false;
+  pickTrainer = PICK_LAN;
+  pickRematch = false;
+  pickHard = false;
+  pickRegion = gymRegion;   // no ladder in a LAN fight; kept in step anyway
+  pickPage = 0;
+  pickDefault(squadCap(PICK_LAN, false));
+  pickOpen = true;
+}
+
 void lanTap(int16_t x, int16_t y) {
   if (lan.state == LINK_OFF || lan.state == LINK_REFUSED ||
       lan.state == LINK_LOST) {
@@ -15281,15 +15778,7 @@ void lanTap(int16_t x, int16_t y) {
       int by = 120 + i * 70;
       if (x < 90 || x > 376 || y < by || y > by + 56) continue;
       sfxPlay(SFX_TAP);
-      lanWantHost = (i == 0);
-      lanOpen = false;
-      pickTrainer = PICK_LAN;
-      pickRematch = false;
-      pickHard = false;
-      pickRegion = gymRegion;   // no ladder in a LAN fight; kept in step anyway
-      pickPage = 0;
-      pickDefault(squadCap(PICK_LAN, false));
-      pickOpen = true;
+      lanGoPick(i == 0);
       return;
     }
   } else if (lan.state == LINK_READY) {

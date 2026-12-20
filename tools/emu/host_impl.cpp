@@ -5,6 +5,7 @@
 #include "rtcbat.h"
 #include "audio.h"
 #include "linknow.h"
+#include "meetnow.h"
 #include "netupdate.h"
 #include "../../adpcm.h"
 #include <cstdio>
@@ -218,6 +219,79 @@ bool linkNowUp() { return false; }
 void linkNowPoll() {}
 static LinkNowStats gNoStats;
 const LinkNowStats &linkNowStats() { return gNoStats; }
+
+// ---- fork: friends nearby (meetnow.cpp is firmware only: no radio here). A pretend
+// neighbour stands in for the other board: MISTY, with her own friend list and room, who
+// hears what the player's Meet sends and answers through the same protocol. g_meetNb picks
+// what she does with a request: 1 says yes (the default), 2 says no, 3 leaves it pending
+// (the test answers), 0: nobody is there. A test can reach her as hostMeetNb().
+int g_meetNb = 1;
+static MeetStore gNbStore;
+static Meet gNb;
+static Room gNbRoom;
+static bool gNbReady = false;
+static Meet *gHostMeet = nullptr;
+static bool gHostMeetUp = false;
+static MeetNowStats gMeetNoStats;
+static const uint8_t NB_MAC[6] = { 0xB0, 0x0B, 0x00, 0x00, 0x00, 0x01 };
+static const uint8_t PLAYER_MAC[6] = { 0xA0, 0x0A, 0x00, 0x00, 0x00, 0x01 };
+struct HostPkt { bool toNb; uint8_t len; uint8_t buf[MEET_MAX_PAYLOAD + 12]; };
+static HostPkt gHostQ[24];
+static int gHostQn = 0;
+static void hostQueue(bool toNb, const uint8_t *buf, uint8_t len) {
+  if (gHostQn >= 24 || len > sizeof(gHostQ[0].buf)) return;
+  gHostQ[gHostQn].toNb = toNb; gHostQ[gHostQn].len = len;
+  memcpy(gHostQ[gHostQn].buf, buf, len);
+  gHostQn++;
+}
+static void hostSendFromPlayer(void *, const uint8_t *mac, const uint8_t *buf, uint8_t len) {
+  if (g_meetNb && (!mac || !memcmp(mac, NB_MAC, 6))) hostQueue(true, buf, len);
+}
+static void hostSendFromNb(void *, const uint8_t *, const uint8_t *buf, uint8_t len) { hostQueue(false, buf, len); }
+Meet &hostMeetNb() { return gNb; }
+MeetStore &hostMeetNbStore() { return gNbStore; }
+static void hostNbMake() {
+  if (gNbReady) return;
+  gNbReady = true;
+  gNbStore.persist = false;
+  gNb.st = &gNbStore;
+  MeetProfile p;
+  memset(&p, 0, sizeof(p));
+  snprintf(p.name, sizeof(p.name), "MISTY");
+  p.avatar = 2; p.dex = 121; p.level = 44; p.guest[0] = 7; p.guest[1] = 133;
+  gNb.setProfile(p);
+  memset(&gNbRoom, 0, sizeof(gNbRoom));
+  gNbRoom.wall = FURN_CREAM_STRIPE_WALL; gNbRoom.trim = FURN_OAK_PANEL_TRIM; gNbRoom.floor = FURN_PINE_PLANK_FLOOR;
+  gNbRoom.item[0] = { FURN_OAK_CHAIR, 3, 3 };
+  gNbRoom.item[1] = { FURN_OAK_CHAIR, 5, 3 };
+  gNbRoom.n = 2;
+  gNb.roomSrc = &gNbRoom;
+  gNb.send = hostSendFromNb;
+}
+bool meetNowBegin(Meet *m) {
+  if (gHostMeetUp) return true;
+  hostNbMake();
+  gHostMeet = m; gHostMeetUp = true; gHostQn = 0;
+  m->send = hostSendFromPlayer; m->ctx = nullptr;
+  gNb.begin();
+  return true;
+}
+void meetNowEnd() { if (gHostMeetUp) { gNb.end(); gHostMeetUp = false; gHostMeet = nullptr; } }
+bool meetNowUp() { return gHostMeetUp; }
+void meetNowPoll(uint32_t now) {
+  if (!gHostMeetUp || !gHostMeet) return;
+  if (g_meetNb) {
+    gNb.tick(now);
+    if (gNb.askPending && g_meetNb != 3) gNb.answer(g_meetNb == 1, now);
+  }
+  for (int guard = 0; gHostQn && guard < 64; guard++) {   // deliver what was sent, in order
+    HostPkt pk = gHostQ[0];
+    memmove(&gHostQ[0], &gHostQ[1], sizeof(HostPkt) * (--gHostQn));
+    if (pk.toNb) { if (g_meetNb) gNb.onPacket(PLAYER_MAC, pk.buf, pk.len, now); }
+    else gHostMeet->onPacket(NB_MAC, pk.buf, pk.len, now);
+  }
+}
+const MeetNowStats &meetNowStats() { return gMeetNoStats; }
 
 // ---- fork: over-the-air updates (netupdate.cpp is firmware only: no radio here).
 // The stand-in keeps the state a screen or a test sets and answers CHECK / INSTALL

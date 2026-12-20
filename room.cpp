@@ -945,5 +945,53 @@ uint8_t roomGuests(const PartyMon *slots, uint8_t n, uint32_t day, uint8_t out[R
   return k;
 }
 
-const Room &room() { return s_room; }
+// fork: a friend's room, shown read-only. While one is set, room() IS that room, so the
+// screen draws it with everything it already knows; every edit still works on the
+// player's own (s_room), and the screen does not offer them while visiting.
+static const Room *s_visit = nullptr;
+const Room &room() { return s_visit ? *s_visit : s_room; }
 uint32_t roomRevision() { return s_rev; }
+void roomVisitSet(const Room *r) { s_visit = r; s_rev++; }
+bool roomVisiting() { return s_visit != nullptr; }
+const Room &roomOwn() { return s_room; }
+
+// A room as it goes over the air: wall, trim, floor (2 bytes each), the piece count,
+// then 4 bytes a piece (kind, x, y) -- ROOM_HDR + 4n, the saved form without its version.
+size_t roomToBytes(const Room &r, uint8_t *out) {
+  out[0] = (uint8_t)r.wall; out[1] = (uint8_t)(r.wall >> 8);
+  out[2] = (uint8_t)r.trim; out[3] = (uint8_t)(r.trim >> 8);
+  out[4] = (uint8_t)r.floor; out[5] = (uint8_t)(r.floor >> 8);
+  out[6] = r.n;
+  for (uint8_t i = 0; i < r.n; i++) {
+    out[7 + 4 * i] = (uint8_t)r.item[i].kind;
+    out[8 + 4 * i] = (uint8_t)(r.item[i].kind >> 8);
+    out[9 + 4 * i] = r.item[i].x;
+    out[10 + 4 * i] = r.item[i].y;
+  }
+  return 7 + 4 * (size_t)r.n;
+}
+// Everything off the air is untrusted: a piece that is not a real catalogue entry, or is
+// off the room, is dropped (never kept half-legal); the wallpaper, trim and floor must be
+// the right layer. Overlaps are the sender's business -- it is only drawn.
+bool roomFromBytes(const uint8_t *b, size_t len, Room *out) {
+  if (len < 7) return false;
+  Room r;
+  const uint16_t ap[3] = { (uint16_t)(b[0] | (b[1] << 8)), (uint16_t)(b[2] | (b[3] << 8)), (uint16_t)(b[4] | (b[5] << 8)) };
+  const uint8_t want[3] = { FL_PAPER, FL_TRIM, FL_GROUND };
+  uint16_t *dst[3] = { &r.wall, &r.trim, &r.floor };
+  for (int i = 0; i < 3; i++) {
+    if (!furnValid(ap[i]) || furnIsDoll(ap[i]) || furnLayer(ap[i]) != want[i]) return false;
+    *dst[i] = ap[i];
+  }
+  const uint8_t n = b[6];
+  if (n > ROOM_MAX || len < 7 + 4 * (size_t)n) return false;
+  for (uint8_t i = 0; i < n; i++) {
+    const uint16_t kind = (uint16_t)(b[7 + 4 * i] | (b[8 + 4 * i] << 8));
+    const uint8_t x = b[9 + 4 * i], y = b[10 + 4 * i];
+    if (!furnValid(kind) || furnApplied(kind) || x >= ROOM_W || !(y < ROOM_H || y == ROOM_TRIM_ROW)) continue;
+    if (y != ROOM_TRIM_ROW && (int)x + furnW(kind) > ROOM_W) continue;
+    r.item[r.n++] = RoomItem{ kind, x, y };
+  }
+  *out = r;
+  return true;
+}
