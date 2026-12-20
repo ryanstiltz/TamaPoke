@@ -202,17 +202,46 @@ struct MemSink : public Stream {
 };
 
 // One GET, over TLS or plain HTTP by the URL's scheme. The caller reads through `http`.
+static int gLastHttp = 0;
+int nuLastHttp() { return gLastHttp; }
+
+// GitHub answers a release download with two redirects (one on github.com, then the file store on
+// another host with a long signed address). They are followed here, one request at a time, rather
+// than inside the library: every hop is logged to the console, a hop to another host gets a clean
+// connection, and a failure says which hop it was and what came back.
 struct Fetch {
   NetworkClientSecure tls;
   NetworkClient plain;
   HTTPClient http;
-  int begin(const String &url) {
-    if (url.startsWith("https://")) { tls.setInsecure(); http.begin(tls, url); }   // signed content: see netupdate.h
-    else http.begin(plain, url);
-    http.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
-    http.setTimeout(NU_STALL_MS);
-    http.setUserAgent("TamaPoke-updater");
-    return http.GET();
+  int begin(const String &first) {
+    String url = first;
+    for (int hop = 0; hop < 6; hop++) {
+      http.end();
+      tls.stop();
+      if (url.startsWith("https://")) { tls.setInsecure(); http.begin(tls, url); }   // signed content: see netupdate.h
+      else http.begin(plain, url);
+      http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+      http.setReuse(false);
+      static const char *keys[] = { "Location" };
+      http.collectHeaders(keys, 1);
+      http.setTimeout(NU_STALL_MS);
+      http.setUserAgent("TamaPoke-updater");
+      const int code = http.GET();
+      gLastHttp = code;
+      Serial.printf("net: GET %.60s%s -> %d%s%s (heap %u)\n", url.c_str(), url.length() > 60 ? "..." : "", code,
+                    code < 0 ? " " : "", code < 0 ? HTTPClient::errorToString(code).c_str() : "", (unsigned)ESP.getFreeHeap());
+      if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308) return code;
+      String loc = http.header("Location");
+      if (!loc.length()) return code;
+      if (loc.startsWith("/")) {   // a path on the same host
+        const int h = url.indexOf("://");
+        const int e = h < 0 ? -1 : url.indexOf('/', h + 3);
+        loc = (e < 0 ? url : url.substring(0, e)) + loc;
+      }
+      url = loc;
+    }
+    gLastHttp = -100;   // too many redirects
+    return -100;
   }
 };
 
@@ -222,7 +251,8 @@ static bool fetchSmall(const String &url, uint8_t *buf, size_t cap, size_t *len)
   MemSink sink(buf, cap);
   const int n = f.http.writeToStream(&sink);
   f.http.end();
-  if (n <= 0 || sink.over) return false;
+  Serial.printf("net: read %d bytes%s\n", n, sink.over ? " (too big)" : "");
+  if (n <= 0 || sink.over) { gLastHttp = n <= 0 ? -101 : -102; return false; }
   *len = sink.n;
   return true;
 }

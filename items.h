@@ -159,9 +159,9 @@ static const char *const ITEM_DESC[ITEM_COUNT] = {
   "A soft sponge. A gentle wash that builds your bond.",
   "A judge's lens. Reads one Pokemon's hidden potential.",
   "A tangy berry. Held, it restores HP when its holder is hurt.",
-  "Leftover food. Held, it restores a little HP every turn.",
+  "Leftover food. Held, it restores a little HP every turn. It can break.",
   "A sturdy sash. Held, it survives a knockout from full HP.",
-  "A light claw. Held, it sometimes lets its holder move first.",
+  "A light claw. Held, it sometimes lets its holder move first. It can break.",
 };
 
 inline bool itemValid(ItemKey k) { return k > ITEM_NONE && k < ITEM_COUNT; }
@@ -203,6 +203,12 @@ static_assert(HELD_KINDS <= 8, "a held item is stored in 3 bits");
 #define HELD_SITRUS_PCT 25     // a SITRUS BERRY a quarter of the holder's HP
 #define HELD_LEFTOVERS_DIV 16  // LEFTOVERS 1/16 of it a turn
 #define HELD_CLAW_PCT 20       // the QUICK CLAW's chance to go first
+// fork: the two that are never spent by firing can wear out instead: each time one actually does
+// something in a fight (a LEFTOVERS heal, a QUICK CLAW that jumped the order) it may break, and is
+// gone from the creature for good. That is what makes a spare worth finding.
+#define HELD_LEFTOVERS_BREAK_PCT 4
+#define HELD_CLAW_BREAK_PCT 12
+inline bool heldCanBreak(ItemKey k) { return k == IT_LEFTOVERS || k == IT_QUICKCLAW; }
 
 inline uint8_t heldIndexOf(ItemKey k) {
   for (uint8_t i = 1; i < HELD_KINDS; i++)

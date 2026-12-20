@@ -303,6 +303,7 @@ static char gNuRunning[16] = "0";
 static int gNuPct = 100;
 void nuInit(const char *v, int (*)(), bool (*)()) { strncpy(gNuRunning, v, 15); if (const char *e = getenv("TP_NET_SSID")) strncpy(gNuSsid, e, 32); }
 const NuStatus &nuStatus() { return gNu; }
+int nuLastHttp() { return 0; }
 bool nuBusy() { return gNuBusy; }
 bool nuHaveCreds() { return gNuSsid[0]; }
 void nuSsid(char *out, size_t cap) { strncpy(out, gNuSsid, cap - 1); out[cap - 1] = 0; }

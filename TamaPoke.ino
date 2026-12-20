@@ -63,7 +63,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "5.3.2"
+#define FW_VERSION "5.3.3"
 
 // Display flip (Settings -> clock page, button right of OK): rotates the whole
 // picture 180 deg for a case where the screen is mounted upside down. Drawing
@@ -10674,7 +10674,10 @@ void renderUpdates() {
       snprintf(l1, sizeof(l1), T(S_UPD_DONE_FMT), st.version);
       snprintf(l2, sizeof(l2), "%s", T(S_UPD_DONE_HINT));
       break;
-    case NU_ERROR:      snprintf(l1, sizeof(l1), "%s", updErrText(st.error)); break;
+    case NU_ERROR:
+      snprintf(l1, sizeof(l1), "%s", updErrText(st.error));
+      if (st.error == NUE_SERVER && nuLastHttp()) snprintf(l2, sizeof(l2), "HTTP %d", nuLastHttp());   // what the server (or the library) said
+      break;
     default:
       snprintf(l1, sizeof(l1), "TamaPoke v%s", FW_VERSION);
       snprintf(l2, sizeof(l2), "%s", T(S_UPD_HINT));
@@ -12298,10 +12301,8 @@ static uint8_t btlFoeNextStanding() {
 // Fork: a held berry or sash that fired is gone from the stored creature too,
 // the moment it fires (vunguyen2712's rule). LEFTOVERS and the QUICK CLAW are
 // never spent. Foes and link fights have no store (holder -1).
-static void btlSpendHeld(Combatant &c) {
-  if (!c.itemUsed || c.holder < 0 || !heldConsumable(c.held)) return;
-  const ItemKey k = c.held;
-  c.held = ITEM_NONE;   // spent, and synced only once
+// The item `k` is gone from the creature this fighter was built from.
+static void btlTakeHeldFromStore(const Combatant &c, ItemKey k) {
   if (c.holder == 0) {
     if (pet.held == k) { pet.held = ITEM_NONE; pet.saveNow(); }
   } else if (c.holder - 1 < PARTY_SLOTS && party.slots[c.holder - 1].held() == k) {
@@ -12309,6 +12310,35 @@ static void btlSpendHeld(Combatant &c) {
     m.setHeld(ITEM_NONE);
     party.replaceAt((uint8_t)(c.holder - 1), m);
   }
+}
+static void btlSpendHeld(Combatant &c) {
+  if (!c.itemUsed || c.holder < 0 || !heldConsumable(c.held)) return;
+  const ItemKey k = c.held;
+  c.held = ITEM_NONE;   // spent, and synced only once
+  btlTakeHeldFromStore(c, k);
+}
+// fork: a LEFTOVERS that healed, or a QUICK CLAW that jumped the order, may break (items.h,
+// HELD_*_BREAK_PCT). It is gone from the creature for good, like a spent berry. `used` says it
+// did something this turn. Returns true if it broke. Foes and link fights have no store.
+static bool btlWearHeld(Combatant &c, bool used) {
+  if (!used || c.holder < 0 || !heldCanBreak(c.held)) return false;
+  const int pct = c.held == IT_LEFTOVERS ? HELD_LEFTOVERS_BREAK_PCT : HELD_CLAW_BREAK_PCT;
+  if ((int)random(100) >= pct) return false;
+  const ItemKey k = c.held;
+  btlSay(T(S_BTL_ITEM_BREAK), c.name, itemEntry(k).name);
+  c.held = ITEM_NONE;
+  btlTakeHeldFromStore(c, k);
+  return true;
+}
+// For the tests: one roll on a fighter built from `holder` holding `item`; says whether it broke
+// and what the fighter holds afterwards.
+bool btlWearHeldTest(int8_t holder, uint8_t item, bool used, uint8_t *heldAfter) {
+  Combatant c;
+  c.holder = holder;
+  c.held = (ItemKey)item;
+  const bool broke = btlWearHeld(c, used);
+  *heldAfter = (uint8_t)c.held;
+  return broke;
 }
 
 uint8_t btlTeamIdx = 0;   // fork: a rematch's trainer index (the ladder's region is btlRegion)
@@ -12417,6 +12447,7 @@ static void btlResolve(uint8_t yourMove) {
   bool youFirst = battleMovesFirst(btlYou, yourMove, btlFoe, foeMove, &claw);
   // fork: a QUICK CLAW that jumped the order says so, before the moves
   if (claw) btlSay(T(S_BTL_ITEM_CLAW), (claw == 1 ? btlYou : btlFoe).name, itemEntry(IT_QUICKCLAW).name);
+  bool youWorked = claw == 1;   // fork: our LEFTOVERS or QUICK CLAW did something this turn
   Combatant *a = youFirst ? &btlYou : &btlFoe;
   Combatant *b = youFirst ? &btlFoe : &btlYou;
   uint8_t ma = youFirst ? yourMove : foeMove;
@@ -12438,11 +12469,13 @@ static void btlResolve(uint8_t yourMove) {
   if (btlLink && btlLinkHost) btlShipResult(yourMove, foeMove, hp0You, hp0Foe);
   if (!btlYou.fainted() && !btlFoe.fainted()) {
     battleEndTurn(btlYou, lg);
+    if (lg.atkItem == IT_LEFTOVERS) youWorked = true;
     if (lg.damage || lg.atkItem) btlNarrate(btlYou, btlYou, lg);
     battleEndTurn(btlFoe, lg);
     if (lg.damage || lg.atkItem) btlNarrate(btlFoe, btlFoe, lg);
   }
   btlSpendHeld(btlYou);   // fork: a berry or sash that fired is gone for good
+  btlWearHeld(btlYou, youWorked);   // fork: a LEFTOVERS or QUICK CLAW that worked may break
   // Someone went down. The replacement is NOT swapped in here -- that made the
   // change instant and read as a jump cut. Flag it, let the sprite drop out of
   // frame, and swap when the player dismisses the message.
@@ -17113,7 +17146,12 @@ static bool holderGridTap(int16_t x, int16_t y, ItemKey giving) {
   if (at < 0 || !holderExists((uint8_t)at)) return false;
   const uint8_t n = (uint8_t)at;
   const ItemKey had = holderHeld(n);
-  if (!party.writable()) { sfxPlay(SFX_DENY); return true; }
+  if (!party.writable()) {   // fork: say so (it used to refuse in silence, which reads as a dead button)
+    sfxPlay(SFX_DENY);
+    bagSay("%s", "Party storage is locked: restart");
+    Serial.println("held: party store is not writable; item not moved");
+    return true;
+  }
   if (giving == ITEM_NONE || had == giving) {          // take it back
     if (had == ITEM_NONE) { sfxPlay(SFX_DENY); return true; }
     if (!holderSetHeld(n, ITEM_NONE)) { sfxPlay(SFX_DENY); return true; }
@@ -17122,7 +17160,12 @@ static bool holderGridTap(int16_t x, int16_t y, ItemKey giving) {
     bagSay(T(S_HELD_TOOK_FMT), itemEntry(had).name);
     return true;
   }
-  if (!bag.has(giving) || !holderSetHeld(n, giving)) { sfxPlay(SFX_DENY); return true; }
+  if (!bag.has(giving) || !holderSetHeld(n, giving)) {
+    sfxPlay(SFX_DENY);
+    bagSay("%s", "Could not give it");
+    Serial.printf("held: could not give item %u to holder %u (in bag: %d)\n", (unsigned)giving, (unsigned)n, (int)bag.has(giving));
+    return true;
+  }
   bag.consume(giving);
   if (had != ITEM_NONE) bag.add(had);
   sfxPlay(SFX_HEART);
@@ -17294,7 +17337,7 @@ void bagTap(int16_t x, int16_t y) {
       return;
     }
     if (inRow && bagGiveRect(k, &bx, &bw) && x >= bx && x <= bx + bw) {
-      if (pet.isEgg() && pickCandidates() == 0) { sfxPlay(SFX_DENY); return; }
+      if (pet.isEgg() && pickCandidates() == 0) { sfxPlay(SFX_DENY); bagSay("%s", "Nobody to hold it yet"); return; }
       bagGive = k;
       bagMsgUntil = 0;
       sfxPlay(SFX_TAP);
