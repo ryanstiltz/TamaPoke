@@ -7,8 +7,18 @@ FQBN="esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PSRAM=opi,PartitionScheme=
 B="$(mktemp -d "${TMPDIR:-/tmp}/tamapoke-web.XXXXXX")"
 trap 'rm -rf "$B"' EXIT
 
+# SensorLib 0.5.x compiles but crashes at boot in imuBegin(): only the pinned 0.4.1
+# (see FORK.md) makes a firmware that runs. Refuse to build with anything else, so a
+# missing arduino-cli config cannot quietly ship a build that every board rolls back.
+if ! arduino-cli lib list 2>/dev/null | grep -E '^SensorLib +0\.4\.1 ' >/dev/null; then
+  echo "ERROR: arduino-cli does not see SensorLib 0.4.1 (see FORK.md: point ARDUINO_CONFIG_FILE at the pinned libraries)." >&2
+  arduino-cli lib list 2>/dev/null | grep -E '^SensorLib' >&2 || true
+  exit 1
+fi
+
 echo "Compilando..."
 arduino-cli compile --fqbn "$FQBN" --build-path "$B" --export-binaries .
+python3 -I tools/check_sensorlib.py "$B"   # what the compiler really used, not what we hoped
 python3 tools/check_installer.py --partitions "$B/TamaPoke.ino.partitions.bin"
 
 echo "Fusionando binarios..."
