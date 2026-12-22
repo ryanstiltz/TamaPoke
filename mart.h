@@ -1,6 +1,6 @@
 #pragma once
 // Fork (ryanstiltz): the POKE MART. The clerk trades what piles up in the bag
-// (potions, balls, berries) for rarer items and furniture. Three offers a day,
+// (potions, balls, berries) for rarer items and furniture. Four offers a day,
 // the same on every board (the day picks them); each can be bought once.
 //
 // A price is "any N items, plus one named key item" or, without the key,
@@ -24,7 +24,8 @@
 #include <Arduino.h>
 #include "items.h"
 
-#define MART_OFFERS 3
+#define MART_OFFERS 4
+#define MART_BALL_SLOT 3   // the ball counter: a Great Ball most days, an Ultra Ball some
 #define MART_BALL_KEEP 5
 #define MART_SPEND_MIN_WEIGHT 8   // drop weight: what can be spent as "any"
 
@@ -49,8 +50,10 @@ uint8_t martTierOfItem(ItemKey k);             // MT_NONE: never sold
 uint8_t martFurnPrice(uint16_t entry);         // N for a furniture piece; 0: never sold
 bool martFurnSold(uint16_t entry);             // in the shop's furniture pool
 
-// The day's three offers (day = days since 1970). Slot 0 is furniture, slot 1
-// a rare item, slot 2 either.
+// The day's four offers (day = days since 1970). Slot 0 is furniture, slot 1
+// a rare item, slot 2 either, slot 3 (MART_BALL_SLOT) a ball: a Great Ball
+// (5 "any" + a key, or 10) three days in four, otherwise an Ultra Ball (as any
+// rare item), and never one of slot 1's or 2's.
 void martOffers(uint32_t day, MartOffer out[MART_OFFERS]);
 
 uint8_t martPrice(const MartOffer &o, bool useKey);     // how many "any" items

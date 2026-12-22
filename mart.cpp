@@ -148,12 +148,25 @@ static MartOffer furnOffer(uint16_t e, uint32_t roll) {
   o.base = martFurnPrice(e);
   return o;
 }
+#define MART_GREATBALL_BASE 5   // a Great Ball: any 5 + a key, or any 10
+static MartOffer ballOffer(uint32_t roll, ItemKey not1, ItemKey not2) {
+  MartOffer o = { MO_ITEM, IT_GREATBALL, ITEM_NONE, MART_GREATBALL_BASE };
+  if ((roll & 3) == 0 && IT_ULTRABALL != not1 && IT_ULTRABALL != not2) {
+    o.what = IT_ULTRABALL;
+    o.base = TIER_PRICE[martTierOfItem(IT_ULTRABALL)];
+  }
+  o.key = pickItem(roll >> 2, MT_UNCOMMON, MT_UNCOMMON, (ItemKey)o.what, ITEM_NONE, true);
+  return o;
+}
 void martOffers(uint32_t day, MartOffer out[MART_OFFERS]) {
   const uint32_t a = mix(day * 3u + 0x4D41u), b = mix(a ^ 0x5254u), c = mix(b + 0x4F46u);
   out[0] = furnOffer(pickFurn(a, FURN_NONE), a >> 8);
   out[1] = itemOffer(pickItem(b, MT_RARE, MT_TOP, ITEM_NONE, ITEM_NONE, false), b >> 8);
   if (c & 1) out[2] = furnOffer(pickFurn(c >> 1, out[0].what), c >> 9);
   else out[2] = itemOffer(pickItem(c >> 1, MT_UNCOMMON, MT_TOP, (ItemKey)out[1].what, ITEM_NONE, false), c >> 9);
+  out[MART_BALL_SLOT] = ballOffer(mix(c ^ 0x424Cu) >> 4,
+                                  out[1].kind == MO_ITEM ? (ItemKey)out[1].what : ITEM_NONE,
+                                  out[2].kind == MO_ITEM ? (ItemKey)out[2].what : ITEM_NONE);
 }
 
 // ---- paying

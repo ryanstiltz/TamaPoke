@@ -63,7 +63,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "5.3.3"
+#define FW_VERSION "5.3.4"
 
 // Display flip (Settings -> clock page, button right of OK): rotates the whole
 // picture 180 deg for a case where the screen is mounted upside down. Drawing
@@ -6791,11 +6791,11 @@ void chalTap(int16_t x, int16_t y) {
 #define MT_BACK_Y 406        // as the room's (MT_BACK_Y): the tabs sit beside it
 #define MT_AWN_X 90
 #define MT_AWN_W 286
-#define MT_CLERK_Y 100
-#define MT_COUNTER_Y 194
+#define MT_CLERK_Y 98
+#define MT_COUNTER_Y 164
 #define MT_CARD_X 62
 #define MT_CARD_W 342
-#define MT_CARD_Y 216
+#define MT_CARD_Y 188
 #define MT_CARD_H 46
 #define MT_CARD_STEP 50
 // paying
@@ -6876,8 +6876,8 @@ static void martShelf() {
   const ItemKey top[3] = { IT_POTION, IT_POKEBALL, IT_ORANBERRY };
   const ItemKey low[3] = { IT_GREATBALL, IT_SUPERPOTION, IT_SOAP };
   for (int s = 0; s < 2; s++) {
-    const int y = 150 + s * 36;
-    for (int i = 0; i < 3; i++) drawItemIcon(s ? low[i] : top[i], 104 + i * 26, y - 14, 1);
+    const int y = 132 + s * 30;
+    for (int i = 0; i < 3; i++) drawItemIcon(s ? low[i] : top[i], 104 + i * 26, y - 13, 1);
     gfx->fillRect(86, y, 84, 5, wood);
     gfx->drawRect(86, y, 84, 5, dark);
   }
@@ -6898,7 +6898,7 @@ static void martCounter() {
   gfx->drawFastHLine(MT_CARD_X + 9, MT_COUNTER_Y + 6, MT_CARD_W - 18, dark);
 }
 static void martBubble(const char *s) {
-  const int x = 290, y = 118, w = 104, h = 58;
+  const int x = 290, y = 102, w = 104, h = 58;
   advCard(x, y, w, h, UI_WHITE, UI_INK);
   gfx->fillTriangle(x + 2, y + 34, x - 12, y + 44, x + 2, y + 44, UI_WHITE);
   gfx->drawLine(x, y + 34, x - 12, y + 44, UI_INK);
@@ -6962,7 +6962,7 @@ void renderMart() {
   drawTitlePill(T(S_MART_TITLE));
   martAwning();
   martShelf();
-  martClerk(CX - MART_CLERK_W * 3 / 2, MT_CLERK_Y, 3);
+  martClerk(CX - MART_CLERK_W, MT_CLERK_Y, 2);
   martCounter();
   if (!martClock()) {
     advCard(MT_CARD_X, MT_CARD_Y + 20, MT_CARD_W, 70, UI_WHITE, UI_INK);

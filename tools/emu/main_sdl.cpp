@@ -355,7 +355,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
       martTrade(advNow() / 86400, 0, p);
     }
     if (!strcmp(screen, "martpay") || !strcmp(screen, "martconfirm"))
-      martTap(200, 216 + 50 * slot + 20);                 // the offer's card
+      martTap(200, 188 + 50 * slot + 20);                 // the offer's card
     if (!strcmp(screen, "martconfirm")) martTap(233, 394 + 22);   // TRADE
   }
   else if (!strncmp(screen, "room", 4)) {   // fork: the trainer's room: room, roomnight, roomedit, roompick, roomdolls, roomwall, roomfriends, roomstart
