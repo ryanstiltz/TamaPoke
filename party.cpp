@@ -547,6 +547,90 @@ bool Party::boxReleaseAt(uint16_t i) {
   return false;
 }
 
+// Which box creature gives way when the box is full. Returns an index or -1.
+// "Most common low level": among the creatures that may be deleted at all (not
+// shiny, holding nothing), the species there are most copies of, counting only
+// those in the lowest quarter of that pool by level; then its weakest copy.
+static int boxVictim(const BoxRecords &box) {
+  static uint16_t perSpecies[DEX_COUNT + 1];
+  uint16_t atLevel[256];
+  memset(atLevel, 0, sizeof(atLevel));
+  uint32_t pool = 0;
+  auto deletable = [](const PartyMon &m) {
+    return !m.empty() && m.dex <= DEX_COUNT && !m.shiny && m.held() == ITEM_NONE;
+  };
+  for (size_t i = 0; i < BOX_SLOTS; i++) {
+    if (!deletable(box[i])) continue;
+    atLevel[box[i].level > 255 ? 255 : box[i].level]++;
+    pool++;
+  }
+  if (!pool) return -1;
+  uint32_t seen = 0;
+  uint16_t lowCut = 0;
+  for (int l = 0; l < 256; l++) {
+    seen += atLevel[l];
+    if (seen * 4 >= pool) { lowCut = (uint16_t)l; break; }
+  }
+  memset(perSpecies, 0, sizeof(perSpecies));
+  for (size_t i = 0; i < BOX_SLOTS; i++)
+    if (deletable(box[i]) && box[i].level <= lowCut) perSpecies[box[i].dex]++;
+  int best = 0;
+  for (int d = 1; d <= DEX_COUNT; d++)
+    if (perSpecies[d] > perSpecies[best]) best = d;
+  if (!best) return -1;
+  int pick = -1;
+  for (size_t i = 0; i < BOX_SLOTS; i++) {
+    const PartyMon &m = box[i];
+    if (!deletable(m) || m.dex != best) continue;
+    if (pick < 0 || m.level < box[pick].level ||
+        (m.level == box[pick].level && m.medals <= box[pick].medals)) pick = (int)i;
+  }
+  return pick;
+}
+
+uint8_t Party::fitActiveSlot(PartyMon *moved, PartyMon *deleted) {
+  if (moved) *moved = PartyMon();
+  if (deleted) *deleted = PartyMon();
+  if (!ready || !box.data()) return FIT_NONE;
+  if (slots[PARTY_STORED].empty()) return FIT_NONE;
+  const PartyMon seat = slots[PARTY_STORED];
+  const int free = firstFree();
+  if (free >= 0) {
+    slots[free] = seat;
+    slots[PARTY_STORED] = PartyMon();
+    if (persist()) return FIT_SLID;
+    slots[PARTY_STORED] = seat;
+    slots[free] = PartyMon();
+    return FIT_FAILED;
+  }
+  // six banked: the lowest level leaves (the later seat on a tie)
+  int weakest = PARTY_STORED;
+  for (int i = PARTY_STORED - 1; i >= 0; i--)
+    if (slots[i].level < slots[weakest].level) weakest = i;
+  int dest = boxFirstFree();
+  PartyMon gone;
+  int victim = -1;
+  if (dest < 0) {
+    victim = boxVictim(box);
+    if (victim < 0) return FIT_BLOCKED;
+    gone = box[victim];
+    dest = victim;
+  }
+  const PartyMon out = slots[weakest];
+  slots[weakest] = seat;
+  slots[PARTY_STORED] = PartyMon();
+  box[dest] = out;
+  if (persist()) {
+    if (moved) *moved = out;
+    if (deleted) *deleted = gone;
+    return victim >= 0 ? FIT_BOXED_DELETED : FIT_BOXED;
+  }
+  box[dest] = victim >= 0 ? gone : PartyMon();
+  slots[PARTY_STORED] = seat;
+  slots[weakest] = out;
+  return FIT_FAILED;
+}
+
 bool Party::swapPartyBox(uint8_t partyIdx, uint16_t boxIdx) {
   if (partyIdx >= PARTY_SLOTS || boxIdx >= BOX_SLOTS || !ready) return false;
   PartyMon t = slots[partyIdx];
@@ -566,7 +650,7 @@ uint8_t Party::count() const {
 }
 
 int Party::firstFree() const {
-  for (int i = 0; i < PARTY_SLOTS; i++)
+  for (int i = 0; i < PARTY_STORED; i++)
     if (slots[i].empty()) return i;
   return -1;
 }

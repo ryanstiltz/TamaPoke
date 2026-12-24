@@ -1,6 +1,6 @@
 {
   "name": "TamaPoke",
-  "version": "5.3.5",
+  "version": "5.4.0",
   "new_install_prompt_erase": true,
   "builds": [
     {
@@ -19,7 +19,7 @@
           "offset": 57344
         },
         {
-          "path": "firmware/app.bin?v=0355ad13b1fde0a1",
+          "path": "firmware/app.bin?v=22880c6275730794",
           "offset": 65536
         }
       ]

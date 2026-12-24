@@ -724,6 +724,7 @@ void Pet::syncClock(uint32_t nowEpoch) {
       continue;
     }
     careBuffTick();  // fork: as in tick(), the same effects while away
+    if (tableHold) continue;   // fork: the COMMANDER tracker was open when it went off: nothing fell
     if (sleeping) {  // descanso: baja lento y con suelo, igual que en vivo
       energy = clamp100(energy + 6);
       if (liveMinutes % 2 == 0) {
@@ -740,7 +741,7 @@ void Pet::syncClock(uint32_t nowEpoch) {
   }
   if (tripMins) tripGrace = TRIP_GRACE_MIN;   // fork: it came home while the board was off
   if (!isEgg()) {
-    if (!sleeping) {  // durmiendo no ensucia
+    if (!sleeping && !tableHold) {  // durmiendo no ensucia (nor at the COMMANDER table)
       const uint32_t home = mins - tripMins;   // fork: no mess made out on a trip
       uint8_t p = poops + (home > soapCover ? home - soapCover : 0) / 240;
       poops = p > 3 ? 3 : p;
@@ -922,6 +923,11 @@ void Pet::tick() {
   }
   careBuffTick();     // fork: care items' lasting effects run down, asleep or not
   applyAutoSleep();   // put down at 21:00 still goes to bed at 22:00
+  if (tableHold) {    // fork: the COMMANDER tracker is open: nothing falls (see pet.h)
+    checkMedals();
+    if (++ticksSinceSave >= 5) pendingSave = true;
+    return;
+  }
 
 
   // el sueño es descanso: la energia se recupera y las necesidades bajan MUCHO

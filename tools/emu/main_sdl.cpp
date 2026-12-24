@@ -15,6 +15,7 @@
 #include "challenge.h"
 #include "mart.h"
 #include "meet.h"
+#include "cmdr.h"
 #include "trainers.h"
 #include "deadline.h"
 #include "i18n.h"
@@ -300,6 +301,53 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   else if (!strcmp(screen, "roombanner")) {   // fork: the furniture banner on the main screen
     extern void roomRewardTick(); pet.newMedal = 0;
     roomClearAll(); roomRewardTick();
+  }
+  else if (!strncmp(screen, "cmdr", 4)) {   // fork: the COMMANDER tracker: cmdr4, cmdr6_drag, cmdr4_card, cmdr_menu, cmdr_leave, cmdr_reset, cmdr_setup
+    extern CmdrGame gCmdr; extern bool cmdrOpen, clockOpen; extern uint8_t clockPage;
+    void cmdrTouch(bool, int16_t, int16_t); extern void emuAdvanceMs(uint32_t);
+    const char *w = screen + 4;
+    int n = 4;
+    if (*w >= '2' && *w <= '6') n = *w - '0';
+    const int16_t DEX[6] = { 25, 7, 133, 143, 1, 94 };
+    const int LIFE[6] = { 40, 32, 17, 4, 0, 26 };
+    cmdrNew(gCmdr, (uint8_t)n, 40, DEX);
+    for (int i = 0; i < n; i++) gCmdr.life[i] = (int16_t)LIFE[i];
+    gCmdr.poison[2] = 3; gCmdr.dmg[2][0] = 7; gCmdr.dmg[2][1 % n] = 2; if (n > 3) gCmdr.dmg[2][3] = 12;
+    if (n > 3) { gCmdr.poison[3] = 6; gCmdr.dmg[3][0] = 12; }
+    if (strstr(w, "_mainmenu")) { extern bool menuOpen; menuOpen = true; }
+    else if (strstr(w, "_setup")) {
+      extern bool cmdrSetupOpen; cmdrSetupOpen = true;
+      if (strstr(w, "resume")) gCmdr.active = true; else gCmdr.active = false;
+    } else {
+      gCmdr.active = true; gCmdr.inTracker = true; cmdrOpen = true;
+      auto tick = [&](int ms) { emuAdvanceMs(ms); loop(); };
+      tick(100);
+      auto at = [&](int seat, float r, float *x, float *y) { float a = 360.0f * seat / n * 0.01745329f; *x = 233 - sinf(a) * r; *y = 233 + cosf(a) * r; };
+      float x, y;
+      if (strstr(w, "_drag")) {
+        // round the rim: seat 0 (or 2 of 6) clockwise 40 degrees adds, "_ccw" the other way takes
+        const int seat = n == 6 ? 2 : 0;
+        const float sgn = strstr(w, "_ccw") ? -1.0f : 1.0f;
+        const float a0 = (90.0f + 360.0f * seat / n) * 0.01745329f;
+        const float span = 40.0f * 0.01745329f;
+        cmdrTouch(true, (int16_t)(233 + cosf(a0) * 150), (int16_t)(233 + sinf(a0) * 150)); tick(40);
+        for (int i = 1; i <= 12; i++) { const float a = a0 + sgn * span * i / 12; cmdrTouch(true, (int16_t)(233 + cosf(a) * 150), (int16_t)(233 + sinf(a) * 150)); tick(30); }
+      } else if (strstr(w, "_card")) {
+        const char *cs = strstr(w, "_card") + 5;
+        const int cseat = (*cs >= '0' && *cs <= '5') ? (*cs - '0') % n : 2 % n;   // cmdr4_card1: seat 1's card
+        at(cseat, 150, &x, &y);
+        cmdrTouch(true, (int16_t)x, (int16_t)y); tick(700);
+        cmdrTouch(true, (int16_t)x, (int16_t)y); tick(100);
+        cmdrTouch(false, (int16_t)x, (int16_t)y); tick(100);
+      } else if (strstr(w, "_menu") || strstr(w, "_leave") || strstr(w, "_reset")) {
+        cmdrTouch(true, 233, 233); tick(60); cmdrTouch(false, 233, 233); tick(100);
+        if (!strstr(w, "_menu")) {
+          const int row = strstr(w, "_leave") ? 3 : 2;
+          const int ty = 108 + row * 58 + 25;
+          cmdrTouch(true, 233, ty); tick(60); cmdrTouch(false, 233, ty); tick(100);
+        }
+      }
+    }
   }
   else if (!strncmp(screen, "friends", 7)) {   // fork: friends nearby: friends_empty, friends_list, friends_add, friends_card, friends_visit, friends_ask, friends_battle, friends_remove
     extern bool friendsOpen, roomOpen, martOpen; extern uint8_t friendsView; void friendsTap(int16_t, int16_t); void uiTileGo(int);
@@ -950,7 +998,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     partyOpen = true;
     static const int fill[] = { 6, 25, 149, 94, 143, 131 };
     static const char *nk[] = { "EMBER", "SPARK", "", "SPOOK", "", "" };
-    int n = !strcmp(screen, "partyfull") ? 6 : 3;
+    int n = !strcmp(screen, "partyfull") ? PARTY_STORED : 3;
     for (int i = 0; i < n; i++) {
       PartyMon m;
       m.dex = fill[i]; m.level = 40 + i * 7; m.shiny = (i == 2);

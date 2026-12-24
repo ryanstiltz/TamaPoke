@@ -511,6 +511,12 @@ public:
   // Fork: out on a trip right now (advTick keeps it; not saved). Meanwhile the
   // needs drop slowly and with floors, and nothing counts against your care:
   // see tripMinute.
+  // fork: the COMMANDER tracker is open (cmdr.h). A card game runs for hours and
+  // nobody can feed a creature in the middle of it, so while this is set the
+  // needs do not fall: no hunger, no mess, no tiredness, no care mistakes. Time
+  // still passes (it grows, it ages, the egg hatches). Not saved on purpose: the
+  // sketch sets it from the stored game, so a reboot cannot leave it stuck on.
+  bool tableHold = false;
   bool advAway = false;
   void tripMinute();
   bool advOnTrip() const { return advEnd != 0; }

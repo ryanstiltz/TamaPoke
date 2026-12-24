@@ -3,7 +3,7 @@
 [![Flash in browser](https://img.shields.io/badge/flash-in%20browser-FF6B00?logo=googlechrome&logoColor=white)](https://eperdeme.github.io/TamaPoke/web/)
 [![MakerWorld](https://img.shields.io/badge/MakerWorld-3D%20case-00AE42?logo=bambulab&logoColor=white)](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi)
 ![Board](https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif&logoColor=white)
-![Firmware](https://img.shields.io/badge/firmware-v5.3.5-8A2BE2)
+![Firmware](https://img.shields.io/badge/firmware-v5.4.0-8A2BE2)
 ![Code](https://img.shields.io/badge/code-MIT-blue)
 ![Languages](https://img.shields.io/badge/languages-7-FFCB05)
 [![Stars](https://img.shields.io/github/stars/DylanPDao/TamaPoke?style=flat&logo=github&color=yellow)](https://github.com/DylanPDao/TamaPoke/stargazers)
@@ -129,6 +129,12 @@ until you actually raise it.
 | Today's goals | Creature medals |
 |---|---|
 | <img src="docs/screens/today.png" width="240"> | <img src="docs/screens/medals.png" width="240"> |
+
+### Commander life tracker
+
+| Menu | Setup | The table | Hold a wedge | Party |
+|---|---|---|---|---|
+| <img src="docs/screens/cmdr4_mainmenu.png" width="180"> | <img src="docs/screens/cmdr4_setup.png" width="180"> | <img src="docs/screens/cmdr4.png" width="180"> | <img src="docs/screens/cmdr4_card2.png" width="180"> | <img src="docs/screens/party.png" width="180"> |
 
 ### Companion, steps & settings
 
@@ -267,9 +273,29 @@ brings ELECTIVIRE, MAGMORTAR and RHYPERIOR waiting on exactly the same thing.
 |---|
 | <img src="docs/screens/evopick.png" width="240"> |
 
+### Commander life tracker
+Not part of the game; a tool for a Magic: The Gathering Commander table. Open
+**COMMANDER** in the main menu (tap the name at the top of the pet screen), pick 2 to
+6 players and a starting life (10 to 100), and START. The round screen is a pie: one
+coloured wedge per player, facing that player, each with a random Pokemon from your
+party (or your collection), their life and a poison count.
+
+- **Tap** a wedge: -1. **Flick** along the line to the player: toward the middle +1,
+  toward the player -1. **Drag round the rim** like scrolling: clockwise adds,
+  counter-clockwise subtracts, with the total shown while you drag.
+- **Hold** a wedge for its card (the card turns to face that player, in the wedge's
+  colour): life -5/-1/+1/+5, poison, and commander damage from one opponent at a time
+  (< > or a swipe to page round the table). A player is out at 0 life, 10 poison, or
+  21 commander damage from one opponent.
+- The middle button: RESUME / UNDO LAST / RESET GAME / LEAVE. Leaving keeps the game;
+  only RESET GAME erases it. A game survives a reboot and reopens on the table.
+- **Your creature's needs do not fall while you are playing** (touched within the last
+  ten minutes). Left alone, or with the board off, care carries on as usual. The game
+  has its own small save and is not part of a `.tpsave` backup.
+
 ### Your party
 - A **farewell** or a **release** doesn't end the relationship any more — the creature
-  **joins your party** (6 slots), keeping its species, nickname, shiny status, IVs,
+  **joins your party** (5 banked seats; the creature you are raising is the sixth), keeping its species, nickname, shiny status, IVs,
   training, moves, the level it reached **and its whole care state**. It is frozen
   *while stored*: it does not age or train until you raise it again.
 - The **Box holds 1,200 Pokemon**, plus six party members and the active creature:
@@ -287,6 +313,13 @@ brings ELECTIVIRE, MAGMORTAR and RHYPERIOR waiting on exactly the same thing.
   destination box slot. If that slot is occupied, the two creatures exchange.
   **RELEASE does not move it to storage**; it permanently removes it after a
   second confirmation.
+- **The creature you are raising holds one of the six seats.** It shows in the last
+  place of the party ring (RAISING) and cannot be swapped into or out of by a tap;
+  MAKE ACTIVE still trades it with a banked one. A save from before this, with six
+  banked creatures, is fixed once at boot: the lowest level goes to the first free
+  box slot, and with the box completely full the most common low-level species in it
+  (lowest quarter by level; never a shiny, never one holding an item) loses its
+  weakest copy to make room. If nothing may be released the party is left as it is.
 - A **runaway does not join.** It's the one ending with a cost, and letting a
   neglected pet come back on the team would remove it. **Neither does an early
   retire** — see "Retiring a creature early" below.

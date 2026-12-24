@@ -13,6 +13,11 @@
 // A runaway does not: it is the game's one punishing outcome, and letting a
 // neglected pet come back as a team member would take the sting out of it.
 #define PARTY_SLOTS 6
+// Fork: the creature you are raising is one of the six. PARTY_SLOTS stays 6
+// because it is the shape of the saved record (changing it would orphan every
+// save), but only PARTY_STORED of the slots hold banked creatures; the last one
+// is the live pet's seat and is always empty in storage.
+#define PARTY_STORED (PARTY_SLOTS - 1)
 // v3.23 and every earlier box had 18 slots. Keep that dimension explicit: a
 // legacy blob's length alone cannot distinguish fewer current-size records from
 // more shorter records once the box grows.
@@ -166,7 +171,8 @@ public:
 
   void begin();                 // load from NVS
   uint8_t count() const;
-  bool isFull() const { return count() >= PARTY_SLOTS; }
+  uint8_t teamCount() const { return (uint8_t)(count() + 1); }   // banked + the live pet
+  bool isFull() const { return firstFree() < 0; }
   int firstFree() const;        // index of the first empty slot, -1 if full
   bool add(const PartyMon &m);  // into the first free slot; false if full
   bool replaceAt(uint8_t i, const PartyMon &m);
@@ -191,6 +197,20 @@ public:
   // Swaps a party slot with a box slot. Either may be empty, so this doubles as
   // deposit and withdraw rather than needing three separate operations.
   bool swapPartyBox(uint8_t partyIdx, uint16_t boxIdx);
+
+  // Fork: makes room for the live pet. A save from before the pet took a seat
+  // can hold six banked creatures; the sixth seat now belongs to the pet, so one
+  // must leave. Returns FIT_*; fills `moved` (the creature sent to the box) and
+  // `deleted` (the one the box could not keep room for) when they apply.
+  //   - the last seat empty: nothing to do
+  //   - a banked seat is free: the sixth simply slides into it
+  //   - all six banked: the lowest level goes to the first free box slot; with
+  //     the box full, the most common low-level species in it loses its weakest
+  //     copy to make that room. Never a shiny, and never one holding an item.
+  //   - nothing in the box may be deleted: left as it is (FIT_BLOCKED) and tried
+  //     again on the next boot
+  enum { FIT_NONE = 0, FIT_SLID, FIT_BOXED, FIT_BOXED_DELETED, FIT_BLOCKED, FIT_FAILED };
+  uint8_t fitActiveSlot(PartyMon *moved, PartyMon *deleted);
 
   // ---- the focus swap's write-ahead journal -------------------------------
   // Exchanging the live creature with a party slot writes TWO records -- this
