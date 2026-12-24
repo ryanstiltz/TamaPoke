@@ -49,6 +49,7 @@
 #include "roomart.h"     // fork: its pictures, from the SD card
 #include "room_draw.h"   // fork: its drawing types
 #include "sdmon.h"
+#include "cmdr.h"        // fork: the COMMANDER life tracker
 #include "netupdate.h"   // fork: over-the-air updates, on request (Settings > UPDATES)
 #include "rtcbat.h"
 #include "imu.h"
@@ -63,7 +64,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "5.3.5"
+#define FW_VERSION "5.4.0"
 
 // Display flip (Settings -> clock page, button right of OK): rotates the whole
 // picture 180 deg for a case where the screen is mounted upside down. Drawing
@@ -380,13 +381,13 @@ uint8_t cardPage = 0;         // 0 perfil, 1 stats+medallas
 bool menuOpen = false;
 #define MENU_W 280
 #define MENU_X (CX - MENU_W / 2)
-#define MENU_Y 80
-#define MENU_H 306
+#define MENU_Y 54      // fork: seven rows now (COMMANDER): the panel grew up and down, still inside the glass
+#define MENU_H 354
 #define MENU_ROW_H 44
 #define MENU_ROW_GAP 4
-// 6 rows by name: STATS / POKEDEX / JUKEBOX / SETTINGS / RETIRE / CLOSE. (The
-// bag is a stop on the swipe row now.) Panel spans (93..373) x (80..386).
-enum : uint8_t { MENU_STATS = 0, MENU_DEX, MENU_JUKE, MENU_SETTINGS, MENU_RETIRE, MENU_CLOSE, MENU_ROWS };
+// 7 rows by name: STATS / POKEDEX / JUKEBOX / COMMANDER / SETTINGS / RETIRE / CLOSE. (The
+// bag is a stop on the swipe row now.) Panel spans (93..373) x (54..408).
+enum : uint8_t { MENU_STATS = 0, MENU_DEX, MENU_JUKE, MENU_CMDR, MENU_SETTINGS, MENU_RETIRE, MENU_CLOSE, MENU_ROWS };   // fork: COMMANDER sits beside SETTINGS
 #define MENU_ROW_Y(i) (MENU_Y + 11 + (i) * (MENU_ROW_H + MENU_ROW_GAP))
 
 // Jukebox modal, reached from MENU_JUKE. Active track comes from
@@ -527,14 +528,27 @@ uint8_t evoPickPage = 0;
 // has to fit both creatures, both HP bars and the menu, and four full-width
 // rows do not leave room for the sprites.
 bool battleOpen = false;
+bool cmdrSetupOpen = false;   // fork: the COMMANDER setup screen (players, life, START / RESUME), opened from the main menu
+bool cmdrOpen = false;   // fork: the COMMANDER tracker is on screen (see the section above renderClock)
 
 enum : uint8_t {
   SCR_STARTER = 0, SCR_REGION, SCR_GALLERY, SCR_DEXPICK, SCR_MOVEPICK, SCR_BOX,
   SCR_PARTY, SCR_KEYBOARD, SCR_CARD, SCR_PLAYER, SCR_CLOCK, SCR_GYM, SCR_GYMPICK,
   SCR_EXPLORE, SCR_LAN, SCR_PICK, SCR_BATTLE, SCR_WIN, SCR_LEARN, SCR_TRAIN, SCR_MENU,
-  SCR_BAGSCR, SCR_GAME, SCR_JUKEBOX, SCR_MAIN, SCR_TRANSFER, SCR_MEDALS, SCR_EVOPICK, SCR_ADVENTURE, SCR_TOWER, SCR_CHAL, SCR_ROOM, SCR_MART, SCR_FRIENDS, SCR_HELD, SCR_COUNT
+  SCR_BAGSCR, SCR_GAME, SCR_JUKEBOX, SCR_MAIN, SCR_TRANSFER, SCR_MEDALS, SCR_EVOPICK, SCR_ADVENTURE, SCR_TOWER, SCR_CHAL, SCR_ROOM, SCR_MART, SCR_FRIENDS, SCR_HELD, SCR_CMDR, SCR_CMDRSETUP, SCR_COUNT
 };
 extern const char *const SCREEN_NAME[SCR_COUNT];   // const is internal linkage in C++
+// fork: COMMANDER (cmdr.h), defined above renderClock(); handleTouch(), render(), loop() and setup() reach it first
+void cmdrRender();
+void cmdrTouch(bool pressed, int16_t x, int16_t y);
+void cmdrTick(uint32_t now);
+void cmdrFlush();
+void cmdrBoot();
+bool cmdrFingerDown();
+void renderCmdrSetup();
+void renderCmdrSetupScreen();
+void cmdrSetupEnter();
+void cmdrSetupTap(int16_t x, int16_t y);
 
 // Declared HERE, above every use. tools/emu/build.sh generates a proto.h with
 // every prototype at the top, so the emulator compiled these happily while
@@ -626,6 +640,7 @@ bool clearHandover();
 // arduino-cli does not always auto-prototype -- see the note at the top of this
 // block. The emulator's generated proto.h would have hidden it.
 void focusRecover();
+void partyFitBoot();
 // The GAME settings page (clockPage == 2) and random starters.
 int gameStepAt(int r, int16_t x, int16_t y);
 int uiGameRowY(int r);
@@ -684,7 +699,7 @@ const char *const SCREEN_NAME[SCR_COUNT] = {
   "starter", "region", "gallery", "dexpick", "movepick", "box",
   "party", "keyboard", "card", "player", "clock", "gym", "gympick",
   "explore", "lan", "pick", "battle", "win", "learn", "train", "menu",
-  "bag", "minigame", "jukebox", "main", "transfer", "medals", "evopick", "adventure", "tower", "challenge", "room", "mart", "friends", "held"
+  "bag", "minigame", "jukebox", "main", "transfer", "medals", "evopick", "adventure", "tower", "challenge", "room", "mart", "friends", "held", "cmdr", "cmdrsetup"
 };
 
 // Badge art for a region, or nullptr when that region has none yet.
@@ -1714,6 +1729,7 @@ bool saveInhibited = false;
 // a visible stutter is a far smaller price than the last few minutes of a
 // creature's life.
 void flushBeforePowerLoss(const char *why) {
+  cmdrFlush();   // fork: a COMMANDER game changed in the last moments is not the creature's save, but it is worth the write
   if (saveInhibited || focusBlocked) return;
   if (!pet.savePending()) return;
   Serial.printf("save: flushing (%s)\n", why);
@@ -1802,10 +1818,12 @@ void setup() {
   dollsMigrate(pet, party);   // fork: once, for a save from before farewells gave dolls
   roomBegin();
   martBegin();   // fork: the Poke Mart
+  cmdrBoot();    // fork: COMMANDER: a game left open reopens, with care still on hold for the offline minutes below
   // AFTER pet.begin(), because it compares against the pet checkpoint's loaded
   // generation, and BEFORE syncClock() below, so offline progression is applied
   // to whichever creature the swap actually settled on.
   focusRecover();
+  partyFitBoot();   // fork: the live pet holds one of the six seats
   sdBegin();
   thumbs.load();
   roomArtLoad();   // fork: the room's furniture pictures live on the card
@@ -1899,6 +1917,7 @@ void loop() {
   // fork: over-the-air updates. A new build proves itself after a few seconds (or the
   // bootloader returns to the old one); the radio runs only while the UPDATES page is open.
   nuBootHealthy(now);
+  cmdrTick(now);   // fork: COMMANDER: care on hold while it is open, and the game written a moment after a change
   // fork: a game with no trainer name is asked for one, once, when the pet is on show and
   // nothing else is under way
   if (!gNameAsked && gNameAskOn && now > 6000) {
@@ -2114,7 +2133,7 @@ void loop() {
   pc.idleMs = idleSince(now, lastInteract);
   pc.screenOff = screenOff;
   pc.sleeping = pet.sleeping;
-  pc.gameOpen = gameOpen || sackOpen || spdOpen || forkGameOpen() || battleOpen;
+  pc.gameOpen = gameOpen || sackOpen || spdOpen || forkGameOpen() || battleOpen || (cmdrOpen && cmdrFingerDown());
   pc.usb = usbPresent();
   pc.charging = batCharging();
   pc.batPct = batPercent();
@@ -2688,6 +2707,13 @@ void handleTouch() {
   bool pressed = touch.getPoint(&x, &y, 1) > 0;
   if (pressed) flipTouch(x, y);
 
+  // fork: the COMMANDER tracker takes every touch: a drag there is a number, not a page
+  if (cmdrOpen) {
+    cmdrTouch(pressed, x, y);
+    wasPressed = pressed;
+    return;
+  }
+
   // saco de entrenamiento: cada toque cuenta al instante (aporrear rapido)
   if (sackOpen) {
     if (pressed && !wasPressed) {
@@ -2804,6 +2830,7 @@ void openClock();  // prototipo
 void onSwipeV(int dir) {
   if (pet.awaitingStarter()) return;  // bloqueado durante la eleccion de inicial
   if (menuOpen) { menuOpen = false; return; }   // any swipe closes the menu
+  if (cmdrSetupOpen) { if (dir > 0) cmdrSetupOpen = false; return; }   // fork: down backs out of the COMMANDER setup
   if (battleOpen) return;   // no swiping out of a fight
   const bool back = dir > 0;
 
@@ -3253,6 +3280,8 @@ void partyTap(int16_t x, int16_t y) {
   }
   for (int i = 0; i < PARTY_SLOTS; i++) {
     if (partySlotAt(x, y) != i) continue;
+    // The last seat is the live pet's: nothing can be placed in it or taken out.
+    if (i == PARTY_STORED) { sfxPlay(partyPick || boxSel ? SFX_DENY : SFX_TAP); return; }
     if (boxSel) {                    // a box creature is waiting for a slot
       if (!party.swapPartyBox(i, boxSel - 1)) { sfxPlay(SFX_DENY); return; }
       boxSel = 0;
@@ -3301,6 +3330,7 @@ void onSwipe(int dir) {
   // taught on the first screen they ever see.
   if (pet.awaitingStarter()) { rpickSwipe(dir); return; }
   if (menuOpen) { menuOpen = false; return; }   // any swipe closes the menu
+  if (cmdrSetupOpen) return;   // fork: a modal, not a stop on the row
   if (battleOpen) return;   // no swiping out of a fight
 
   int t = uiTileIndex();
@@ -3358,6 +3388,7 @@ void onSwipe(int dir) {
 }
 
 void onTap(int16_t x, int16_t y) {
+  if (cmdrSetupOpen) { cmdrSetupTap(x, y); return; }   // fork: COMMANDER setup
   // fork: the keyboard is on top of whatever opened it. Renaming yourself opens it over the
   // trainer card, and the card's own taps came first, so the keys never answered.
   if (kbOpen) { keyboardTap(x, y); return; }
@@ -3573,6 +3604,7 @@ void onTap(int16_t x, int16_t y) {
       if (i == MENU_STATS) { cardOpen = true; cardPage = 1; }   // straight to the stats page
       else if (i == MENU_DEX) { galleryOpen = true; galleryPick = true; galleryPage = 0; rpickPage = 0; galleryDetail = 0; galleryDirty = true; }
       else if (i == MENU_JUKE) { openJukebox(); }
+      else if (i == MENU_CMDR) { cmdrSetupEnter(); }   // fork: the table tracker's setup
       else if (i == MENU_SETTINGS) { openClock(); }
       else if (i == MENU_RETIRE) {
         if (!pet.canRetireNow()) { sfxPlay(SFX_DENY); return; }
@@ -5443,6 +5475,8 @@ void pwrButton(uint8_t act, uint32_t now) {
 
 uint8_t uiCurrentScreen() {
   if (transferMode()) return SCR_TRANSFER;
+  if (cmdrOpen) return SCR_CMDR;   // fork: the table tracker owns the whole glass
+  if (cmdrSetupOpen) return SCR_CMDRSETUP;   // fork
   if (pet.awaitingStarter()) return starterRegionDone ? SCR_STARTER : SCR_REGION;
   if (evoPickOpen) return SCR_EVOPICK;
   if (galleryOpen) return galleryPick ? SCR_DEXPICK : SCR_GALLERY;
@@ -9374,6 +9408,8 @@ void render() {
     else renderStarterSelect();
     return;
   }
+  if (cmdrOpen) { cmdrRender(); return; }   // fork: COMMANDER
+  if (cmdrSetupOpen) { renderCmdrSetupScreen(); return; }
   if (evoPickOpen) {
     renderEvoPick();
     return;
@@ -10834,6 +10870,940 @@ void facePickTap(int16_t x, int16_t y) {
   }
 }
 
+// ===========================================================================
+// COMMANDER: a life, poison and commander-damage tracker for a table of 2..6.
+//
+// One board lies flat in the middle and every player reads it from their own
+// seat, so nothing here is "upright": the glass is cut into one wedge per player,
+// and each wedge's creature and number are turned to face the seat at its outer
+// edge. The rules are cmdr.cpp's; this is the picture and the finger.
+//
+// THE GESTURES (the whole point of a table counter is that nobody looks twice):
+//   tap a wedge ........ -1 life
+//   drag a wedge ....... round the rim, like the scroll: a big number follows the
+//                        finger, release to apply it. Clockwise adds, counter-
+//                        clockwise takes.
+//   flick a wedge ...... quickly, along the line to the player: away from them +1,
+//                        toward them -1
+//   hold a wedge ....... that player's card, in that wedge's colour and turned to
+//                        that seat: life +-1/+-5, poison, and the damage taken from
+//                        ONE opponent's commander at a time (< > or a swipe pages
+//                        round the table)
+//   the middle button .. RESUME / UNDO LAST / RESET GAME / LEAVE
+//
+// WHILE IT IS IN USE the creature's needs do not fall (Pet::tableHold); ten minutes
+// without a touch, or the board being off, and they fall as usual. Leaving
+// asks first, resumes care and KEEPS the game; only RESET GAME wipes it. The game
+// is written a couple of seconds after a change, so a power cut costs at most
+// the last tap, and a reboot lands straight back on the table.
+//
+// It bypasses the rim and the swipes on purpose (handleTouch hands it every
+// touch): a drag on this screen is a number, not a page.
+// ===========================================================================
+#define CM_HUB 100           // a touch target that is not a wedge
+#define CM_R 227             // the wedges' outer radius (the glass is 233)
+#define CM_HUB_R 44
+#define CM_HUB_TOUCH 52      // a 104 px circle: the one control every seat shares
+#define CM_HOLD_MS 650
+#define CM_SAVE_MS 2500
+#define CM_MAP_GAP 254
+#define CM_MAP_OUT 255
+
+CmdrGame gCmdr;
+enum : uint8_t { CMV_PIE = 0, CMV_CARD, CMV_MENU, CMV_RESET, CMV_LEAVE };
+uint8_t cmdrView = CMV_PIE;   // (not static: the tests read the view)
+uint8_t cmdrCardP = 0;
+static bool cmdrDown = false, cmdrDragging = false, cmdrHeld = false, cmdrMoved = false, cmdrSwallow = false;
+static int16_t cmdrX0 = 0, cmdrY0 = 0, cmdrXl = 0, cmdrYl = 0;
+static uint32_t cmdrT0 = 0, cmdrSaveAt = 0, cmdrLastFlush = 0, cmdrSureUntil = 0;
+uint32_t cmdrLastHash = 0;
+static int cmdrTarget = -1, cmdrDelta = 0;
+// The drag is an ANGLE round the middle, exactly like the rim scroll: clockwise adds,
+// counter-clockwise takes. Finger travel along the rim is reckoned at one fixed radius, so
+// a lap is the same number of points wherever on the wedge it is made.
+static float cmdrAngPrev = 0, cmdrAngAcc = 0;
+#define CM_DRAG_R 190.0f
+// A quick FLICK along the line to the player is the one-point shortcut: away from them (toward
+// the middle) is +1, toward them is -1. It has to be quick and mostly straight, which is exactly
+// what a rim drag is not, so the two never fight over a gesture.
+#define CM_FLICK_MS 350
+#define CM_FLICK_MIN 28.0f
+uint8_t cmdrOppIdx = 0;   // (not static: the tests read it) which opponent the card's commander-damage control is showing
+uint8_t cmdrSetN = 4;
+int16_t cmdrSetLife = 40;
+
+bool cmdrFingerDown() { return cmdrDown; }
+
+static inline uint16_t cmMix(uint16_t a, uint16_t b, int t256) {   // a toward b
+  const int ar = a >> 11, ag = (a >> 5) & 63, ab = a & 31, br = b >> 11, bg = (b >> 5) & 63, bb = b & 31;
+  return (uint16_t)(((ar + (br - ar) * t256 / 256) << 11) | ((ag + (bg - ag) * t256 / 256) << 5) | (ab + (bb - ab) * t256 / 256));
+}
+static const uint16_t CM_COL[CMDR_MAX_PLAYERS] = {
+  C565(240, 120, 120), C565(110, 170, 235), C565(245, 200, 90),
+  C565(120, 205, 140), C565(190, 140, 225), C565(245, 160, 100)
+};
+#define CM_GREY C565(205, 205, 205)
+
+// ---- saving ----------------------------------------------------------------
+static void cmdrSaveSoon() { cmdrSaveAt = millis() + CM_SAVE_MS; if (!cmdrSaveAt) cmdrSaveAt = 1; }
+void cmdrFlush() {
+  if (!cmdrSaveAt) return;
+  cmdrSaveAt = 0;
+  cmdrSave(gCmdr);
+}
+// Care is on hold only while the table is being USED: open, and touched within the
+// last CM_HOLD_IDLE_MS. A tracker left open on a sleeping screen, or while the board
+// is off, does not freeze the creature for hours.
+#define CM_HOLD_IDLE_MS 600000UL
+void cmdrTick(uint32_t now) {
+  pet.tableHold = cmdrOpen && idleSince(now, lastInteract) <= CM_HOLD_IDLE_MS;   // the one place that says whether care is on hold
+  if (cmdrSaveAt && (int32_t)(now - cmdrSaveAt) >= 0) cmdrFlush();
+}
+
+// ---- which wedge is under a pixel: one table, for the picture and the finger ----
+static uint8_t *cmMap = nullptr;
+static uint8_t cmMapN = 0;
+static void cmMapFree() { if (cmMap) { free(cmMap); cmMap = nullptr; } cmMapN = 0; }
+static bool cmMapEnsure() {
+  if (cmMap && cmMapN == gCmdr.n) return true;
+  if (!cmMap) {
+    cmMap = (uint8_t *)ps_malloc((size_t)LCD_WIDTH * LCD_HEIGHT);
+    if (!cmMap) cmMap = (uint8_t *)malloc((size_t)LCD_WIDTH * LCD_HEIGHT);
+    if (!cmMap) return false;
+  }
+  const uint8_t n = gCmdr.n;
+  for (int y = 0; y < LCD_HEIGHT; y++)
+    for (int x = 0; x < LCD_WIDTH; x++) {
+      const int dx = x - CX, dy = y - CY;
+      const int r2 = dx * dx + dy * dy;
+      uint8_t v = CM_MAP_OUT;
+      if (r2 <= CM_R * CM_R) {
+        float edge = 99.0f;
+        v = cmdrWedgeAt(n, dx, dy, &edge);
+        // the seam between two wedges: 2 px each side of the boundary ray
+        if (r2 > (CM_HUB_R + 2) * (CM_HUB_R + 2) && sqrtf((float)r2) * edge * 0.0174533f < 2.0f) v = CM_MAP_GAP;
+      }
+      cmMap[(size_t)y * LCD_WIDTH + x] = v;
+    }
+  cmMapN = n;
+  return true;
+}
+
+// ---- the offscreen card -----------------------------------------------------
+// The card and the menus are drawn upright into a second canvas and then turned
+// to the seat, which keeps every button's geometry in ONE upright frame -- the
+// draw path and the tap path both work in it, the touch is turned back.
+static Arduino_Canvas *cmCv = nullptr;
+static void cmCanvasFree() { if (cmCv) { delete cmCv; cmCv = nullptr; } }
+static Arduino_Canvas *cmCanvas() {
+  if (cmCv) return cmCv;
+  cmCv = new UiCanvas(LCD_WIDTH, LCD_HEIGHT, nullptr);
+  if (!cmCv->begin(GFX_SKIP_OUTPUT_BEGIN)) { delete cmCv; cmCv = nullptr; }
+  return cmCv;
+}
+
+// ---- turning things: upright (the seat's own frame) -> glass ---------------------
+// local (lx right, ly DOWN = toward the player) -> glass offset: M = [[c,-s],[s,c]]
+static inline void cmRot(float deg, float *c, float *s) { const float r = deg * 0.01745329252f; *c = cosf(r); *s = sinf(r); }
+
+// A creature's thumbnail, cropped to what is drawn, turned by `deg` about its centre.
+static const uint8_t *cmThumb(int16_t dex) {
+  if (!thumbs.loaded) return nullptr;
+  const uint8_t *b = thumbs.get(dex);
+  if (!b || !b[0] || b[0] > 64 || !b[1] || b[1] > 64 || !b[2]) return nullptr;
+  return b;
+}
+static bool cmThumbBox(const uint8_t *b, int *x0, int *y0, int *cw, int *ch) {
+  const uint8_t w = b[0], h = b[1], n = b[2];
+  const uint8_t *d = b + 3 + n * 2;
+  int ax = w, ay = h, bx = -1, by = -1;
+  for (int r = 0; r < h; r++)
+    for (int c = 0; c < w; c++)
+      if (d[r * w + c] != 0xFF) {
+        if (c < ax) ax = c;
+        if (c > bx) bx = c;
+        if (r < ay) ay = r;
+        if (r > by) by = r;
+      }
+  if (bx < 0) return false;
+  *x0 = ax; *y0 = ay; *cw = bx - ax + 1; *ch = by - ay + 1;
+  return true;
+}
+static uint16_t cmGrey(uint16_t c) {
+  const int l = (((c >> 11) * 2 * 30) + (((c >> 5) & 63) * 59) + ((c & 31) * 2 * 11)) / 100;   // 0..63
+  const int g = 14 + l * 3 / 5;
+  return (uint16_t)(((g >> 1) << 11) | (g << 5) | (g >> 1));
+}
+static void cmBlitThumb(const uint8_t *b, float cx, float cy, float scale, float deg, bool grey) {
+  int x0, y0, cw, ch;
+  if (!cmThumbBox(b, &x0, &y0, &cw, &ch)) return;
+  const uint8_t w = b[0], n = b[2];
+  const uint8_t *pal = b + 3, *d = pal + n * 2;
+  float c, s;
+  cmRot(deg, &c, &s);
+  const float hw = cw * scale * 0.5f, hh = ch * scale * 0.5f;
+  const float ex = fabsf(c) * hw + fabsf(s) * hh + 1, ey = fabsf(s) * hw + fabsf(c) * hh + 1;
+  uint16_t *fb = gfx->getFramebuffer();
+  const int xa = (int)floorf(cx - ex), xb = (int)ceilf(cx + ex), ya = (int)floorf(cy - ey), yb = (int)ceilf(cy + ey);
+  for (int y = ya < 0 ? 0 : ya; y <= yb && y < LCD_HEIGHT; y++)
+    for (int x = xa < 0 ? 0 : xa; x <= xb && x < LCD_WIDTH; x++) {
+      const float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+      const float lx = c * dx + s * dy, ly = -s * dx + c * dy;      // inverse: glass -> upright
+      const float u = lx / scale + cw * 0.5f, v = ly / scale + ch * 0.5f;
+      if (u < 0 || v < 0 || u >= cw || v >= ch) continue;
+      const uint8_t k = d[(y0 + (int)v) * w + x0 + (int)u];
+      if (k == 0xFF) continue;
+      uint16_t col = (uint16_t)(pal[k * 2] | (pal[k * 2 + 1] << 8));
+      fb[(size_t)y * LCD_WIDTH + x] = grey ? cmGrey(col) : col;
+    }
+}
+
+// Text, turned and scaled. The glyphs are the UI font's own 4-bit alpha; they are
+// rendered once into a mask and sampled bilinearly, so a turned number is smooth.
+#define CM_MASK_W 200
+#define CM_MASK_H 72
+static uint8_t cmMask[CM_MASK_W * CM_MASK_H];
+static CmText cmTextMask(uint8_t tier, const char *s) {
+  const UiFont &f = uiFontForTier(tier);
+  memset(cmMask, 0, sizeof(cmMask));
+  CmText t = { 0, f.height + 2, CM_MASK_W, CM_MASK_H, -1, -1 };
+  if (t.h > CM_MASK_H) t.h = CM_MASK_H;
+  const int baseY = f.ascent + 1;
+  int x = 2;
+  for (const char *p = s; *p; p++) {
+    const uint8_t ch = (uint8_t)*p;
+    if (ch < 32 || ch >= 127) continue;
+    const UiGlyph &g = f.g[ch - 32];
+    for (int j = 0; j < g.h; j++) {
+      const int py = baseY + g.yo + j;
+      if (py < 0 || py >= t.h) continue;
+      for (int i = 0; i < g.w; i++) {
+        const int px = x + g.xo + i;
+        if (px < 0 || px >= CM_MASK_W) continue;
+        const int q = j * g.w + i;
+        const uint8_t a = (f.bits[g.off + (q >> 1)] >> ((q & 1) ? 0 : 4)) & 15;
+        if (!a) continue;
+        cmMask[py * CM_MASK_W + px] = (uint8_t)(a * 17);
+        if (px < t.ix0) t.ix0 = px;
+        if (px > t.ix1) t.ix1 = px;
+        if (py < t.iy0) t.iy0 = py;
+        if (py > t.iy1) t.iy1 = py;
+      }
+    }
+    x += g.adv;
+  }
+  t.w = x + 2 > CM_MASK_W ? CM_MASK_W : x + 2;
+  if (t.ix1 < 0) { t.ix0 = t.iy0 = 0; t.ix1 = t.iy1 = 0; }
+  return t;
+}
+static void cmBlitMask(const CmText &t, float cx, float cy, float scale, float deg, uint16_t col) {
+  float c, s;
+  cmRot(deg, &c, &s);
+  const float mcx = (t.ix0 + t.ix1 + 1) * 0.5f, mcy = (t.iy0 + t.iy1 + 1) * 0.5f;
+  const float hw = (t.ix1 - t.ix0 + 1) * 0.5f * scale + 2, hh = (t.iy1 - t.iy0 + 1) * 0.5f * scale + 2;
+  const float ex = fabsf(c) * hw + fabsf(s) * hh, ey = fabsf(s) * hw + fabsf(c) * hh;
+  uint16_t *fb = gfx->getFramebuffer();
+  const int fr = col >> 11, fg = (col >> 5) & 63, fbl = col & 31;
+  const int xa = (int)floorf(cx - ex), xb = (int)ceilf(cx + ex), ya = (int)floorf(cy - ey), yb = (int)ceilf(cy + ey);
+  for (int y = ya < 0 ? 0 : ya; y <= yb && y < LCD_HEIGHT; y++)
+    for (int x = xa < 0 ? 0 : xa; x <= xb && x < LCD_WIDTH; x++) {
+      const float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+      const float u = (c * dx + s * dy) / scale + mcx - 0.5f, v = (-s * dx + c * dy) / scale + mcy - 0.5f;
+      const int iu = (int)floorf(u), iv = (int)floorf(v);
+      if (iu < -1 || iv < -1 || iu >= t.w || iv >= t.h) continue;
+      const float fu = u - iu, fv = v - iv;
+      auto at = [&](int xx, int yy) -> float { return (xx < 0 || yy < 0 || xx >= t.w || yy >= t.h) ? 0.0f : (float)cmMask[yy * CM_MASK_W + xx]; };
+      const float a = (at(iu, iv) * (1 - fu) + at(iu + 1, iv) * fu) * (1 - fv) + (at(iu, iv + 1) * (1 - fu) + at(iu + 1, iv + 1) * fu) * fv;
+      const int ai = (int)(a * (16.0f / 255.0f) + 0.5f);   // 0..16
+      if (ai <= 0) continue;
+      uint16_t &dst = fb[(size_t)y * LCD_WIDTH + x];
+      if (ai >= 16) { dst = col; continue; }
+      const int dr = dst >> 11, dg = (dst >> 5) & 63, db = dst & 31;
+      dst = (uint16_t)(((dr + (fr - dr) * ai / 16) << 11) | ((dg + (fg - dg) * ai / 16) << 5) | (db + (fbl - db) * ai / 16));
+    }
+}
+static void cmText(uint8_t tier, const char *s, float cx, float cy, float scale, float deg, uint16_t col, uint16_t outline = 0, bool hasOutline = false) {
+  const CmText t = cmTextMask(tier, s);
+  if (hasOutline)
+    for (int k = 0; k < 8; k++) {
+      const float ox = (k & 1 ? 1.0f : -1.0f) * ((k & 4) ? 0.0f : 2.0f), oy = (k & 2 ? 1.0f : -1.0f) * ((k & 4) ? 2.0f : 2.0f);
+      float c, sn;
+      cmRot(deg, &c, &sn);
+      cmBlitMask(t, cx + c * ox - sn * oy, cy + sn * ox + c * oy, scale, deg, outline);
+    }
+  cmBlitMask(t, cx, cy, scale, deg, col);
+}
+static void cmFillRRect(float cx, float cy, float w, float h, float r, float deg, uint16_t col) {
+  float c, s;
+  cmRot(deg, &c, &s);
+  const float hw = w * 0.5f, hh = h * 0.5f;
+  const float ex = fabsf(c) * hw + fabsf(s) * hh + 1, ey = fabsf(s) * hw + fabsf(c) * hh + 1;
+  uint16_t *fb = gfx->getFramebuffer();
+  const int xa = (int)floorf(cx - ex), xb = (int)ceilf(cx + ex), ya = (int)floorf(cy - ey), yb = (int)ceilf(cy + ey);
+  for (int y = ya < 0 ? 0 : ya; y <= yb && y < LCD_HEIGHT; y++)
+    for (int x = xa < 0 ? 0 : xa; x <= xb && x < LCD_WIDTH; x++) {
+      const float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+      const float lx = fabsf(c * dx + s * dy), ly = fabsf(-s * dx + c * dy);
+      if (lx > hw || ly > hh) continue;
+      const float qx = lx - (hw - r), qy = ly - (hh - r);
+      if (qx > 0 && qy > 0 && qx * qx + qy * qy > r * r) continue;
+      fb[(size_t)y * LCD_WIDTH + x] = col;
+    }
+}
+
+// The whole upright canvas, turned about the centre of the glass and copied onto
+// the real framebuffer. Bilinear, so a card at 60 degrees is readable; at the
+// four right angles the weights collapse and it is an exact copy.
+static void cmBlitScreen(const uint16_t *src, uint16_t *dst, float deg) {
+  // The card's one expensive step: every pixel of a 466 x 466 disc. While it runs the loop is
+  // deaf to the touch panel, so a slow turn eats a quick second tap. Hence integer maths only:
+  // the four right angles are plain copies, anything else is an incremental fixed-point
+  // bilinear that copies the (large, flat) background without multiplying.
+  const int W = LCD_WIDTH, H = LCD_HEIGHT;
+  const int q = (int)lroundf(deg);
+  if (fabsf(deg - (float)q) < 0.01f && (q % 90) == 0) {
+    const int qq = ((q % 360) + 360) % 360;
+    if (qq == 0) { memcpy(dst, src, (size_t)W * H * sizeof(uint16_t)); return; }
+    if (qq == 180) {
+      for (int y = 0; y < H; y++) {
+        const uint16_t *r = src + (size_t)(H - 1 - y) * W;
+        uint16_t *d = dst + (size_t)y * W;
+        for (int x = 0; x < W; x++) d[x] = r[W - 1 - x];
+      }
+      return;
+    }
+    // 90 and 270: in 16 x 16 tiles, so both sides are walked a cache line at a time
+    for (int ty = 0; ty < H; ty += 16)
+      for (int tx = 0; tx < W; tx += 16) {
+        const int ye = ty + 16 < H ? ty + 16 : H, xe = tx + 16 < W ? tx + 16 : W;
+        for (int y = ty; y < ye; y++)
+          for (int x = tx; x < xe; x++)
+            dst[(size_t)y * W + x] = qq == 90 ? src[(size_t)(W - 1 - x) * W + y] : src[(size_t)x * W + (H - 1 - y)];
+      }
+    return;
+  }
+  float c, s;
+  cmRot(deg, &c, &s);
+  const float C0 = (W - 1) * 0.5f;
+  const int32_t ci = (int32_t)lroundf(c * 65536.0f), si = (int32_t)lroundf(s * 65536.0f);
+  for (int y = 0; y < H; y++) {
+    const float dy = y - C0;
+    const float h = sqrtf(fmaxf(0.0f, 233.0f * 233.0f - dy * dy));
+    int xa = (int)ceilf(C0 - h), xb = (int)floorf(C0 + h);
+    if (xa < 0) xa = 0;
+    if (xb > W - 1) xb = W - 1;
+    const float dx0 = xa - C0;
+    int32_t U = (int32_t)lroundf((c * dx0 + s * dy + C0) * 65536.0f);
+    int32_t V = (int32_t)lroundf((-s * dx0 + c * dy + C0) * 65536.0f);
+    uint16_t *d = dst + (size_t)y * W;
+    for (int x = xa; x <= xb; x++, U += ci, V -= si) {
+      const int iu = U >> 16, iv = V >> 16;
+      if ((unsigned)iu > (unsigned)(W - 2) || (unsigned)iv > (unsigned)(H - 2)) continue;
+      const uint16_t *p = src + (size_t)iv * W + iu;
+      const uint16_t p00 = p[0], p10 = p[1], p01 = p[W], p11 = p[W + 1];
+      if (p00 == p10 && p00 == p01 && p00 == p11) { d[x] = p00; continue; }
+      const int fu = (U >> 12) & 15, fv = (V >> 12) & 15;
+      const int w11 = fu * fv, w10 = fu * (16 - fv), w01 = (16 - fu) * fv, w00 = 256 - w11 - w10 - w01;
+      const int r = ((p00 >> 11) * w00 + (p10 >> 11) * w10 + (p01 >> 11) * w01 + (p11 >> 11) * w11 + 128) >> 8;
+      const int g = (((p00 >> 5) & 63) * w00 + ((p10 >> 5) & 63) * w10 + ((p01 >> 5) & 63) * w01 + ((p11 >> 5) & 63) * w11 + 128) >> 8;
+      const int b = ((p00 & 31) * w00 + (p10 & 31) * w10 + (p01 & 31) * w01 + (p11 & 31) * w11 + 128) >> 8;
+      d[x] = (uint16_t)((r << 11) | (g << 5) | b);
+    }
+  }
+}
+// and a touch, the other way: glass -> the upright frame the card was drawn in
+static void cmLocal(int16_t x, int16_t y, float deg, int *lx, int *ly) {
+  float c, s;
+  cmRot(deg, &c, &s);
+  const float C0 = (LCD_WIDTH - 1) * 0.5f, dx = x - C0, dy = y - C0;
+  *lx = (int)lroundf(c * dx + s * dy + C0);
+  *ly = (int)lroundf(-s * dx + c * dy + C0);
+}
+
+// ---- the pie ---------------------------------------------------------------------
+static const int16_t CM_RAD[7] = { 0, 0, 118, 126, 140, 146, 148 };       // block centre, from the middle
+static const int16_t CM_SPR_H[7] = { 0, 0, 120, 110, 100, 84, 74 };       // creature height
+static const float CM_NUM_SCALE[7] = { 0, 0, 2.0f, 1.8f, 1.45f, 1.25f, 1.15f };
+
+static void cmDrawSweat(float cx, float cy, float deg, int size) {
+  float c, s;
+  cmRot(deg, &c, &s);
+  const float r = size * 0.5f;
+  const float px = cx + c * 0 - s * (r * 0.5f), py = cy + s * 0 + c * (r * 0.5f);
+  gfx->fillCircle((int)px, (int)py, (int)(r * 0.8f), C565(120, 190, 255));
+  const float tx = cx - s * (-r * 0.9f), ty = cy + c * (-r * 0.9f);
+  gfx->fillTriangle((int)(px - c * r * 0.7f), (int)(py - s * r * 0.7f), (int)(px + c * r * 0.7f), (int)(py + s * r * 0.7f), (int)tx, (int)ty, C565(120, 190, 255));
+}
+
+// One seat's creature and number. `shown` is a creature's lean/lie and so on.
+static void cmDrawSeat(uint8_t k) {
+  const uint8_t n = gCmdr.n;
+  const float a = cmdrSeatDeg(n, k);
+  float c, s;
+  cmRot(a, &c, &s);
+  const CmdrMood mood = cmdrMood(gCmdr, k);
+  const bool fainted = mood == CM_FAINTED;
+  const uint8_t *th = cmThumb(gCmdr.dex[k]);
+  int x0 = 0, y0 = 0, cw = 64, chh = 64, sc = 1;
+  if (th && cmThumbBox(th, &x0, &y0, &cw, &chh)) {
+    sc = CM_SPR_H[n] / chh;
+    if (sc < 1) sc = 1;
+  } else {
+    th = nullptr;
+    cw = chh = 64;
+  }
+  const float spW = (float)cw * (th ? sc : 1), spH = (float)chh * (th ? sc : 1);
+  char num[8];
+  snprintf(num, sizeof(num), "%d", gCmdr.life[k]);
+  const CmText tm = cmTextMask(UIT_HUGE, num);
+  float ns = CM_NUM_SCALE[n];
+  const float wedgeW = n >= 4 ? 2.0f * CM_RAD[n] * tanf(3.14159265f / n) * 0.78f : 230.0f;
+  if ((tm.ix1 - tm.ix0 + 1) * ns > wedgeW * (n >= 4 ? 1.0f : 0.5f)) ns = wedgeW * (n >= 4 ? 1.0f : 0.5f) / (tm.ix1 - tm.ix0 + 1);
+  const float numW = (tm.ix1 - tm.ix0 + 1) * ns, numH = (tm.iy1 - tm.iy0 + 1) * ns;
+  const int rad = CM_RAD[n];
+  const float px = CX + (-s) * rad, py = CY + c * rad;       // block centre: out toward the seat
+  float sprLx, sprLy, numLx, numLy;
+  if (n >= 4) {   // the creature above the number
+    const float H = spH + 4 + numH;
+    sprLx = 0; sprLy = -H * 0.5f + spH * 0.5f;
+    numLx = 0; numLy = H * 0.5f - numH * 0.5f;
+  } else {        // side by side
+    const float tot = spW + 12 + numW;
+    sprLx = -tot * 0.5f + spW * 0.5f; sprLy = 0;
+    numLx = tot * 0.5f - numW * 0.5f; numLy = 0;
+  }
+  const float sx = px + c * sprLx - s * sprLy, sy = py + s * sprLx + c * sprLy;
+  const float nx = px + c * numLx - s * numLy, ny = py + s * numLx + c * numLy;
+  const float lean = fainted ? 90.0f : mood == CM_WORRIED ? -8.0f : 0.0f;
+  if (th) cmBlitThumb(th, sx, sy, sc, a + lean, fainted);
+  else {
+    gfx->fillCircle((int)sx, (int)sy, 30, fainted ? CM_GREY : UI_WHITE);
+    gfx->drawCircle((int)sx, (int)sy, 30, UI_INK);
+    char d[8];
+    snprintf(d, sizeof(d), "%d", (int)gCmdr.dex[k]);
+    cmText(UIT_SMALL, d, sx, sy, 1.0f, a, UI_INK);
+  }
+  if (mood == CM_WORRIED) {   // a drop at the creature's shoulder, nearer the number's side
+    const float dlx = spW * 0.5f - 2, dly = -spH * 0.5f + 10;
+    cmDrawSweat(sx + c * dlx - s * dly, sy + s * dlx + c * dly, a, 14);
+  }
+  cmText(UIT_HUGE, num, nx, ny, ns, a, fainted ? C565(150, 150, 150) : UI_WHITE);
+}
+
+// The seat being dragged: its number, big, and what it will become.
+static void cmDrawDrag(uint8_t k) {
+  const uint8_t n = gCmdr.n;
+  const float a = cmdrSeatDeg(n, k);
+  float c, s;
+  cmRot(a, &c, &s);
+  const int rad = CM_RAD[n] + 4;
+  const float px = CX + (-s) * rad, py = CY + c * rad;
+  auto at = [&](float lx, float ly, float *x, float *y) { *x = px + c * lx - s * ly; *y = py + s * lx + c * ly; };
+  char big[8], pill[24];
+  snprintf(big, sizeof(big), "%+d", cmdrDelta);
+  snprintf(pill, sizeof(pill), "%d > %d", (int)gCmdr.life[k], (int)gCmdr.life[k] + cmdrDelta);
+  const float f = n >= 5 ? 0.82f : 1.0f;
+  float x, y;
+  const CmText tb = cmTextMask(UIT_HUGE, big);
+  float bs = (n <= 3 ? 2.5f : 2.0f) * f;
+  const float maxW = n >= 4 ? 2.0f * rad * tanf(3.14159265f / n) * 0.7f : 260.0f;
+  if ((tb.ix1 - tb.ix0 + 1) * bs > maxW) bs = maxW / (tb.ix1 - tb.ix0 + 1);
+  at(0, -14 * f, &x, &y);
+  cmText(UIT_HUGE, big, x, y, bs, a, UI_WHITE, UI_INK, true);
+  at(0, 44 * f, &x, &y);
+  const CmText tp = cmTextMask(UIT_SMALL, pill);
+  const float pw = (tp.ix1 - tp.ix0 + 1) + 28, ph = 34;
+  cmFillRRect(x, y, pw * f, ph * f, 17 * f, a, UI_INK);
+  cmText(UIT_SMALL, pill, x, y, f, a, UI_WHITE);
+  // which way is which: round the rim CLOCKWISE adds, and from the player's own seat that
+  // is toward THEIR LEFT; counter-clockwise takes, toward their right
+  const float hx = (tb.ix1 - tb.ix0 + 1) * bs * 0.5f + 28.0f * f;
+  const bool plus = cmdrDelta > 0, minus = cmdrDelta < 0;
+  const uint16_t dim = C565(180, 170, 160);
+  at(-hx, -14 * f, &x, &y);
+  cmText(UIT_BIG, "+", x, y, 1.2f * f, a, minus ? dim : UI_INK);
+  at(hx, -14 * f, &x, &y);
+  cmText(UIT_BIG, "-", x, y, 1.2f * f, a, plus ? dim : UI_INK);
+}
+
+static void cmDrawPie() {
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  const bool drag = cmdrDragging && cmdrTarget >= 0 && cmdrTarget < gCmdr.n;
+  if (cmMapEnsure()) {
+    uint16_t colOf[CMDR_MAX_PLAYERS];
+    for (uint8_t k = 0; k < gCmdr.n; k++) {
+      uint16_t col = cmdrOut(gCmdr, k) ? CM_GREY : CM_COL[k];
+      if (drag && k != cmdrTarget) col = cmMix(col, UI_BG_DAY, 150);
+      colOf[k] = col;
+    }
+    for (int y = CY - CM_R; y <= CY + CM_R; y++) {
+      const uint8_t *row = cmMap + (size_t)y * LCD_WIDTH;
+      int x = 0;
+      while (x < LCD_WIDTH) {
+        const uint8_t v = row[x];
+        int e = x + 1;
+        while (e < LCD_WIDTH && row[e] == v) e++;
+        if (v != CM_MAP_OUT && v != CM_MAP_GAP && v < gCmdr.n) gfx->drawFastHLine(x, y, e - x, colOf[v]);
+        x = e;
+      }
+    }
+  }
+  // the middle button: three bars, for MENU
+  gfx->fillCircle(CX, CY, CM_HUB_R, UI_BG_DAY);
+  gfx->drawCircle(CX, CY, CM_HUB_R, UI_INK);
+  gfx->drawCircle(CX, CY, CM_HUB_R - 1, UI_INK);
+  for (int b = -1; b <= 1; b++) gfx->fillRoundRect(CX - 14, CY + b * 11 - 2, 28, 5, 2, UI_INK);
+  for (uint8_t k = 0; k < gCmdr.n; k++) {
+    if (drag && k == cmdrTarget) continue;
+    cmDrawSeat(k);
+  }
+  if (drag) cmDrawDrag((uint8_t)cmdrTarget);
+}
+
+// ---- the upright screens: the card, the menu and the two confirms --------------------
+static inline bool cmIn(const CmR &r, int x, int y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
+static CmR cmLifeBtn(int i) {   // -5 -1 [life] +1 +5
+  static const int16_t X[4] = { 46, 110, 300, 364 };
+  return { X[i], 104, 58, 52 };
+}
+static CmR cmPoisonBtn(int i) { return { (int16_t)(i ? 302 : 182), 158, 56, 46 }; }
+static CmR cmBackBtn() { return { 163, 374, 140, 46 }; }
+// Commander damage: ONE opponent at a time, in big buttons, with arrows (or a swipe) to page
+// round the table. < [ - ] ( who, how much ) [ + ] >   -- the row is 84 px tall.
+static CmR cmOppPrev() { return { 39, 230, 52, 84 }; }
+static CmR cmOppMinus() { return { 97, 230, 92, 84 }; }
+static CmR cmOppCard() { return { 195, 230, 76, 84 }; }
+static CmR cmOppPlus() { return { 277, 230, 92, 84 }; }
+static CmR cmOppNext() { return { 375, 230, 52, 84 }; }
+static CmR cmMenuRow(int i) { return { (int16_t)(CX - 135), (int16_t)(108 + i * 58), 270, 50 }; }
+static CmR cmConfirmBtn(int i) { return { (int16_t)(CX - 120), (int16_t)(256 + i * 70), 240, 56 }; }
+
+static void cmBtn(const CmR &r, const char *label, uint16_t fill, uint16_t ink, uint8_t tier = UIT_SMALL) {
+  gfx->fillRoundRect(r.x, r.y, r.w, r.h, 12, fill);
+  gfx->drawRoundRect(r.x, r.y, r.w, r.h, 12, UI_INK);
+  uiDrawTextCenter(r.x + r.w / 2, r.y, r.h, r.w - 10, tier, UIT_MICRO, label, ink);
+}
+
+static void cmDrawCard(uint8_t p) {
+  gfx->fillScreen(RGB565_BLACK);
+  const bool fainted = cmdrOut(gCmdr, p);
+  gfx->fillCircle(CX, CY, 231, fainted ? CM_GREY : CM_COL[p]);   // the card wears its wedge's colour
+  const uint8_t n = gCmdr.n;
+  if (const uint8_t *th = cmThumb(gCmdr.dex[p])) {
+    int x0, y0, cw, ch;
+    if (cmThumbBox(th, &x0, &y0, &cw, &ch)) {
+      int sc = 72 / ch;
+      if (sc < 1) sc = 1;
+      cmBlitThumb(th, CX, 22 + ch * sc / 2.0f + 6, sc, fainted ? 90.0f : 0.0f, fainted);
+    }
+  }
+  char b[16];
+  snprintf(b, sizeof(b), "%d", (int)gCmdr.life[p]);
+  uiDrawTextCenter(CX, 104, 52, 120, UIT_HUGE, UIT_BIG, b, UI_INK);
+  static const char *const LB[4] = { "-5", "-1", "+1", "+5" };
+  for (int i = 0; i < 4; i++) cmBtn(cmLifeBtn(i), LB[i], UI_WHITE, UI_INK, i == 1 || i == 2 ? UIT_MID : UIT_SMALL);
+  // poison
+  uiDrawTextLeft(60, 158, 46, 120, UIT_SMALL, UIT_MICRO, T(S_CMDR_POISON), UI_INK);
+  cmBtn(cmPoisonBtn(0), "-", UI_WHITE, UI_INK, UIT_MID);
+  cmBtn(cmPoisonBtn(1), "+", UI_WHITE, UI_INK, UIT_MID);
+  gfx->fillRoundRect(242, 158, 56, 46, 10, UI_WHITE);
+  snprintf(b, sizeof(b), "%u", (unsigned)gCmdr.poison[p]);
+  uiDrawTextCenter(270, 158, 46, 50, UIT_MID, UIT_SMALL, b, gCmdr.poison[p] >= CMDR_LETHAL_POISON ? UI_BAR_BAD : UI_INK);
+  // commander damage taken: one opponent, paged
+  uiDrawTextCenter(CX, 208, 20, 330, UIT_TINY, UIT_MICRO, T(S_CMDR_DAMAGE), UI_INK);
+  const int cnt = n - 1;
+  if (cmdrOppIdx >= cnt) cmdrOppIdx = 0;
+  const uint8_t o = cmdrOpponent(gCmdr, p, cmdrOppIdx);
+  const uint8_t v = gCmdr.dmg[p][o];
+  const bool lethal = v >= CMDR_LETHAL_DAMAGE, many = cnt > 1;
+  cmBtn(cmOppPrev(), "<", many ? UI_WHITE : UI_TRACK, many ? UI_INK : UI_INK_SOFT, UIT_BIG);
+  cmBtn(cmOppMinus(), "-", UI_WHITE, UI_INK, UIT_HUGE);
+  cmBtn(cmOppPlus(), "+", UI_WHITE, UI_INK, UIT_HUGE);
+  cmBtn(cmOppNext(), ">", many ? UI_WHITE : UI_TRACK, many ? UI_INK : UI_INK_SOFT, UIT_BIG);
+  const CmR cc = cmOppCard();
+  gfx->fillRoundRect(cc.x, cc.y, cc.w, cc.h, 12, CM_COL[o]);            // their colour: which wedge they are
+  gfx->fillRoundRect(cc.x + 4, cc.y + 10, cc.w - 8, cc.h - 14, 8, UI_WHITE);
+  gfx->drawRoundRect(cc.x, cc.y, cc.w, cc.h, 12, lethal ? UI_BAR_BAD : UI_INK);
+  if (const uint8_t *th = cmThumb(gCmdr.dex[o])) {
+    int x0, y0, cw, ch;
+    if (cmThumbBox(th, &x0, &y0, &cw, &ch)) cmBlitThumb(th, cc.x + cc.w / 2.0f, cc.y + 32, ch > 40 ? 40.0f / ch : (float)(40 / ch), 0, false);
+  }
+  snprintf(b, sizeof(b), "%u", (unsigned)v);
+  uiDrawTextCenter(cc.x + cc.w / 2, cc.y + 54, 26, 66, UIT_MID, UIT_SMALL, b, lethal ? UI_BAR_BAD : UI_INK);
+  // which of the opponents this is, in their colours
+  for (int j = 0; j < cnt; j++) {
+    const uint8_t oj = cmdrOpponent(gCmdr, p, (uint8_t)j);
+    const int dx = CX + (j * 2 - (cnt - 1)) * 11;
+    gfx->fillCircle(dx, 328, j == cmdrOppIdx ? 8 : 5, CM_COL[oj]);
+    if (j == cmdrOppIdx) gfx->drawCircle(dx, 328, 9, UI_INK);
+  }
+  cmBtn(cmBackBtn(), T(S_CLOSE), UI_ACCENT, UI_CREAM);
+}
+
+static void cmDrawMenu() {
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  uiDrawTextCenter(CX, 34, 40, 320, UIT_BIG, UIT_MID, T(S_CMDR), UI_INK);
+  uiDrawTextCenter(CX, 76, 24, 320, UIT_TINY, UIT_MICRO, T(S_CMDR_HOLD), UI_INK_SOFT);
+  cmBtn(cmMenuRow(0), T(S_CMDR_RESUME), UI_ACCENT, UI_CREAM);
+  cmBtn(cmMenuRow(1), T(S_CMDR_UNDO), cmdrCanUndo() ? UI_WHITE : UI_TRACK, cmdrCanUndo() ? UI_INK : UI_INK_SOFT);
+  cmBtn(cmMenuRow(2), T(S_CMDR_RESET), UI_WHITE, UI_INK);
+  cmBtn(cmMenuRow(3), T(S_CMDR_LEAVE), UI_WHITE, UI_INK);
+}
+
+static void cmDrawConfirm(bool reset) {
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  uiDrawTextCenter(CX, 96, 56, 330, UIT_BIG, UIT_MID, T(reset ? S_CMDR_RESET_Q : S_CMDR_LEAVE_Q), UI_INK);
+  uiDrawTextCenter(CX, 168, 28, 360, UIT_SMALL, UIT_MICRO, T(reset ? S_CMDR_RESET_NOTE : S_CMDR_LEAVE_NOTE), UI_INK_SOFT);
+  cmBtn(cmConfirmBtn(0), T(reset ? S_CMDR_RESET_GO : S_CMDR_LEAVE), reset ? UI_BAR_BAD : UI_ACCENT, reset ? UI_WHITE : UI_CREAM, UIT_MID);
+  cmBtn(cmConfirmBtn(1), T(reset ? S_CMDR_CANCEL : S_CMDR_STAY), UI_WHITE, UI_INK, UIT_MID);
+}
+
+// The seat a view is turned to: a card faces its owner, the menus the bottom seat.
+static float cmViewDeg() { return cmdrView == CMV_CARD ? cmdrSeatDeg(gCmdr.n, cmdrCardP) : 0.0f; }
+
+static uint32_t cmHash() {
+  uint32_t h = 2166136261u;
+  auto mix = [&](uint32_t v) { h = (h ^ v) * 16777619u; };
+  mix(cmdrView); mix(cmdrCardP); mix(cmdrOppIdx); mix(gLang); mix(cmdrCanUndo() ? 1 : 0);
+  mix(cmdrDragging ? (uint32_t)(1000 + cmdrTarget * 4096 + (cmdrDelta + 4096)) : 0);
+  mix(gCmdr.n);
+  for (int i = 0; i < CMDR_MAX_PLAYERS; i++) {
+    mix((uint16_t)gCmdr.life[i]); mix(gCmdr.poison[i]); mix((uint16_t)gCmdr.dex[i]);
+    for (int j = 0; j < CMDR_MAX_PLAYERS; j++) mix(gCmdr.dmg[i][j]);
+  }
+  return h;
+}
+
+void cmdrRender() {
+  const uint32_t now = millis();
+  const uint32_t h = cmHash();
+  if (h == cmdrLastHash && now - cmdrLastFlush < 4000) return;   // nothing changed: leave the glass alone
+  cmdrLastHash = h;
+  const uint32_t t0 = millis();
+  if (cmdrView == CMV_PIE) {
+    cmDrawPie();
+  } else {
+    const float deg = cmViewDeg();
+    Arduino_Canvas *cv = (deg != 0.0f) ? cmCanvas() : nullptr;
+    Arduino_Canvas *real = gfx;
+    if (cv) gfx = cv;
+    if (cmdrView == CMV_CARD) cmDrawCard(cmdrCardP);
+    else if (cmdrView == CMV_MENU) cmDrawMenu();
+    else cmDrawConfirm(cmdrView == CMV_RESET);
+    gfx = real;
+    if (cv) cmBlitScreen(cv->getFramebuffer(), real->getFramebuffer(), deg);
+  }
+  gfx->flush();
+  cmdrLastFlush = now;
+  const uint32_t took = millis() - t0;   // while this runs the touch panel is not read: a slow redraw eats a quick tap
+  if (took >= 40) Serial.printf("CMDR draw view=%u n=%u %lu ms\n", (unsigned)cmdrView, (unsigned)gCmdr.n, (unsigned long)took);
+}
+
+// ---- entering and leaving ------------------------------------------------------
+static void cmdrEnter() {
+  gCmdr.inTracker = true;
+  cmdrOpen = true;
+  pet.tableHold = true;
+  cmdrView = CMV_PIE;
+  cmdrCardP = 0;
+  cmdrDown = cmdrDragging = cmdrHeld = false;
+  cmdrLastHash = 0;
+  cmdrSetupOpen = false;
+  lastInteract = millis();
+  cmMapEnsure();
+  cmdrFlush();
+  cmdrSave(gCmdr);
+}
+// out of the tracker, back to its Settings page; `wipe` is RESET GAME
+static void cmdrExit(bool wipe) {
+  if (wipe) { gCmdr = CmdrGame(); cmdrUndoClear(); }
+  else gCmdr.inTracker = false;
+  cmdrOpen = false;
+  pet.tableHold = false;
+  cmdrDown = cmdrDragging = cmdrHeld = false;
+  cmMapFree();
+  cmCanvasFree();
+  cmdrFlush();
+  cmdrSave(gCmdr);
+  cmdrSetupOpen = wipe;   // RESET GAME lands on the setup for the next one; LEAVE lands back on the pet
+  cmdrSureUntil = 0;
+  lastInteract = millis();
+}
+void cmdrBoot() {   // setup(): a game left open reopens
+  cmdrLoad(gCmdr);
+  if (gCmdr.n >= CMDR_MIN_PLAYERS) { cmdrSetN = gCmdr.n; cmdrSetLife = gCmdr.startLife; }
+  if (gCmdr.active && gCmdr.inTracker && !pet.awaitingStarter()) {
+    cmdrOpen = true;   // the table reopens, but the minutes the board was off wear the creature down as usual
+  } else {
+    gCmdr.inTracker = false;
+  }
+}
+static uint32_t cmdrRnd() { return ((uint32_t)random(65536) << 16) | (uint32_t)random(65536); }
+static void cmdrStartNew() {
+  int16_t pool[8], filler[48], dex[CMDR_MAX_PLAYERS];
+  uint8_t pn = 0, fn = 0;
+  if (!pet.isEgg()) pool[pn++] = pet.speciesId;                       // the one out on the table...
+  for (int i = 0; i < PARTY_SLOTS && pn < 8; i++) if (!party.slots[i].empty()) pool[pn++] = party.slots[i].dex;   // ...and the party
+  for (int16_t d = 1; d <= DEX_COUNT && fn < 48; d++) if (pet.inDex(DEXV_CAUGHT, false, d)) filler[fn++] = d;
+  cmdrDeal(dex, cmdrSetN, pool, pn, filler, fn, cmdrRnd);
+  cmdrNew(gCmdr, cmdrSetN, cmdrSetLife, dex);
+  cmdrEnter();
+}
+
+// ---- the finger ------------------------------------------------------------------
+static void cmdrChanged(bool wasOut, uint8_t who) {
+  cmdrSaveSoon();
+  if (!wasOut && cmdrOut(gCmdr, who)) sfxPlay(SFX_DENY);
+  else sfxPlay(SFX_TAP);
+}
+static void cmdrCardTap(int lx, int ly) {
+  const uint8_t p = cmdrCardP;
+  const bool was = cmdrOut(gCmdr, p);
+  static const int8_t STEP[4] = { -5, -1, 1, 5 };
+  for (int i = 0; i < 4; i++)
+    if (cmIn(cmLifeBtn(i), lx, ly)) { if (cmdrLife(gCmdr, p, STEP[i])) cmdrChanged(was, p); else sfxPlay(SFX_DENY); return; }
+  for (int i = 0; i < 2; i++)
+    if (cmIn(cmPoisonBtn(i), lx, ly)) { if (cmdrPoison(gCmdr, p, i ? 1 : -1)) cmdrChanged(was, p); else sfxPlay(SFX_DENY); return; }
+  const int cnt = gCmdr.n - 1;
+  if (cmdrOppIdx >= cnt) cmdrOppIdx = 0;
+  const bool minus = cmIn(cmOppMinus(), lx, ly), plus = cmIn(cmOppPlus(), lx, ly);
+  if (minus || plus) {
+    if (cmdrDamage(gCmdr, p, cmdrOpponent(gCmdr, p, cmdrOppIdx), plus ? 1 : -1)) cmdrChanged(was, p); else sfxPlay(SFX_DENY);
+    return;
+  }
+  const bool prev = cmIn(cmOppPrev(), lx, ly), next = cmIn(cmOppNext(), lx, ly) || cmIn(cmOppCard(), lx, ly);
+  if (prev || next) {
+    if (cnt > 1) { cmdrOppIdx = (uint8_t)((cmdrOppIdx + (next ? 1 : cnt - 1)) % cnt); sfxPlay(SFX_TAP); }
+    return;
+  }
+  if (cmIn(cmBackBtn(), lx, ly)) { cmdrView = CMV_PIE; sfxPlay(SFX_TAP); }
+}
+static void cmdrMenuTap(int lx, int ly) {
+  if (cmIn(cmMenuRow(0), lx, ly)) { cmdrView = CMV_PIE; sfxPlay(SFX_TAP); }
+  else if (cmIn(cmMenuRow(1), lx, ly)) {
+    if (cmdrUndo(gCmdr)) { cmdrSaveSoon(); sfxPlay(SFX_TAP); cmdrView = CMV_PIE; } else sfxPlay(SFX_DENY);
+  }
+  else if (cmIn(cmMenuRow(2), lx, ly)) { cmdrView = CMV_RESET; sfxPlay(SFX_TAP); }
+  else if (cmIn(cmMenuRow(3), lx, ly)) { cmdrView = CMV_LEAVE; sfxPlay(SFX_TAP); }
+}
+static void cmdrConfirmTap(int lx, int ly) {
+  const bool reset = cmdrView == CMV_RESET;
+  if (cmIn(cmConfirmBtn(0), lx, ly)) { sfxPlay(SFX_TAP); cmdrExit(reset); }
+  else if (cmIn(cmConfirmBtn(1), lx, ly)) { cmdrView = CMV_MENU; sfxPlay(SFX_TAP); }
+}
+
+void cmdrTouch(bool pressed, int16_t x, int16_t y) {
+  const uint32_t now = millis();
+  if (pressed && !cmdrDown) {                       // down
+    cmdrDown = true;
+    cmdrX0 = cmdrXl = x; cmdrY0 = cmdrYl = y;
+    cmdrT0 = now;
+    cmdrDragging = cmdrHeld = cmdrMoved = false;
+    cmdrDelta = 0;
+    cmdrAngPrev = atan2f(y - 232.5f, x - 232.5f); cmdrAngAcc = 0;
+    cmdrSwallow = dimStage > 0 || screenOff;        // the touch that wakes the glass is not a point of damage
+    if (gStandbyOn) { gStandbyOn = false; lastRender = 0; }
+    if (screenOff) pet.setScreenOff(false);
+    screenOff = false;
+    lastInteract = now;
+    cmdrTarget = -1;
+    if (cmdrView == CMV_PIE) {
+      const int dx = x - CX, dy = y - CY;
+      if (dx * dx + dy * dy <= CM_HUB_TOUCH * CM_HUB_TOUCH) cmdrTarget = CM_HUB;
+      else if (dx * dx + dy * dy <= 233 * 233) cmdrTarget = cmdrWedgeAt(gCmdr.n, dx, dy);
+    }
+    return;
+  }
+  if (pressed) {                                    // moving or holding
+    cmdrXl = x; cmdrYl = y;
+    lastInteract = now;
+    if (cmdrSwallow || cmdrView != CMV_PIE || cmdrTarget < 0 || cmdrTarget == CM_HUB || cmdrHeld) return;
+    // the angle round the middle, accumulated: clockwise (the rim scroll's "forwards") is positive
+    const float ang = atan2f(y - 232.5f, x - 232.5f);
+    float da = ang - cmdrAngPrev;
+    if (da > 3.14159265f) da -= 6.28318531f;
+    else if (da < -3.14159265f) da += 6.28318531f;
+    cmdrAngPrev = ang;
+    cmdrAngAcc += da;
+    const float proj = cmdrAngAcc * CM_DRAG_R;
+    const float travel = hypotf((float)(x - cmdrX0), (float)(y - cmdrY0));
+    if (!cmdrDragging) {
+      // it takes real finger travel as well as arc: near the middle a twitch is a big angle
+      const float r0x = cmdrX0 - 232.5f, r0y = cmdrY0 - 232.5f, rl = fmaxf(1.0f, hypotf(r0x, r0y));
+      const float ddx = (float)(x - cmdrX0), ddy = (float)(y - cmdrY0);
+      const float radial = (ddx * r0x + ddy * r0y) / rl, tang = (-ddx * r0y + ddy * r0x) / rl;   // along / across the line to the middle
+      if (travel >= 12.0f && cmdrDragPoints((int)proj) != 0 && fabsf(tang) >= 0.7f * fabsf(radial)) cmdrDragging = true;
+      else if (travel > 14.0f) cmdrMoved = true;   // wandered, and not round the rim: neither a tap nor a drag
+    }
+    if (cmdrDragging) {
+      int d = cmdrDragPoints((int)proj);
+      const int life = gCmdr.life[cmdrTarget];
+      if (life + d > CMDR_LIFE_MAX) d = CMDR_LIFE_MAX - life;
+      if (life + d < CMDR_LIFE_MIN) d = CMDR_LIFE_MIN - life;
+      cmdrDelta = d;
+    } else if (!cmdrMoved && now - cmdrT0 >= CM_HOLD_MS) {   // held still on a wedge: that player's card
+      cmdrHeld = true;
+      cmdrCardP = (uint8_t)cmdrTarget;
+      cmdrOppIdx = 0;
+      cmdrView = CMV_CARD;
+      sfxPlay(SFX_TAP);
+    }
+    return;
+  }
+  if (!cmdrDown) return;                            // up
+  cmdrDown = false;
+  lastInteract = now;
+  const bool wasDrag = cmdrDragging;
+  cmdrDragging = false;
+  if (cmdrSwallow) return;
+  const uint32_t dt = now - cmdrT0;
+  if (cmdrView == CMV_PIE) {
+    if (cmdrHeld) return;
+    if (cmdrTarget >= 0 && cmdrTarget != CM_HUB) {   // a quick flick along the seat's own axis: +-1
+      float c, s;
+      cmRot(cmdrSeatDeg(gCmdr.n, (uint8_t)cmdrTarget), &c, &s);
+      const float fx = (float)(cmdrXl - cmdrX0), fy = (float)(cmdrYl - cmdrY0);
+      const float away = fx * s - fy * c;           // toward the middle: "up" for that player
+      const float side = fx * c + fy * s;
+      if (dt <= CM_FLICK_MS && fabsf(away) >= CM_FLICK_MIN && fabsf(side) <= 0.6f * fabsf(away)) {
+        const uint8_t who = (uint8_t)cmdrTarget;
+        const bool was = cmdrOut(gCmdr, who);
+        cmdrDelta = 0;
+        if (cmdrLife(gCmdr, who, away > 0 ? 1 : -1)) cmdrChanged(was, who); else sfxPlay(SFX_DENY);
+        return;
+      }
+    }
+    if (wasDrag) {
+      const uint8_t who = (uint8_t)cmdrTarget;
+      const bool was = cmdrOut(gCmdr, who);
+      if (cmdrDelta && cmdrLife(gCmdr, who, cmdrDelta)) cmdrChanged(was, who);
+      cmdrDelta = 0;
+      return;
+    }
+    if (cmdrMoved || dt >= CM_HOLD_MS || cmdrTarget < 0) return;
+    if (cmdrTarget == CM_HUB) { cmdrView = CMV_MENU; sfxPlay(SFX_TAP); return; }
+    const uint8_t who = (uint8_t)cmdrTarget;
+    const bool was = cmdrOut(gCmdr, who);
+    if (cmdrLife(gCmdr, who, -1)) cmdrChanged(was, who);
+    return;
+  }
+  if (cmdrHeld) return;   // the press that opened this card: lifting the finger is not a tap on what is now under it
+  // the upright screens: a tap, or down to go back one step
+  const float deg = cmViewDeg();
+  int l0x, l0y, l1x, l1y;
+  cmLocal(cmdrX0, cmdrY0, deg, &l0x, &l0y);
+  cmLocal(cmdrXl, cmdrYl, deg, &l1x, &l1y);
+  const int dx = l1x - l0x, dy = l1y - l0y;
+  if (dy > 80 && abs(dx) < 70 && dt < 800) {         // down, in the card's own frame: back
+    cmdrView = cmdrView == CMV_CARD || cmdrView == CMV_MENU ? CMV_PIE : CMV_MENU;
+    sfxPlay(SFX_TAP);
+    return;
+  }
+  if (cmdrView == CMV_CARD && gCmdr.n > 2 && abs(dx) >= 60 && abs(dy) < 60 && dt < 800) {   // a swipe along the card pages the opponents
+    const int cnt = gCmdr.n - 1;
+    cmdrOppIdx = (uint8_t)((cmdrOppIdx + (dx < 0 ? 1 : cnt - 1)) % cnt);
+    sfxPlay(SFX_TAP);
+    return;
+  }
+  if (dt >= 1500 || abs(dx) >= 40 || abs(dy) >= 40) return;
+  if (cmdrView == CMV_CARD) cmdrCardTap(l0x, l0y);
+  else if (cmdrView == CMV_MENU) cmdrMenuTap(l0x, l0y);
+  else cmdrConfirmTap(l0x, l0y);
+}
+
+// ---- SETUP: its own screen, from the main menu (the row beside SETTINGS) ------------------------
+#define CM_Y_PLAYERS 92
+#define CM_Y_LIFE 146
+#define CM_Y_HINT 202
+#define CM_Y_BTN1 236
+#define CM_Y_BTN2 292
+#define CM_Y_BACK 356
+#define CM_STEP_W 54
+static void cmStepper(int y, const char *label, const char *value) {
+  int rx, rw;
+  updRect(y, &rx, &rw);
+  gfx->fillRoundRect(rx, y, rw, UI_TAP_MIN, 10, UI_WHITE);
+  gfx->drawRoundRect(rx, y, rw, UI_TAP_MIN, 10, UI_INK);
+  gfx->fillRoundRect(rx, y, CM_STEP_W, UI_TAP_MIN, 10, UI_TRACK);
+  gfx->fillRoundRect(rx + rw - CM_STEP_W, y, CM_STEP_W, UI_TAP_MIN, 10, UI_TRACK);
+  gfx->drawRoundRect(rx, y, CM_STEP_W, UI_TAP_MIN, 10, UI_INK);
+  gfx->drawRoundRect(rx + rw - CM_STEP_W, y, CM_STEP_W, UI_TAP_MIN, 10, UI_INK);
+  uiDrawTextCenter(rx + CM_STEP_W / 2, y, UI_TAP_MIN, CM_STEP_W, UIT_MID, UIT_SMALL, "-", UI_INK);
+  uiDrawTextCenter(rx + rw - CM_STEP_W / 2, y, UI_TAP_MIN, CM_STEP_W, UIT_MID, UIT_SMALL, "+", UI_INK);
+  char b[40];
+  snprintf(b, sizeof(b), "%s  %s", label, value);
+  uiDrawTextCenter(CX, y, UI_TAP_MIN, rw - 2 * CM_STEP_W - 12, UIT_SMALL, UIT_MICRO, b, UI_INK);
+}
+void renderCmdrSetup() {
+  uiDrawTextCenter(CX, 24, 34, 300, UIT_MID, UIT_SMALL, T(S_CMDR), UI_INK);
+  char v[12];
+  snprintf(v, sizeof(v), "%u", (unsigned)cmdrSetN);
+  cmStepper(CM_Y_PLAYERS, T(S_CMDR_PLAYERS), v);
+  snprintf(v, sizeof(v), "%d", (int)cmdrSetLife);
+  cmStepper(CM_Y_LIFE, T(S_CMDR_LIFE), v);
+  uiDrawTextCenter(CX, CM_Y_HINT, 24, 340, UIT_TINY, UIT_MICRO, T(S_CMDR_HINT), UI_INK_SOFT);
+  if (gCmdr.active) {
+    updButton(CM_Y_BTN1, T(S_CMDR_RESUME), UI_ACCENT, UI_CREAM);
+    const bool sure = cmdrSureUntil && (int32_t)(millis() - cmdrSureUntil) < 0;
+    updButton(CM_Y_BTN2, T(sure ? S_CMDR_SURE : S_CMDR_NEW), sure ? UI_BAR_BAD : UI_TRACK, sure ? UI_WHITE : UI_INK);
+  } else {
+    updButton(CM_Y_BTN1, T(S_CMDR_START), UI_ACCENT, UI_CREAM);
+  }
+  updButton(CM_Y_BACK, T(S_BACK), UI_WHITE, UI_INK);
+}
+void cmdrSetupEnter() { cmdrSetupOpen = true; cmdrSureUntil = 0; }
+void renderCmdrSetupScreen() {
+  gfx->fillScreen(RGB565_BLACK);
+  gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
+  renderCmdrSetup();
+  gfx->flush();
+}
+void cmdrSetupTap(int16_t x, int16_t y) {
+  int rx, rw;
+  updRect(CM_Y_PLAYERS, &rx, &rw);
+  const bool minus = x < rx + CM_STEP_W, plus = x > rx + rw - CM_STEP_W;
+  if ((minus || plus) && updHit(CM_Y_PLAYERS, x, y)) {
+    const int v = cmdrSetN + (plus ? 1 : -1);
+    if (v >= CMDR_MIN_PLAYERS && v <= CMDR_MAX_PLAYERS) { cmdrSetN = (uint8_t)v; sfxPlay(SFX_TAP); } else sfxPlay(SFX_DENY);
+    return;
+  }
+  if ((minus || plus) && updHit(CM_Y_LIFE, x, y)) {
+    const int v = cmdrSetLife + (plus ? 10 : -10);
+    if (v >= 10 && v <= 100) { cmdrSetLife = (int16_t)v; sfxPlay(SFX_TAP); } else sfxPlay(SFX_DENY);
+    return;
+  }
+  if (updHit(CM_Y_BACK, x, y)) { sfxPlay(SFX_TAP); cmdrSetupOpen = false; return; }
+  if (updHit(CM_Y_BTN1, x, y)) {
+    sfxPlay(SFX_TAP);
+    if (gCmdr.active) cmdrEnter(); else cmdrStartNew();
+    return;
+  }
+  if (gCmdr.active && updHit(CM_Y_BTN2, x, y)) {
+    if (cmdrSureUntil && (int32_t)(millis() - cmdrSureUntil) < 0) { cmdrSureUntil = 0; sfxPlay(SFX_TAP); cmdrStartNew(); }
+    else { cmdrSureUntil = millis() + 4000; sfxPlay(SFX_TAP); }
+  }
+}
+
+// What a test (and hit_test) may ask, instead of keeping a second copy of the layout.
+// Every card control, in the order: -5 -1 +1 +5, poison - +, the commander row < - + >, then CLOSE.
+int uiCmdrCardButtons() { return 11; }
+void uiCmdrCardButton(int i, int *x, int *y, int *w, int *h) {
+  CmR r;
+  if (i < 4) r = cmLifeBtn(i);
+  else if (i < 6) r = cmPoisonBtn(i - 4);
+  else if (i == 6) r = cmOppPrev();
+  else if (i == 7) r = cmOppMinus();
+  else if (i == 8) r = cmOppPlus();
+  else if (i == 9) r = cmOppNext();
+  else r = cmBackBtn();
+  if (x) *x = r.x;
+  if (y) *y = r.y;
+  if (w) *w = r.w;
+  if (h) *h = r.h;
+}
 void renderClock() {
   if (faceEdit) { renderFacePicker(); gfx->flush(); return; }   // fork: full screen
   gfx->fillScreen(RGB565_BLACK);
@@ -13223,7 +14193,7 @@ static void renderPlayerBadges() {
            pet.dexCountIn(DEXV_COMPLETE, false, 1, DEX_COUNT), DEX_COUNT);
   gfx->setCursor(CX - (int)strlen(l) * 6, 312);
   gfx->print(l);
-  snprintf(l, sizeof(l), T(S_PARTY_FMT), party.count());
+  snprintf(l, sizeof(l), T(S_PARTY_FMT), party.teamCount());
   gfx->setCursor(CX - (int)strlen(l) * 6, 338);
   gfx->print(l);
 }
@@ -16574,6 +17544,7 @@ static void menuRowLabel(int i, char *out, size_t n) {
     case MENU_DEX:   snprintf(out, n, T(S_POKEDEX_FMT),
                               pet.dexCountIn(DEXV_COMPLETE, false, 1, DEX_COUNT), DEX_COUNT); break;
     case MENU_JUKE:     snprintf(out, n, "%s", T(S_JUKEBOX)); break;
+    case MENU_CMDR:     snprintf(out, n, "%s", T(S_CMDR)); break;
     case MENU_SETTINGS: snprintf(out, n, "%s", T(S_SETTINGS)); break;
     case MENU_RETIRE:   snprintf(out, n, "%s", T(S_RETIRE)); break;
     default:            snprintf(out, n, "%s", T(S_CLOSE)); break;
@@ -16825,6 +17796,21 @@ bool focusSwap(uint8_t slot) {
   const bool acknowledged = party.focusEnd();
   focusBlocked = false;
   return acknowledged;
+}
+
+// The live pet is one of the six: a save from before that can hold six banked
+// creatures, and one has to leave (see Party::fitActiveSlot for the rules).
+void partyFitBoot() {
+  PartyMon moved, deleted;
+  const uint8_t r = party.fitActiveSlot(&moved, &deleted);
+  if (r == Party::FIT_NONE) return;
+  static const char *const WHAT[] = {"", "slid into a free seat", "sixth seat moved to the box",
+                                     "box was full: a common low-level one was released",
+                                     "box full and nothing safe to release: left as is", "save failed"};
+  Serial.printf("party: %s", WHAT[r < 6 ? r : 5]);
+  if (moved.dex) Serial.printf(" | to box: #%d Lv%u", (int)moved.dex, (unsigned)moved.level);
+  if (deleted.dex) Serial.printf(" | released: #%d Lv%u", (int)deleted.dex, (unsigned)deleted.level);
+  Serial.println();
 }
 
 // Finishes a swap that lost power part way through. Called once at boot, AFTER
@@ -17865,6 +18851,31 @@ void drawPartySlot(int i, const PartyMon &m) {
   uiDrawTextCenter(cx, cy + 19, 18, 84, UIT_SMALL, UIT_TINY, lv, UI_INK);
 }
 
+// The last seat of the ring is the creature being raised right now.
+void drawActiveSlot(int i) {
+  int cx, cy;
+  partySlotPos(i, &cx, &cy);
+  gfx->fillCircle(cx, cy, PSLOT_R, UI_WHITE);
+  gfx->drawCircle(cx, cy, PSLOT_R, UI_INK);
+  gfx->drawCircle(cx, cy, PSLOT_R - 1, UI_INK);
+  gfx->drawCircle(cx, cy, PSLOT_R - 3, UI_ACCENT);
+  gfx->drawCircle(cx, cy, PSLOT_R - 4, UI_ACCENT);
+  uiDrawTextCenter(cx, cy - 34, 12, 62, UIT_MICRO, UIT_MICRO, T(S_FOCUS_NOW), UI_INK);
+  if (pet.isEgg()) {
+    uiDrawTextCenter(cx, cy + 6, 22, 80, UIT_SMALL, UIT_TINY, T(S_EGG_HDR), UI_INK);
+    return;
+  }
+  const PartyMon m = pet.toPartyMon();
+  const uint8_t *th = thumbs.get(m.dex);
+  if (th) drawThumbFit(th, cx, cy + 6, 46, 30);
+  const DexEntry &d = DEX_TBL[m.dex];
+  const char *nm = m.nick[0] ? m.nick : d.name;
+  uiDrawTextCenter(cx, cy + 5, 14, 86, UIT_MICRO, UIT_MICRO, nm, d.accent);
+  char lv[12];
+  snprintf(lv, sizeof(lv), T(S_LVL_FMT), (unsigned)m.level);
+  uiDrawTextCenter(cx, cy + 19, 18, 84, UIT_SMALL, UIT_TINY, lv, UI_INK);
+}
+
 // The hub in the middle of the ring. On the party it is the BOX button; in the
 // box it is the page. Either way the centre of a round panel is the easiest
 // place on it to hit, so the primary action belongs there.
@@ -17886,7 +18897,7 @@ void renderParty() {
   gfx->fillCircle(CX, CY, 231, UI_BG_DAY);
 
   char head[24];
-  snprintf(head, sizeof(head), T(S_PARTY_FMT), party.count());
+  snprintf(head, sizeof(head), T(S_PARTY_FMT), party.teamCount());
   gfx->setTextColor(UI_INK);
   gfx->setTextSize(3);
   gfx->setCursor(CX - (int)strlen(head) * 9, 42);
@@ -17921,7 +18932,8 @@ void renderParty() {
     gfx->print(T(S_PARTY_FULL));
   }
 
-  for (int i = 0; i < PARTY_SLOTS; i++) drawPartySlot(i, party.slots[i]);
+  for (int i = 0; i < PARTY_STORED; i++) drawPartySlot(i, party.slots[i]);
+  drawActiveSlot(PARTY_STORED);
 
   // exit: an explicit button, always in the same place
   const char *ex = partyPick ? T(S_PARTY_LETGO) : T(S_CLOSE);

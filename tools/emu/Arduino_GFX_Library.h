@@ -13,6 +13,9 @@
 
 extern const uint8_t GLCD_FONT[];   // classic 5x7, from the real library
 
+#ifndef GFX_SKIP_OUTPUT_BEGIN
+#define GFX_SKIP_OUTPUT_BEGIN -2
+#endif
 class Arduino_DataBus {};
 class Arduino_ESP32QSPI : public Arduino_DataBus {
 public:

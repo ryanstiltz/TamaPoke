@@ -16,7 +16,7 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$OUT"
 
 # Keep this list in step with the tables in README.md § Screens.
-SHOTS="main region starter starterj jukebox dance steps settings game btlmenu btlmoves gympick gymsj dexpick gallery gallery2 player player2 box egg lanready pick moves movepick evopick win explore wild today medals"
+SHOTS="main region starter starterj jukebox dance steps settings game btlmenu btlmoves gympick gymsj dexpick gallery gallery2 player player2 box egg lanready pick moves movepick evopick win explore wild today medals party cmdr4 cmdr4_card2 cmdr4_mainmenu cmdr4_setup"
 
 # THE SPRITES HAVE TO BE THERE. tools/sdcard/mons/*.bin is gitignored -- it is a
 # build intermediate -- so a fresh checkout renders every creature as a bare dex

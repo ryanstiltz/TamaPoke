@@ -126,11 +126,12 @@ static void compareParty(const Party &actual, bool durable) {
   require(population == expected.completed, durable
       ? "capture did not increment durable population"
       : "capture did not increment live population");
-  require(actual.count() == std::min(expected.completed, unsigned(PARTY_SLOTS)),
+  require(actual.count() == std::min(expected.completed, unsigned(PARTY_STORED)),
           "capture did not fill party before box");
-  for (unsigned index = 0; index < PARTY_SLOTS + BOX_SLOTS; index++) {
-    const PartyMon &mon = index < PARTY_SLOTS
-        ? actual.slots[index] : actual.box[index - PARTY_SLOTS];
+  require(actual.slots[PARTY_STORED].empty(), "capture put a creature in the live pet's seat");
+  for (unsigned index = 0; index < PARTY_STORED + BOX_SLOTS; index++) {
+    const PartyMon &mon = index < PARTY_STORED
+        ? actual.slots[index] : actual.box[index - PARTY_STORED];
     if (index < expected.completed)
       require(sameMon(mon, expected.caught[index]),
               std::string(durable ? "durable" : "live") +

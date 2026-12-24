@@ -290,6 +290,8 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_HELD_TAB,   // fork: the party stop's second section, as a short tab label
   S_FR_OPEN_FMT,   // fork: friends page: the radio stays up for a while after leaving it (%u minutes left)
   S_BTL_ITEM_BREAK,   // fork: a held LEFTOVERS or QUICK CLAW broke (creature, item)
+  S_CMDR, S_CMDR_PLAYERS, S_CMDR_LIFE, S_CMDR_START, S_CMDR_RESUME, S_CMDR_NEW, S_CMDR_SURE, S_CMDR_HINT, S_CMDR_POISON, S_CMDR_DAMAGE, S_CMDR_UNDO,   // fork: the COMMANDER tracker (cmdr.h)
+  S_CMDR_RESET, S_CMDR_LEAVE, S_CMDR_LEAVE_Q, S_CMDR_LEAVE_NOTE, S_CMDR_RESET_Q, S_CMDR_RESET_NOTE, S_CMDR_STAY, S_CMDR_RESET_GO, S_CMDR_HOLD, S_CMDR_CANCEL,
   STR_COUNT
 };
 

@@ -191,7 +191,7 @@ static void fixture(const Case &test) {
     pet.badgesHardX[region - 1] = (uint16_t)(3u << region);
   }
   const int16_t species[] = {25, 258, 493, 700, 1025, 892};
-  unsigned members = test.boxCapture ? PARTY_SLOTS : PARTY_SLOTS - 1;
+  unsigned members = test.boxCapture ? PARTY_STORED : PARTY_STORED - 1;
   for (unsigned slot = 0; slot < members; slot++) {
     PartyMon member{};
     member.dex = species[slot]; member.level = 10 + slot;
