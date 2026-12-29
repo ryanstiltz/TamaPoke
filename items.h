@@ -46,6 +46,9 @@ enum : uint8_t {
   IT_LEFTOVERS,
   IT_FOCUSSASH,
   IT_QUICKCLAW,
+  // Fork (2026-12-28): held by the creature you raise, it is spent the moment total neglect
+  // would let it run away, and keeps it (Pet::tick). Earned, never dropped: a 60-day care streak.
+  IT_COMFORTBELL,
   ITEM_COUNT,
 };
 
@@ -133,6 +136,7 @@ static const ItemEntry ITEM_TBL[ITEM_COUNT] = {
   { "LEFTOVERS",    IC_HOLD,  0,                      0, 1 },
   { "FOCUS SASH",   IC_HOLD,  0,                      0, 2 },
   { "QUICK CLAW",   IC_HOLD,  0,                      0, 2 },
+  { "COMFORT BELL", IC_HOLD,  0,                      0, 0 },   // never dropped, never sold: a 60-day care streak
 };
 
 // What each item is, for the bag's info card. English, like the names. The
@@ -162,6 +166,7 @@ static const char *const ITEM_DESC[ITEM_COUNT] = {
   "Leftover food. Held, it restores a little HP every turn. It can break.",
   "A sturdy sash. Held, it survives a knockout from full HP.",
   "A light claw. Held, it sometimes lets its holder move first. It can break.",
+  "Held by the one you raise. If it is left with nothing, it rings once and it stays.",
 };
 
 inline bool itemValid(ItemKey k) { return k > ITEM_NONE && k < ITEM_COUNT; }
@@ -196,7 +201,7 @@ inline bool itemUsableInBattle(ItemKey k) {
 // A creature stores WHICH of these it holds as a 3-bit index (party.h,
 // PM_HELD_*), so this table is APPEND-ONLY too, and at most 7 long.
 static const ItemKey HELD_ITEMS[] = { ITEM_NONE, IT_ORANBERRY, IT_SITRUSBERRY, IT_LUMBERRY,
-                                      IT_LEFTOVERS, IT_FOCUSSASH, IT_QUICKCLAW };
+                                      IT_LEFTOVERS, IT_FOCUSSASH, IT_QUICKCLAW, IT_COMFORTBELL };
 #define HELD_KINDS (sizeof(HELD_ITEMS) / sizeof(HELD_ITEMS[0]))
 static_assert(HELD_KINDS <= 8, "a held item is stored in 3 bits");
 #define HELD_ORAN_HP 20        // a held ORAN BERRY heals this much, once, at half HP or below

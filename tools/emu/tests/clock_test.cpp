@@ -79,9 +79,10 @@ int main(){
     ck(p.ageMinutes == ageWas, "and ages nothing");
     // The old code assigned the zero first, so the NEXT good reading measured
     // from 1970 and came out as a jump of half a century.
+    const uint32_t realWas = p.realAgeMin;
     p.syncClock(base + 2UL * 86400);
-    ck(p.ageMinutes == ageWas + 2UL * 24 * 60,
-       "so the next good reading measures a real two days, not fifty years");
+    ck(p.realAgeMin == realWas + 2UL * 24 * 60 && p.ageMinutes == ageWas,
+       "so the next good reading measures a real two days, not fifty years (time away does not grow it)");
   }
   {
     Pet p; freshPet(p, base);
@@ -101,10 +102,12 @@ int main(){
   {
     // THE ONE THAT PROVES THE GATE DID NOT JUST TURN OFF OFFLINE PROGRESSION.
     Pet p; freshPet(p, base);
-    const uint32_t ageWas = p.ageMinutes;
+    const uint32_t ageWas = p.ageMinutes, realWas = p.realAgeMin;
     p.fullness = 90; p.joy = 90;
     p.syncClock(base + 6UL * 3600);         // six hours out
-    ck(p.ageMinutes == ageWas + 6UL * 60, "six hours away still ages six hours");
+    // fork (2026-12-28): time away is not time lived -- it does not grow the creature (as asleep) --
+    // but it is still six hours: the real age counts it and the bars fall
+    ck(p.realAgeMin == realWas + 6UL * 60 && p.ageMinutes == ageWas, "six hours away counts six hours but grows nothing");
     ck(p.fullness < 90 && p.joy < 90, "and the bars still fell while it waited");
   }
   {

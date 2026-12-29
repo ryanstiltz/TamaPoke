@@ -214,12 +214,12 @@ int main(){
     const uint32_t t0 = CLOCK_EPOCH_FLOOR + 1000000UL;
     c.p.setClock(t0);
     c.p.syncClock(t0 + 30UL * 60UL);
-    ck(c.p.level() == 31, "30 minutes switched off at 1 min per level is 30 levels");
+    ck(c.p.level() == 1, "30 minutes switched off at 1 min per level is no levels (fork 2026-12-28: time away does not grow it)");
     levelSpeedSet(60);
     Clocked d; hatched(d, 6);
     d.p.setClock(t0);
     d.p.syncClock(t0 + 30UL * 60UL);
-    ck(d.p.level() == 1, "and at 60 min per level it is half of one");
+    ck(d.p.level() == 1, "and at 60 min per level it is still level 1");
   }
 
   // --- the REAL age: what the card shows, at any speed ----------------------

@@ -212,8 +212,9 @@ int main(){
     onTap(110, 418);                   // the < BATTLE tab
     if (towerOpen || !gymOpen || !gymPick) { printf("FAIL  tower      its left tab did not go to the chooser\n"); fails++; }
     clearAll(); towerOpen=true;
-    onSwipe(1);                        // along the row: the outing stop before it
-    if (towerOpen || !exploreOpen) { printf("FAIL  tower      a sideways swipe did not move along the row\n"); fails++; }
+    onSwipe(1);                        // along the row: the room stop before it (Explore moved beside the pet, 2026-12-28)
+    extern bool roomOpen;
+    if (towerOpen || !roomOpen) { printf("FAIL  tower      a sideways swipe did not move along the row\n"); fails++; }
     // and nowhere else: no swipe through OUTING reaches it
     clearAll(); exploreOpen=true;
     bool seen = false;
@@ -371,7 +372,9 @@ int main(){
   {
     clearAll();
     onSwipe(1);
-    const bool p0 = partyOpen && !bagOpen;
+    const bool pe = exploreOpen;       // fork (2026-12-28): Explore is the stop right beside the pet
+    onSwipe(1);
+    const bool p0 = partyOpen && !bagOpen && !exploreOpen && pe;
     onSwipe(1);
     const bool p1 = bagOpen && !partyOpen && p0;
     onSwipe(1);
@@ -379,8 +382,8 @@ int main(){
     onSwipe(1);                        // the end of the row bumps
     const bool p3 = playerOpen;
     if (!p1 || !p2 || !p3) {
-      printf("FAIL  trainer    left side is not PARTY, BAG, TRAINER (%d%d%d)\n", p1, p2, p3); bad++;
-    } else printf("PASS  %-10s left side is PARTY, BAG, then TRAINER at the end\n", "trainer");
+      printf("FAIL  trainer    left side is not EXPLORE, PARTY, BAG, TRAINER (%d%d%d%d)\n", pe, p1, p2, p3); bad++;
+    } else printf("PASS  %-10s left side is EXPLORE, PARTY, BAG, then TRAINER at the end\n", "trainer");
     // the back row's neighbour tabs: on TODAY, left is the card, right is medals
     clearAll(); medalsOpen = true; medalsPage = 0;
     onTap(110, 400);
@@ -415,9 +418,10 @@ int main(){
     onSwipe(-1);                       // fork: the room is right beside the pet
     if (!roomOpen) { printf("FAIL  room       is not beside the main screen\n"); bad++; }
     else printf("PASS  %-10s is beside the main screen\n", "room");
-    onSwipe(-1);                       // then the outing stop, opening on Explore
-    if (!exploreOpen || roomOpen) { printf("FAIL  outing     does not follow the room, on Explore\n"); bad++; }
-    else printf("PASS  %-10s follows the room\n", "outing");
+    onSwipe(1);                        // back to the pet,
+    onSwipe(1);                        // fork (2026-12-28): and the outing stop is on its left, opening on Explore
+    if (!exploreOpen || roomOpen) { printf("FAIL  outing     is not beside the main screen, on Explore\n"); bad++; }
+    else printf("PASS  %-10s is beside the main screen, on Explore\n", "outing");
     {
       // fork: EASY | HARD is a switch -- the half you tap, and tapping the
       // chosen half again leaves it chosen
@@ -434,16 +438,15 @@ int main(){
       printf("FAIL  explore    its primary action does not start a wild battle\n"); bad++;
     } else printf("PASS  %-10s starts a wild battle from its primary action\n", "explore");
     clearAll();
-    onSwipe(-1); onSwipe(-1); onSwipe(-1);   // room, outing, then BATTLE on its region chooser
-    if (!gymOpen || !gymPick || advOpen || exploreOpen) { printf("FAIL  battle     does not follow the outing stop\n"); bad++; }
-    else printf("PASS  %-10s follows the outing stop, on its chooser\n", "battle");
+    onSwipe(-1); onSwipe(-1);          // the room, then BATTLE on its region chooser
+    if (!gymOpen || !gymPick || advOpen || exploreOpen) { printf("FAIL  battle     does not follow the room\n"); bad++; }
+    else printf("PASS  %-10s follows the room, on its chooser\n", "battle");
     onTap(340, 400);                   // its right-hand tab: TOWER >
     if (!towerOpen || gymOpen) { printf("FAIL  tower      is not the battle chooser's next tab\n"); bad++; }
     else printf("PASS  %-10s is the battle chooser's next tab\n", "tower");
     clearAll();
     onSwipe(-1);
-    onSwipe(-1);
-    onSwipe(-1);                       // fork: Gyms follows the room and the OUTING stop
+    onSwipe(-1);                       // fork: Gyms follows the room (the outing stop is on the pet's left)
     if (!gymOpen || !gymPick) { printf("FAIL  gyms       does not open on the region chooser\n"); bad++; }
     else printf("PASS  %-10s opens on the region chooser\n", "gyms");
     // and a swipe DOWN out of a ladder returns to it -- one step of depth, not

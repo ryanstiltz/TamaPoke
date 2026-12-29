@@ -41,7 +41,12 @@ struct PartyMon;
 #define ROOM_ART 233            // the canvas, in art pixels (drawn at 2x)
 #define ROOM_X0 8               // column 0's left edge
 #define ROOM_FLOOR_Y 70         // where the wall meets the floor (row 1's top)
-#define ROOM_MAX 24             // pieces in the room at once (wallpaper, trim and floor aside)
+// fork (2026-12-28): was 24. Pieces in the room at once (wallpaper, trim and floor aside).
+// Bounded by the edit masks (uint64_t, one bit a piece) and by the wire: a visit sends the
+// profile (MEET_PROFILE_WIRE) and the room (7 + 4 a piece) in one MEET_MAX_PAYLOAD packet.
+// An older build refuses a room of more than 24, so a visit to or from one needs a room
+// that old build can hold.
+#define ROOM_MAX 36
 #define FURN_DOLL 0x8000        // kind = FURN_DOLL | dex
 #define FURN_NONE 0xFFFF
 
@@ -131,6 +136,13 @@ uint8_t roomPlace(uint16_t kind, int x, int y);
 // The piece the player means at a tile: a small thing over the desk under it,
 // the desk over the mat. -1 if none.
 int roomItemAt(int x, int y);
+// ---- stacking (fork, 2026-12-28): what can stand on what, for the editor and the picker
+// A small piece (cushion, doll, lamp, TV...) stands on a free floor tile or on a
+// SURFACE (a desk, a table), one to a tile. These say where a surface still has room.
+inline bool furnStackable(uint16_t kind) { return furnLayer(kind) == FL_SMALL; }
+int roomSurfaceAt(int x, int y);          // the surface piece (desk, table) covering a tile, -1 if none
+bool roomSpotFree(int x, int y);          // a surface covers it and nothing stands on it
+uint8_t roomFreeSpots(int i);             // how many of piece i's tiles are free (0 if it is no surface)
 // Moves piece i; anything standing on it (a desk's dolls) goes with it.
 uint8_t roomMove(int i, int x, int y);
 bool roomStore(int i);              // back to the box, with anything standing on it
@@ -176,6 +188,7 @@ uint8_t roomThemeCount();
 uint8_t roomThemeSite(uint8_t t);
 uint8_t roomThemePieces(uint8_t t, const uint16_t **out);
 uint8_t roomThemeOwned(uint8_t t);
+void roomSetTripDay(uint32_t day);                              // fork: the clock's day number; a place with several sets brings one a day
 uint8_t roomTripThemeIdx(uint8_t site);                       // 0xFF: the place has none
 uint8_t roomTripTheme(uint8_t site, const uint16_t **out);  // the set under way there (0 pieces: none)
 uint8_t roomTripThemeOwned(uint8_t site);                     // how many of it you have

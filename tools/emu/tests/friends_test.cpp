@@ -52,11 +52,11 @@ static bool eq(const char *a, const char *b) { return !strcmp(a, b); }
 
 // views: FV_LIST 0, FV_ADD 1, FV_CARD 2, FV_VISIT 3
 static void openFriends() {
-  uiTileGo(4);          // the room's stop
+  uiTileGo(5);          // the room's stop
   onRim(1); onRim(1);   // the Mart, then the friends
   spin(300);
 }
-static void goHome() { uiTileGo(3); spin(200); }
+static void goHome() { uiTileGo(4); spin(200); }
 static void addMisty() {
   openFriends();
   spin(2500);
@@ -75,7 +75,7 @@ int main() {
   meetStoreClear();
 
   // ---- a section of the room stop, reached by the rim
-  uiTileGo(4);
+  uiTileGo(5);
   ck(uiGroupSections() == 3 && uiGroupSection() == 0 && eq(scr(), "room"), "the room stop has three sections now, and opens on the room");
   onRim(1); ck(eq(scr(), "mart") && uiGroupSection() == 1, "the rim goes on to the Mart");
   ck(!meetNowUp(), "no radio on the Mart");
@@ -143,7 +143,7 @@ int main() {
   ck(pickOpen && !friendsOpen && !meetNowUp(), "BATTLE, and she agrees: the LAN squad picker, with the page's radio off");
   ck(lanWantHost, "we asked, so we host");
   pickOpen = false; lanOpen = false;
-  uiTileGo(3); spin(200);
+  uiTileGo(4); spin(200);
 
   // ---- a battle she asks for
   openFriends(); spin(2500);
@@ -169,7 +169,7 @@ int main() {
     nb.cancelOut();
     g_meetNb = 1;
   }
-  uiTileGo(3); spin(200);
+  uiTileGo(4); spin(200);
 
   // ---- the network stays open when the page is left: she can visit us while we are at home
   goHome(); spin(1500);
@@ -203,7 +203,7 @@ int main() {
     nb.cancelOut();
     g_meetNb = 1;
   }
-  uiTileGo(3); spin(1500);
+  uiTileGo(4); spin(1500);
   ck(meetNowUp(), "the LAN fight over: the network is back, with the hour still running");
 
   // ---- not while something else has the screen: it waits
@@ -223,7 +223,7 @@ int main() {
     spin(600);
     ck(!gMeetAskUp() && nb.outState == MS_REFUSED, "no: she is told");
     nb.cancelOut();
-    uiTileGo(3); spin(300);
+    uiTileGo(4); spin(300);
     screenOff = true;
     ck(nb.askToBattle(0, millis()), "she asks while the screen is off");
     spin(600);
@@ -233,7 +233,7 @@ int main() {
     nb.cancelOut();
     g_meetNb = 1;
   }
-  uiTileGo(3); spin(300);
+  uiTileGo(4); spin(300);
 
   // ---- an hour after opening the page, the network closes by itself
   ck(meetNowUp(), "(still open)");
@@ -247,9 +247,9 @@ int main() {
   // ... and each visit to the page starts a fresh hour
   emuAdvanceMs(3400000); lastInteract = millis(); spin(300);
   ck(meetNowUp(), "(56 minutes into that hour, the page still open)");
-  uiTileGo(3); spin(300);
+  uiTileGo(4); spin(300);
   openFriends(); spin(300);
-  uiTileGo(3); emuAdvanceMs(3400000); lastInteract = millis(); spin(300);
+  uiTileGo(4); emuAdvanceMs(3400000); lastInteract = millis(); spin(300);
   ck(meetNowUp(), "opened again: another full hour from then, not the rest of the old one");
   emuAdvanceMs(300000); lastInteract = millis(); spin(300);
   ck(!meetNowUp(), "and it still ends an hour after the last visit");
@@ -308,13 +308,13 @@ int main() {
   meetStoreClear();
 
   // ---- and our own room has our own creature in it after all that
-  uiTileGo(4); render(); spin(500); render();
+  uiTileGo(5); render(); spin(500); render();
   {
     int who = -9;
     ck(roomActorCount() >= 1 && roomActorInfo(0, nullptr, nullptr, &who, nullptr) && who == -1 && !roomVisiting(),
        "our room has our own creature home again, after the visit");
   }
-  uiTileGo(3); spin(100);
+  uiTileGo(4); spin(100);
 
   // ---- left alone
   openFriends(); spin(500);

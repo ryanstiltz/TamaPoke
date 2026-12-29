@@ -3,7 +3,7 @@
 [![Flash in browser](https://img.shields.io/badge/flash-in%20browser-FF6B00?logo=googlechrome&logoColor=white)](https://eperdeme.github.io/TamaPoke/web/)
 [![MakerWorld](https://img.shields.io/badge/MakerWorld-3D%20case-00AE42?logo=bambulab&logoColor=white)](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi)
 ![Board](https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif&logoColor=white)
-![Firmware](https://img.shields.io/badge/firmware-v5.4.0-8A2BE2)
+![Firmware](https://img.shields.io/badge/firmware-v5.5.0-8A2BE2)
 ![Code](https://img.shields.io/badge/code-MIT-blue)
 ![Languages](https://img.shields.io/badge/languages-7-FFCB05)
 [![Stars](https://img.shields.io/github/stars/DylanPDao/TamaPoke?style=flat&logo=github&color=yellow)](https://github.com/DylanPDao/TamaPoke/stargazers)
@@ -102,6 +102,30 @@ with a bare dex number where a creature should be.
 Sinnoh follows **Platinum**, where Fantina is the *third* gym rather than
 Diamond/Pearl's fifth; the level ramp only runs 14/22/26/32/37/41/44/50 that
 way. Same reasoning that makes Hoenn Emerald throughout.
+
+### The room
+
+Your creature's room is the stop to the right of the pet: a bedroom that fills the round screen,
+where it lives with two of your party. Hold anywhere bare to decorate; a tap on a tile opens the
+picker. It now holds **36 pieces**, and some of them **stack**: small things sit on desks and shelves,
+and the spots that can take one show a **+** chip while you decorate, so you can see where a thing can go.
+
+Furniture comes from Adventure trips, in themed sets with their own wallpaper, trim and floor. Two new ones:
+**WIZARD** (a cozy den: aged oak boards, spell books, a witch's cauldron, a scrying orb) and **NEON**
+(a rain-lit cyberpunk flat: teal metal, glowing circuit lines, vending machine, drone). A place with two sets
+(the forest: BURROW and WIZARD; the volcano: ASHEN and NEON) brings **one a day**, so come back tomorrow for
+the other. All of the sets draw their walls and floors as one composed picture rather than a tiled swatch.
+
+| The room, stacked | WIZARD | NEON |
+|---|---|---|
+| <img src="docs/screens/roomstack.png" width="240"> | <img src="docs/screens/roomwizard.png" width="240"> | <img src="docs/screens/roomneon.png" width="240"> |
+
+### Creatures are drawn to their real size
+
+A creature used to be drawn at a zoom set by how its sprite happened to be boxed, so Mewtwo could come out
+smaller than Pikachu. Now every creature is measured and drawn to its **real height** on a gentle curve: the
+smallest are still a good size to enjoy, the giants fill the glass, and the order is right everywhere --
+home, gallery, battle, the games and the room (each at its own share of the screen).
 
 ### Exploring
 
@@ -789,7 +813,7 @@ direction means exactly one thing everywhere:
 
 | Gesture | Means |
 |---|---|
-| **Horizontal swipe** | move along the **tile axis**: `PLAYER · MEDALS · PARTY · [PET] · EXPLORE · GYM · POKÉDEX`. It **bumps** at both ends and never closes anything. The seven dots show position; the pet screen also names the neighboring `PARTY` and `EXPLORE` destinations. |
+| **Horizontal swipe** | move along the **tile axis**: `TRAINER · BAG · PARTY · EXPLORE · [PET] · ROOM · BATTLE · POKÉDEX`. It **bumps** at both ends and never closes anything. The eight dots show position; the pet screen also names the neighboring `EXPLORE` and `ROOM` destinations, one each side of your creature. |
 | **Swipe up** | go **deeper** — from the pet, its stat card (4 pages) |
 | **Swipe down** | go **back**, one level, from anywhere |
 | **Drag the rim** | **page** whatever is in front of you. The arc at 2–5 o'clock is the scrollbar; it shows position *and* extent, which a row of dots cannot. |
@@ -847,6 +871,20 @@ witness it), each opening a two-option dialog:
   floor -- offline floors at 15, sleep at 30/35/45 -- so a board left *running*
   was punished where a board switched *off* was not. `night_test` runs ten
   simulated hours and fails if that ever comes back.
+
+- **Time with the board off is time away, not time lived.** On the next boot the
+  clock is read and up to **14 days** are replayed, but only the needs fall (food,
+  energy, hygiene and joy, never below 15, so it comes back hungry, never gone) and
+  the mess builds up. The creature **does not grow** -- as asleep -- and it never
+  runs away while you are gone. The care streak is a daily one, so a missed day
+  starts it again. An Adventure it was sent on still pays its own growth, and an egg
+  still hatches. A gap over 14 days, or a clock that was lost, is not applied at all.
+
+- **COMFORT BELL** -- a rare held item, earned by a **60-day care streak** (once for each
+  run, handed to the bag; a full bag keeps it waiting). Give it to the creature you raise:
+  the moment total neglect would let it run away, the bell rings once instead -- every need
+  comes back to half, the hour starts over and it stays. The bell is then gone. It never
+  fires offline or in a fight, and retiring a creature yourself is still your choice.
 
 ## Sprites: PMD SpriteCollab everywhere
 
@@ -918,7 +956,7 @@ Each creature knows up to **4 moves**, from a pool of 77. Two kinds:
   knows at level 1 — a Charmander opens with GROWL alone, and the other three
   slots stay empty. Crossing a gate fills an empty slot silently; with all four
   full you get a **prompt** asking which to forget (or to skip it). Offers queue,
-  so coming back to a pet that aged two weeks offline asks one at a time.
+  so coming back to a pet that gained several levels on a long Adventure asks one at a time.
   Evolving keeps the moves it already has, and the new form's gates take over —
   moves it would have learned *below* your current level are not backfilled,
   same as the real games.

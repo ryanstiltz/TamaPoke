@@ -88,6 +88,8 @@ void eggPreferNewSet(bool on);
 extern bool gStepCounterEnabled;
 void stepCounterLoad();
 void stepCounterSet(bool on);
+#define BELL_STREAK 60                      // fork: the care streak that earns a COMFORT BELL
+#define BELL_RESTORE 50                     // fork: what a rung bell brings every need back to
 #define RUNAWAY_TICKS 60                   // se escapa tras 1 h con TODO a cero
 // Night, by the RTC: midnight to 06:00. Auto-sleep needs BOTH: the screen off
 // AND this window.
@@ -388,6 +390,17 @@ public:
   uint16_t medals = 0, totalMedals = 0;
   uint16_t newMedal = 0;   // recien conseguida(s), para celebrar
   uint16_t lastMilestone = 0;  // hito de racha ya celebrado
+  // fork (2026-12-28): COMFORT BELLs a 60-day care streak has earned and the bag has not been given
+  // yet (the sketch hands them over, and keeps trying if the bag is full). Player-level, so it
+  // outlives the creature: the reserved byte of the player record (offset 45, since v3).
+  uint8_t bellOwed = 0;
+  uint64_t bellSavedUntil = 0;   // RAM: the banner "the bell rang"
+  uint64_t bellGotUntil = 0;     // RAM: the banner "a bell is in your bag"
+  bool showBellSaved() const { return deadlinePending(bellSavedUntil); }
+  bool showBellGot() const { return deadlinePending(bellGotUntil); }
+  // Held by the live creature and spent when total neglect would let it run away (tick): every need
+  // comes back to BELL_RESTORE, the hour starts over, and the creature stays.
+  void ringBell();
   uint16_t gameHi = 0;     // record del minijuego (del jugador)
   uint16_t strHi = 0;      // record de golpes al saco
 

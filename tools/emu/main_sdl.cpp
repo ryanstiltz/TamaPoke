@@ -5,6 +5,7 @@
 #include "Arduino_GFX_Library.h"
 #include "Preferences.h"
 #include "pet.h"
+#include "sdmon.h"
 #include "sumo.h"
 #include "party.h"
 #include "battle.h"
@@ -505,6 +506,44 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     if (!strcmp(screen, "roomfriends")) { roomEdit = true; roomFriends = true; }
     if (!strcmp(screen, "room") || !strcmp(screen, "roomnight")) roomActorsSimulate(!strcmp(screen, "room") ? 9000 : 40000);
     if (!strcmp(screen, "roomedit")) { roomEdit = true; roomSel = 5; }
+    if (!strncmp(screen, "roomstack", 9)) {   // fork (2026-12-28): "roomstack": the desk selected, a free spot on it; "roomstackpick": the picker from that spot
+      extern bool roomPickStack; extern int8_t roomPickTx, roomPickTy;
+      for (int i = 0; i < room().n; i++) if (room().item[i].kind == FURN_GOLD_TROPHY) { roomStore(i); break; }   // the desk's second spot is free
+      furnGive(FURN_STONE_BONSAI); furnGive(FURN_GREEN_DESK_LAMP);
+      roomEdit = true;
+      for (int i = 0; i < room().n; i++) if (room().item[i].kind == FURN_OAK_DESK) roomSel = (int8_t)i;
+      if (!strcmp(screen, "roomstackpick")) { roomSel = -1; roomPickStack = true; roomPickTx = 5; roomPickTy = 1; roomPickCat = FC_ORNAMENT; roomPick = true; }
+    }
+    if (!strncmp(screen, "roombd", 6)) {   // fork (2026-12-29): a themed set's wallpaper, trim and floor alone: roombd<N>
+      const uint8_t t = (uint8_t)atoi(screen + 6);
+      const uint16_t *pc; roomThemePieces(t, &pc);
+      for (uint16_t k = 0; k < FURN_COUNT; k++) if (furnDecor(k) && !furnOwned(k)) furnGive(k);
+      for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+      roomApply(pc[0]); roomApply(pc[1]); roomApply(pc[2]);
+      if (strchr(screen, 'p')) { roomEdit = true; roomPick = true; roomPickCat = FC_WALLPAPER; }   // roombd<N>p: its picker
+      if (strchr(screen, 'f')) { roomEdit = true; roomPick = true; roomPickCat = FC_FLOOR; }
+    }
+    if (!strcmp(screen, "roomwizard")) {   // fork (2026-12-28): the wizard den, furnished
+      for (uint16_t k = 0; k < FURN_COUNT; k++) if (furnDecor(k) && !furnOwned(k)) furnGive(k);
+      for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+      roomApply(FURN_NAVY_STARRY_WALL); roomApply(FURN_WALNUT_RUNE_TRIM); roomApply(FURN_WALNUT_SPELL_FLOOR);
+      roomPlace(FURN_WALNUT_STAR_WINDOW, 2, 0); roomPlace(FURN_GOLD_STAR_MOBILE, 5, 0);
+      roomPlace(FURN_NAVY_ASTRAL_RUG, 3, 4); roomPlace(FURN_WALNUT_ALCHEMY_TABLE, 4, 2);
+      roomPlace(FURN_WALNUT_SCRYING_ORB, 4, 2); roomPlace(FURN_CREAM_CANDLES, 5, 2);
+      roomPlace(FURN_IRON_WITCH_CAULDRON, 1, 3); roomPlace(FURN_WALNUT_ALCHEMY_SHELF, 7, 2);
+      roomPlace(FURN_PURPLE_WINGBACK_CHAIR, 2, 5); roomPlace(FURN_WALNUT_SPELLBOOK_STAND, 6, 4);
+      roomPlace(FURN_COPPER_TELESCOPE, 0, 2);
+    }
+    if (!strcmp(screen, "roomneon")) {   // fork (2026-12-29): the neon alley, furnished
+      for (uint16_t k = 0; k < FURN_COUNT; k++) if (furnDecor(k) && !furnOwned(k)) furnGive(k);
+      for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+      roomApply(FURN_BASALT_CITY_WALL); roomApply(FURN_IRON_GRID_TRIM); roomApply(FURN_BASALT_WET_STREET);
+      roomPlace(FURN_IRON_SKYLINE_WINDOW, 2, 0); roomPlace(FURN_IRON_NEON_SIGN, 5, 0); roomPlace(FURN_IRON_AD_SCREEN, 7, 0);
+      roomPlace(FURN_BASALT_NEON_RUG, 3, 4); roomPlace(FURN_STEEL_NOODLE_COUNTER, 4, 2);
+      roomPlace(FURN_WHITE_NOODLE_BOWL, 4, 2); roomPlace(FURN_IRON_HOLO_PROJECTOR, 5, 2);
+      roomPlace(FURN_STEEL_VENDING_MACHINE, 7, 2); roomPlace(FURN_RED_NOODLE_STOOL, 4, 4);
+      roomPlace(FURN_RED_PAPER_LANTERN, 1, 3); roomPlace(FURN_IRON_SERVER_RACK, 0, 2); roomPlace(FURN_STEEL_SCOUT_DRONE, 6, 5);
+    }
     if (!strncmp(screen, "roomtheme", 9)) {   // fork: a room furnished from two themes (run it with TP_NODECOR=1 to leave Seaside off the card)
       for (uint16_t k = 0; k < FURN_COUNT; k++) if (furnDecor(k) && !furnOwned(k)) furnGive(k);
       for (int i = room().n - 1; i >= 0; i--) roomStore(i);
@@ -514,6 +553,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
       if (screen[9] == 'e') roomEdit = true;
     }
     if (!strcmp(screen, "roompick")) { roomEdit = true; roomPick = true; roomPickCat = FC_CHAIR; }
+    if (!strcmp(screen, "roompickorn")) { roomEdit = true; roomPick = true; roomPickCat = FC_ORNAMENT; }   // fork: the stackable ones carry a mark
     if (!strncmp(screen, "roomdolls", 9)) { roomEdit = true; roomPick = true; roomPickCat = FC_DOLL; }
     if (!strcmp(screen, "roomdollsnone")) { roomEdit = true; roomPick = true; roomPickCat = FC_DOLL; if (getenv("TP_LANG")) gLang = (Lang)atoi(getenv("TP_LANG")); }
     if (!strcmp(screen, "roomwall")) { roomEdit = true; roomPick = true; roomPickCat = FC_WALLPAPER; }
@@ -621,6 +661,13 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     galleryOpen = true;
     galleryDirty = true;
     for (int d = 1; d <= 200; d++) pet.dbgHatchAs(d, false);
+  }
+  else if (!strncmp(screen, "gallerydex", 10)) {   // fork (2026-12-29): the detail view of one creature: gallerydex<N>
+    extern int16_t galleryDetail; extern bool galleryDirty;
+    extern PmdMon galleryPmd;
+    const int16_t d = (int16_t)atoi(screen + 10);
+    for (int k = 1; k <= 400; k++) pet.dbgHatchAs(k, false);
+    galleryOpen = true; galleryDirty = true; galleryDetail = d; galleryPmd.load(d, false);
   }
   else if (!strcmp(screen, "gallery2")) {   // the second region
     galleryOpen = true;
@@ -942,7 +989,7 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
   else if (!strncmp(screen, "bagpage", 7) || !strncmp(screen, "baginfo", 7)) {   // the bag page, a full one
     const ItemKey all[] = { IT_POKEBALL, IT_GREATBALL, IT_ULTRABALL, IT_MASTERBALL, IT_POTION, IT_SUPERPOTION,
                             IT_FULLHEAL, IT_PROTEIN, IT_IRON, IT_SWEETAPPLE, IT_ORANBERRY, IT_LUMBERRY,
-                            IT_SWEETHEART, IT_SOAP, IT_SPONGE, IT_JUDGELENS };
+                            IT_SWEETHEART, IT_SOAP, IT_SPONGE, IT_JUDGELENS, IT_COMFORTBELL };
     for (ItemKey k : all) bag.add(k, (uint8_t)(1 + (k * 7) % 12));
     bagOpen = true;
     const char *w = screen + 7;   // bagpage2 = page 2; baginfo<key> = that item's card

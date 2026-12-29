@@ -350,6 +350,18 @@ static const uint16_t THEME_SNOWCAMP[] = {
   FURN_MOSS_SNOWY_PINE, FURN_STONE_CAMPFIRE, FURN_WALNUT_LOG_BENCH, FURN_SKY_IGLOO, FURN_OAK_SLED,
   FURN_WHITE_AURORA, FURN_SKY_ICE_POND, FURN_OAK_WOODPILE, FURN_RED_COCOA, FURN_BLUE_SKIS,
 };
+static const uint16_t THEME_WIZARD[] = {
+  FURN_NAVY_STARRY_WALL, FURN_WALNUT_RUNE_TRIM, FURN_WALNUT_SPELL_FLOOR, FURN_WALNUT_STAR_WINDOW,
+  FURN_IRON_WITCH_CAULDRON, FURN_WALNUT_ALCHEMY_SHELF, FURN_PURPLE_WINGBACK_CHAIR, FURN_WALNUT_SPELLBOOK_STAND,
+  FURN_WALNUT_SCRYING_ORB, FURN_CREAM_CANDLES, FURN_COPPER_TELESCOPE, FURN_NAVY_ASTRAL_RUG,
+  FURN_WALNUT_ALCHEMY_TABLE, FURN_GOLD_STAR_MOBILE, FURN_MAROON_BOOK_STACK,
+};
+static const uint16_t THEME_NEON[] = {
+  FURN_BASALT_CITY_WALL, FURN_IRON_GRID_TRIM, FURN_BASALT_WET_STREET, FURN_IRON_SKYLINE_WINDOW,
+  FURN_IRON_NEON_SIGN, FURN_RED_PAPER_LANTERN, FURN_STEEL_VENDING_MACHINE, FURN_RED_NOODLE_STOOL,
+  FURN_STEEL_NOODLE_COUNTER, FURN_WHITE_NOODLE_BOWL, FURN_IRON_HOLO_PROJECTOR, FURN_IRON_SERVER_RACK,
+  FURN_BASALT_NEON_RUG, FURN_IRON_AD_SCREEN, FURN_STEEL_SCOUT_DRONE,
+};
 #define TRIP_N(a) (uint8_t)(sizeof(a) / sizeof(a[0]))
 // Every set and the place it is found. A place may have several: it brings
 // them one at a time, in this order, each finished before the next is begun,
@@ -362,6 +374,8 @@ static const RoomTheme THEMES[] = {
   { 2, THEME_ASHEN, TRIP_N(THEME_ASHEN) },
   { 3, THEME_ELVEN, TRIP_N(THEME_ELVEN) },
   { 4, THEME_SNOWCAMP, TRIP_N(THEME_SNOWCAMP) },
+  { 1, THEME_WIZARD, TRIP_N(THEME_WIZARD) },   // fork: the forest's second set; it and the burrow take turns by the day
+  { 2, THEME_NEON, TRIP_N(THEME_NEON) },   // fork: the volcano's second set; it and the ashen fortress take turns by the day
 };
 #define THEME_COUNT (uint8_t)(sizeof(THEMES) / sizeof(THEMES[0]))
 uint8_t roomThemeCount() { return THEME_COUNT; }
@@ -377,16 +391,24 @@ uint8_t roomThemeOwned(uint8_t t) {
   for (uint8_t i = 0; i < n; i++) have += furnOwned(p[i]) > 0 || furnHidden(p[i]);   // fork: a hidden one is not missed
   return have;
 }
-// The place's set under way: its first one not yet whole; all whole, its last.
+// The day the places' sets rotate on (fork): a place with several sets brings one
+// each day, so a set is something to come back for. The sketch gives it the clock's
+// day number before it asks; 0 (a host test, or a clock never set) is the first.
+static uint32_t s_tripDay = 0;
+void roomSetTripDay(uint32_t day) { s_tripDay = day; }
+// The place's set of the day: of its sets not yet whole (and on the card), the one
+// the day number picks; all whole, of all of them. One set at a place is always it.
 uint8_t roomTripThemeIdx(uint8_t site) {
-  uint8_t last = 0xFF;
+  uint8_t open[THEME_COUNT], all[THEME_COUNT], no = 0, na = 0;
   for (uint8_t t = 0; t < THEME_COUNT; t++) {
     if (THEMES[t].site != site) continue;
     if (!furnDecorOn(THEMES[t].pieces[0])) continue;   // its pack is off the card: that set is not brought
-    if (roomThemeOwned(t) < THEMES[t].n) return t;
-    last = t;
+    all[na++] = t;
+    if (roomThemeOwned(t) < THEMES[t].n) open[no++] = t;
   }
-  return last;
+  if (no) return open[s_tripDay % no];
+  if (na) return all[s_tripDay % na];
+  return 0xFF;
 }
 uint8_t roomTripTheme(uint8_t site, const uint16_t **out) { return roomThemePieces(roomTripThemeIdx(site), out); }
 uint8_t roomTripThemeOwned(uint8_t site) {
@@ -458,10 +480,10 @@ uint16_t roomTripPiece(uint8_t site, uint32_t roll) {
 // ---------- the rules ----------
 // What is at a tile on each layer, ignoring pieces in `skip` (a bit an index).
 struct Occ { int8_t mat = -1, furn = -1, small = -1, wall = -1; };
-static Occ occAt(int x, int y, uint32_t skip) {
+static Occ occAt(int x, int y, uint64_t skip) {
   Occ o;
   for (uint8_t i = 0; i < s_room.n; i++) {
-    if (skip & (1UL << i)) continue;
+    if (skip & (1ULL << i)) continue;
     const RoomItem &it = s_room.item[i];
     if (x < it.x || y < it.y || x >= it.x + furnW(it.kind) || y >= it.y + furnH(it.kind)) continue;
     switch (furnLayer(it.kind)) {
@@ -475,7 +497,7 @@ static Occ occAt(int x, int y, uint32_t skip) {
 }
 
 // Does `kind` fit at (x, y), with the pieces in `skip` taken out first?
-static uint8_t fits(uint16_t kind, int x, int y, uint32_t skip) {
+static uint8_t fits(uint16_t kind, int x, int y, uint64_t skip) {
   if (!furnValid(kind) || furnApplied(kind)) return RF_INVALID;
   const uint8_t layer = furnLayer(kind), w = furnW(kind), h = furnH(kind);
   const bool trim = y == ROOM_TRIM_ROW;   // fork: hung on the trim
@@ -533,40 +555,58 @@ int roomItemAt(int x, int y) {
   return o.mat;
 }
 
+int roomSurfaceAt(int x, int y) {
+  const Occ o = occAt(x, y, 0);
+  return o.furn >= 0 && furnSurface(s_room.item[o.furn].kind) ? o.furn : -1;
+}
+bool roomSpotFree(int x, int y) {
+  const Occ o = occAt(x, y, 0);
+  return o.furn >= 0 && furnSurface(s_room.item[o.furn].kind) && o.small < 0 && roomSpotUsable(x, y);
+}
+uint8_t roomFreeSpots(int i) {
+  if (i < 0 || i >= s_room.n || !furnSurface(s_room.item[i].kind)) return 0;
+  const RoomItem &d = s_room.item[i];
+  uint8_t n = 0;
+  for (int y = d.y; y < d.y + furnH(d.kind); y++)
+    for (int x = d.x; x < d.x + furnW(d.kind); x++)
+      if (roomSurfaceAt(x, y) == i && roomSpotFree(x, y)) n++;
+  return n;
+}
+
 // The pieces standing on piece i (small things on a surface's tiles), as bits.
-static uint32_t ridersOf(int i) {
-  uint32_t r = 0;
+static uint64_t ridersOf(int i) {
+  uint64_t r = 0;
   const RoomItem &d = s_room.item[i];
   if (!furnSurface(d.kind)) return 0;
   for (uint8_t j = 0; j < s_room.n; j++) {
     const RoomItem &it = s_room.item[j];
     if ((int)j == i || furnLayer(it.kind) != FL_SMALL) continue;
-    if (it.x >= d.x && it.x < d.x + furnW(d.kind) && it.y >= d.y && it.y < d.y + furnH(d.kind)) r |= 1UL << j;
+    if (it.x >= d.x && it.x < d.x + furnW(d.kind) && it.y >= d.y && it.y < d.y + furnH(d.kind)) r |= 1ULL << j;
   }
   return r;
 }
 
 uint8_t roomMove(int i, int x, int y) {
   if (i < 0 || i >= s_room.n) return RF_INVALID;
-  const uint32_t riders = ridersOf(i);
+  const uint64_t riders = ridersOf(i);
   const int dx = x - s_room.item[i].x, dy = y - s_room.item[i].y;
   // (the riders stand on its tiles, so where it fits they land on the room too)
-  const uint8_t r = fits(s_room.item[i].kind, x, y, riders | (1UL << i));
+  const uint8_t r = fits(s_room.item[i].kind, x, y, riders | (1ULL << i));
   if (r != RF_OK) return r;
   s_room.item[i].x = (uint8_t)x;
   s_room.item[i].y = (uint8_t)y;
   for (uint8_t j = 0; j < s_room.n; j++)
-    if (riders & (1UL << j)) { s_room.item[j].x += dx; s_room.item[j].y += dy; }
+    if (riders & (1ULL << j)) { s_room.item[j].x += dx; s_room.item[j].y += dy; }
   saveRoom();
   return RF_OK;
 }
 
 bool roomStore(int i) {
   if (i < 0 || i >= s_room.n) return false;
-  const uint32_t gone = ridersOf(i) | (1UL << i);
+  const uint64_t gone = ridersOf(i) | (1ULL << i);
   uint8_t k = 0;
   for (uint8_t j = 0; j < s_room.n; j++)
-    if (!(gone & (1UL << j))) s_room.item[k++] = s_room.item[j];
+    if (!(gone & (1ULL << j))) s_room.item[k++] = s_room.item[j];
   s_room.n = k;
   saveRoom();
   return true;

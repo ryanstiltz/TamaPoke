@@ -50,6 +50,7 @@ ICONS = [
     ("IT_LEFTOVERS", "hold-item/leftovers"),
     ("IT_FOCUSSASH", "hold-item/focus-sash"),
     ("IT_QUICKCLAW", "hold-item/quick-claw"),
+    ("IT_COMFORTBELL", "other-item/soothe-bell"),
 ]
 
 

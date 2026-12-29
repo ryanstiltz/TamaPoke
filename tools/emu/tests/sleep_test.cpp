@@ -308,7 +308,7 @@ int main(){
     q.lastSeenEpoch = base - 8UL * 3600;                // 14:00, awake
     const uint32_t qage = q.ageMinutes;
     q.syncClock(base - 6UL * 3600);                     // two hours off, awake
-    ck(q.ageMinutes == qage + 2UL * MINUTES_PER_LEVEL, "switched off awake, it does");
+    ck(q.ageMinutes == qage, "switched off awake, it does not grow either (fork 2026-12-28: time away is not time lived)");
   }
 
   printf("%s\n", bad?"FAILURES":"all good");

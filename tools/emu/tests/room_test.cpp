@@ -93,6 +93,10 @@ int main() {
     uint16_t inThemes = 0, inPacks = 0;
     for (uint8_t t = 0; t < roomThemeCount(); t++) inThemes += roomThemePieces(t, nullptr);
     for (uint16_t k = 0; k < FURN_COUNT; k++) inPacks += FURN_ENTRY_DECOR[k] != 0;
+    // the catalogue is append-only: a save names a piece by its number. v5.4.0 shipped 314 of them, the
+    // twins at 285; later themed sets come after, never before (gen_room_art.py LATE_GROUPS)
+    ck(FURN_OAK_WRITING_DESK == 285 && FURN_BLUE_SKIS == 284 && FURN_NAVY_STARRY_WALL == 314 && FURN_STEEL_SCOUT_DRONE == 343,
+       "the pieces shipped before keep their numbers; the wizard den and the neon alley come after them");
     ck(inThemes == inPacks, "a piece is in a theme pack exactly when it is in a themed set (everything else is Core's)");
     for (uint8_t d = 0; d < FURN_DECORS; d++) {
       char fn[256];
@@ -230,6 +234,29 @@ int main() {
   ck(roomItemAt(3, 3) >= 0 && room().item[roomItemAt(3, 3)].kind == FURN_BLUE_PLAIN_RUG, "and the rug where nothing stands on it");
   ck(roomItemAt(4, 5) < 0, "and nothing on a bare tile");
 
+  // fork (2026-12-28): stacking -- where a desk or table still has room on top
+  {
+    const int desk = roomItemAt(5, 2) >= 0 && room().item[roomItemAt(5, 2)].kind == FURN_OAK_DESK ? roomItemAt(5, 2) : -1;
+    ck(desk >= 0, "(the desk is at 5,2)");
+    ck(roomSurfaceAt(5, 2) == desk && roomSurfaceAt(6, 2) == desk, "the desk is the surface under both its tiles, with or without a cushion");
+    ck(roomSurfaceAt(2, 3) < 0 && roomSurfaceAt(4, 5) < 0 && roomSurfaceAt(3, 3) < 0, "a chair, a rug and a bare tile are no surface");
+    ck(roomSpotFree(5, 2) && !roomSpotFree(6, 2), "the desk's bare tile is a free spot; the one under the cushion is not");
+    ck(!roomSpotFree(2, 3) && !roomSpotFree(4, 5), "and no spot is free where there is no surface");
+    ck(roomFreeSpots(desk) == 1, "one free spot on the desk");
+    ck(roomFreeSpots(roomItemAt(2, 3)) == 0 && roomFreeSpots(-1) == 0 && roomFreeSpots(room().n) == 0, "none on a chair, or on nothing");
+    ck(furnStackable(FURN_PINK_CUSHION) && furnStackable(FURN_DOLL | 25) && !furnStackable(FURN_OAK_DESK) &&
+       !furnStackable(FURN_OAK_CHAIR) && !furnStackable(FURN_BLUE_PLAIN_RUG) && !furnStackable(FURN_PINK_WINDOW),
+       "cushions and dolls stack; a desk, a chair, a rug and a window do not");
+    furnGive(FURN_STONE_BONSAI, 2);
+    ck(roomPlace(FURN_STONE_BONSAI, 5, 2) == RF_OK && roomFreeSpots(desk) == 0 && !roomSpotFree(5, 2),
+       "a bonsai on the other tile fills the desk");
+    ck(roomPlace(FURN_STONE_BONSAI, 5, 2) == RF_OVERLAP, "and a second has nowhere on it");
+    ck(roomStore(room().n - 1) && roomFreeSpots(desk) == 1 && roomSpotFree(5, 2), "put away, the spot is free again");
+    ck(roomMove(desk, 5, 3) == RF_OK && roomSpotFree(5, 3) == true && roomSpotFree(6, 3) == false && roomFreeSpots(desk) == 1,
+       "a desk moved takes its spots with it (and its cushion)");
+    ck(roomMove(desk, 5, 2) == RF_OK, "and back");
+  }
+
   // the wall row
   ck(roomPlace(FURN_PINK_WINDOW, 4, 3) == RF_OUT, "a window cannot go on the floor");
   ck(roomPlace(FURN_PINK_WINDOW, 1, 0) == RF_OUT, "nor on the wall behind the curve");
@@ -289,6 +316,7 @@ int main() {
   ck(furnPlaced(FURN_ROSE_FLORAL_WALL) == 1 && furnPlaced(FURN_CREAM_STRIPE_WALL) == 0, "the paper up counts as placed");
 
   // ---- the cap
+  ck(ROOM_MAX > 24 && ROOM_MAX <= 64, "fork (2026-12-28): the room holds more than it used to, within the edit masks");
   {
     furnGive(FURN_RED_POTTED_PLANT, 40);
     for (int y = 1; y < ROOM_H; y++)
