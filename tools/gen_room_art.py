@@ -2237,6 +2237,778 @@ for ok, tk, tname, every in TWINS:
 HIDE = [add_e for add_e in (CATALOGUE.index((SK[k], CI[c])) for k, c in
         (('ORANGE TREE', 'OAK'), ('MUSHROOM CUSHION', 'BLUE'), ('PALM TREE', 'OAK')))]
 
+# ---------------------------------------------------------------- later themed sets (fork)
+# These come AFTER the twins above, in the shapes and in the catalogue: a save names a piece by
+# its catalogue index, and the twins' places were fixed by a build that shipped. A new themed
+# set goes here, at the end, never into GROUPS.
+# ---------------------------------------------------------------- the WIZARD DEN (fork)
+# A cosy wizard's den (2026-12-28): midnight walls, candlelight, a cauldron and a
+# crystal ball. This fork's own art, nothing traced or copied from a game, film or book.
+WZ_STAR, WZ_STAR_D = (250, 226, 130), (200, 160, 70)
+WZ_GLOW, WZ_GLOW_L = (255, 214, 120), (255, 244, 200)
+WZ_BREW, WZ_BREW_L = (120, 220, 120), (200, 255, 190)
+WZ_VIOLET, WZ_VIOLET_L = (150, 100, 210), (214, 180, 250)
+@paper('STARRY WALL', 'STARRY WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    for (x, y) in ((3, 4), (15, 2), (9, 13), (20, 17), (5, 21)): a.px(x, y, WZ_STAR)
+    for (x, y) in ((14, 9), (2, 14), (19, 6)): a.px(x, y, L)
+    a.poly(star(17, 12, 3, 1), WZ_STAR, WZ_STAR_D)   # one big star
+    a.d.arc((2, 15, 8, 21), 100, 300, fill=a.c(WZ_STAR)); a.d.arc((3, 15, 9, 21), 120, 280, fill=a.c(WZ_STAR_D))   # a crescent
+@trim('RUNE TRIM', 'RUNE TRIM')
+def _(a):
+    a.rect(0, 0, 24, 1, O); a.rect(0, 1, 24, 18, B); a.rect(0, 1, 24, 2, L)
+    for k, x in enumerate((2, 9, 16)):   # little glowing runes
+        a.line([(x + 1, 6), (x + 1, 14)], WZ_STAR)
+        if k == 0: a.line([(x + 1, 8), (x + 4, 6)], WZ_STAR); a.line([(x + 1, 11), (x + 4, 9)], WZ_STAR)
+        elif k == 1: a.line([(x, 7), (x + 3, 13)], WZ_STAR); a.line([(x + 3, 7), (x, 13)], WZ_STAR)
+        else: a.line([(x + 1, 6), (x + 4, 10)], WZ_STAR); a.line([(x + 4, 10), (x + 1, 14)], WZ_STAR)
+    a.rect(0, 19, 24, 4, O); a.rect(0, 19, 24, 1, S)
+@ground('SPELL FLOOR', 'SPELL FLOOR')
+def _(a):
+    a.rect(0, 0, 48, 48, B)
+    for i, y in enumerate(range(0, 48, 8)):
+        a.rect(0, y, 48, 1, L); a.rect(0, y + 7, 48, 1, S)
+        a.rect((i * 29 + 11) % 48, y + 1, 1, 6, S)
+    a.ellipse((6, 6, 41, 41), None, WZ_VIOLET); a.ellipse((11, 11, 36, 36), None, WZ_VIOLET_L)
+    a.poly(star(24, 24, 11, 4), None, WZ_VIOLET)
+    for (x, y) in ((24, 6), (24, 41), (6, 24), (41, 24)): a.px(x, y, WZ_STAR)
+@shape('STAR WINDOW', 'STAR WINDOW', 'WINDOW', 1, 1, 'WALL', size=(24, WALL_H), flags=FLAG_SKY)
+def _(a):
+    s0, s1 = sky(a)
+    a.ellipse((2, 4, 21, 36), O); a.ellipse((3, 5, 20, 35), B)
+    a.ellipse((5, 8, 18, 32), s0); a.rect(5, 22, 14, 10, s0); a.rect(5, 27, 14, 5, s1)
+    a.rect(11, 8, 2, 24, B); a.rect(5, 19, 14, 2, B)
+    a.px(8, 13, (250, 250, 235)); a.px(15, 24, (250, 250, 235)); a.px(9, 25, (250, 250, 235))
+    a.rect(1, 36, 22, 3, S); a.rect(1, 36, 22, 1, L)
+@shape('WITCH CAULDRON', 'WITCH CAULDRON', 'ORNAMENT', 1, 1, 'FURN', up=8, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    a.line([(5, yb - 1), (3, yb + 1)], O); a.line([(18, yb - 1), (20, yb + 1)], O)
+    a.ellipse((2, yb - 15, 21, yb), O); a.ellipse((3, yb - 14, 20, yb - 1), B)
+    a.ellipse((5, yb - 11, 10, yb - 5), L)
+    a.ellipse((2, yb - 18, 21, yb - 11), O); a.ellipse((4, yb - 17, 19, yb - 12), WZ_BREW); a.ellipse((7, yb - 16, 13, yb - 14), WZ_BREW_L)
+    for (x, y) in ((8, yb - 22), (14, yb - 24), (11, yb - 28)): a.ellipse((x - 2, y - 2, x + 1, y + 1), None, WZ_BREW_L)
+    a.rect(6, yb - 1, 12, 1, WZ_GLOW)
+@shape('ALCHEMY SHELF', 'ALCHEMY SHELF', 'ORNAMENT', 1, 1, 'FURN', up=14, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; y = yb - 35
+    a.box(1, y, 22, 36); a.rect(2, y + 1, 20, 2, L); a.rect(3, y + 3, 18, 31, S)
+    for sy in (y + 12, y + 23): a.rect(2, sy, 20, 2, L)
+    glass = (214, 236, 236)
+    pots = [((210, 70, 90), 3), ((90, 170, 230), 5), ((150, 100, 210), 3), ((120, 220, 120), 5), ((250, 200, 90), 3), ((230, 130, 200), 4)]
+    for row, y0 in enumerate((y + 3, y + 14)):
+        x = 4
+        for (c, h) in (pots[:3] if row == 0 else pots[3:]):
+            top = y0 + 8 - h
+            a.rect(x + 1, top - 1, 3, 1, O); a.rect(x, top, 5, h, glass); a.rect(x, y0 + 5, 5, 3, c)
+            x += 6
+    a.rect(4, y + 25, 5, 8, (250, 244, 220)); a.rect(5, y + 27, 3, 1, S); a.rect(5, y + 29, 3, 1, S)   # a scroll
+    a.ellipse((12, y + 26, 20, y + 33), (230, 226, 210)); a.rect(14, y + 29, 1, 1, O); a.rect(17, y + 29, 1, 1, O)   # a skull
+    a.rect(3, yb - 1, 3, 2, O); a.rect(18, yb - 1, 3, 2, O)
+@shape('WINGBACK CHAIR', 'WINGBACK CHAIR', 'CHAIR', 1, 1, 'FURN', up=6, flags=FLAG_SHADOW, seat=(SEAT_SIT, 18, 12))
+def _(a):
+    yb = a.h - 1
+    a.rrect((2, yb - 29, 21, yb - 12), 6, B, O)
+    a.rrect((6, yb - 24, 17, yb - 13), 4, L)
+    for (x, y) in ((9, yb - 21), (14, yb - 18)): a.px(x, y, WZ_STAR)
+    a.box(1, yb - 16, 22, 14); a.rect(3, yb - 15, 18, 3, L); a.rect(3, yb - 10, 18, 1, S)
+    a.rrect((0, yb - 19, 5, yb - 4), 2, L, O); a.rrect((18, yb - 19, 23, yb - 4), 2, B, O)
+    a.rect(2, yb - 3, 3, 4, O); a.rect(19, yb - 3, 3, 4, O)
+@shape('SPELLBOOK STAND', 'SPELLBOOK STAND', 'ORNAMENT', 1, 1, 'FURN', up=12, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; pg = (250, 244, 224)
+    a.box(10, yb - 18, 4, 17); a.rect(11, yb - 17, 1, 15, L)
+    a.ellipse((5, yb - 3, 18, yb + 1), O); a.ellipse((6, yb - 2, 17, yb), B)
+    a.poly([(2, yb - 25), (11, yb - 22), (11, yb - 17), (2, yb - 20)], O); a.poly([(3, yb - 24), (11, yb - 21), (11, yb - 18), (3, yb - 21)], pg)
+    a.poly([(21, yb - 25), (12, yb - 22), (12, yb - 17), (21, yb - 20)], O); a.poly([(20, yb - 24), (12, yb - 21), (12, yb - 18), (20, yb - 21)], pg)
+    for (x, y) in ((5, yb - 22), (7, yb - 21), (15, yb - 21), (17, yb - 22)): a.px(x, y, WZ_VIOLET)
+    for (x, y) in ((9, yb - 29), (13, yb - 31), (11, yb - 26)): a.px(x, y, WZ_GLOW_L)   # sparks above the page
+    a.px(11, yb - 28, WZ_GLOW)
+@shape('SCRYING ORB', 'SCRYING ORB', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3
+    a.poly([(6, yb), (17, yb), (15, yb - 4), (8, yb - 4)], O); a.poly([(7, yb - 1), (16, yb - 1), (14, yb - 3), (9, yb - 3)], B)
+    a.ellipse((4, yb - 17, 19, yb - 3), O); a.ellipse((5, yb - 16, 18, yb - 4), WZ_VIOLET)
+    a.ellipse((7, yb - 13, 13, yb - 8), WZ_VIOLET_L); a.px(8, yb - 14, (255, 255, 255)); a.px(15, yb - 8, WZ_STAR)
+    a.px(11, yb - 10, WZ_STAR)
+@shape('CANDLES', 'CANDLES', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3; wax = (250, 244, 224)
+    for (x, h) in ((4, 9), (10, 14), (16, 6)):
+        a.rect(x, yb - h, 4, h + 1, O); a.rect(x + 1, yb - h + 1, 2, h, wax)
+        a.rect(x + 1, yb - h - 3, 2, 3, WZ_GLOW); a.px(x + 1, yb - h - 4, WZ_GLOW_L); a.px(x + 2, yb - h - 2, WZ_GLOW_L)
+        a.rect(x - 1, yb - 1, 6, 2, wax); a.rect(x - 1, yb + 1, 6, 1, O)
+@shape('TELESCOPE', 'TELESCOPE', 'ORNAMENT', 1, 1, 'FURN', up=24, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    for (x0, x1) in ((6, 3), (17, 20), (12, 12)):
+        a.line([(x0, yb - 20), (x1, yb)], O); a.line([(x0 + 1, yb - 20), (x1 + 1, yb)], B)
+    a.poly([(3, yb - 21), (20, yb - 35), (23, yb - 31), (6, yb - 17)], O)
+    a.poly([(5, yb - 21), (19, yb - 33), (21, yb - 31), (7, yb - 19)], B); a.line([(6, yb - 21), (19, yb - 32)], L)
+    a.line([(11, yb - 27), (13, yb - 24)], WZ_STAR_D)
+    a.ellipse((18, yb - 36, 24, yb - 29), O); a.ellipse((19, yb - 35, 23, yb - 31), WZ_VIOLET_L)
+    a.ellipse((9, yb - 22, 14, yb - 17), O); a.ellipse((10, yb - 21, 13, yb - 18), S)
+@shape('ASTRAL RUG', 'ASTRAL RUG', 'MAT', 2, 2, 'MAT')
+def _(a):
+    a.ellipse((2, 5, a.w - 3, a.h - 4), O); a.ellipse((3, 6, a.w - 4, a.h - 5), B)
+    a.ellipse((6, 9, a.w - 7, a.h - 8), None, WZ_STAR_D)
+    cx, cy = a.w // 2, a.h // 2
+    a.poly(star(cx, cy, 15, 6), WZ_STAR, WZ_STAR_D)
+    for (x, y) in ((8, 13), (40, 14), (9, 36), (38, 35)): a.px(x, y, WZ_GLOW_L)
+@shape('ALCHEMY TABLE', 'ALCHEMY TABLE', 'DESK', 2, 1, 'FURN', up=8, lift=19, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 1; w = a.w - 2; x = 1; t = yb - 24
+    a.box(x, t, w, 10, L); a.rect(x + 1, t + 1, w - 2, 1, H)
+    a.box(x, t + 9, w, 6, B)
+    for lx in (x, x + w - 4): a.box(lx, t + 14, 4, yb - t - 13, S)
+    a.rect(x + 6, t + 10, 3, 3, WZ_VIOLET); a.rect(x + 12, t + 10, 3, 3, WZ_BREW); a.rect(x + 18, t + 10, 3, 3, WZ_STAR)   # bottles in the apron
+    a.rect(x + 4, t + 14, w - 8, 1, S)
+@shape('STAR MOBILE', 'STAR MOBILE', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    a.rect(1, 6, 22, 2, S); a.px(0, 6, S); a.px(23, 6, S)
+    for (x, y, r, c) in ((5, 22, 4, WZ_STAR), (12, 28, 5, WZ_STAR), (19, 20, 3, WZ_VIOLET_L)):
+        a.line([(x, 8), (x, y - r)], O); a.poly(star(x, y, r, r // 2 + 1), c, WZ_STAR_D)
+    a.px(12, 36, WZ_GLOW_L)
+@shape('BOOK STACK', 'BOOK STACK', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3
+    for (y, w, x, c) in ((yb - 4, 18, 3, B), (yb - 8, 15, 5, L), (yb - 12, 13, 4, S)):
+        a.box(x, y, w, 5, c); a.rect(x + 1, y + 2, w - 2, 1, WZ_STAR_D)
+    a.px(9, yb - 14, WZ_GLOW_L); a.px(8, yb - 16, WZ_STAR)
+
+# ---------------------------------------------------------------- the NEON ALLEY (fork)
+# A rainy neon back-street in a far-future city (2026-12-29): wet asphalt, paper lanterns,
+# a noodle counter, glowing signs. This fork's own art, nothing traced or copied from a
+# film, game or comic; the glyphs on the signs are made-up strokes, not real writing.
+NX_PINK, NX_PINK_L = (255, 70, 170), (255, 170, 220)
+NX_CYAN, NX_CYAN_L = (50, 230, 255), (190, 250, 255)
+NX_VIO = (140, 90, 255)
+NX_AMBER, NX_AMBER_L = (255, 170, 50), (255, 224, 140)
+NX_DARK, NX_DARK2 = (22, 20, 40), (40, 36, 70)
+NX_RAIN = (110, 130, 200)
+
+def glyph(a, x, y, k, c):
+    """a made-up sign glyph in a 6 x 9 box: a few bold strokes"""
+    if k == 0:
+        a.line([(x, y + 2), (x + 5, y + 2)], c); a.line([(x + 2, y), (x + 2, y + 8)], c); a.line([(x + 5, y + 2), (x + 3, y + 8)], c)
+    elif k == 1:
+        a.line([(x, y), (x + 5, y)], c); a.line([(x + 5, y), (x + 3, y + 4)], c); a.line([(x, y + 4), (x + 5, y + 8)], c)
+    elif k == 2:
+        a.line([(x + 1, y), (x + 1, y + 8)], c); a.line([(x + 1, y + 4), (x + 5, y + 1)], c); a.line([(x + 1, y + 5), (x + 5, y + 8)], c)
+    elif k == 3:
+        a.line([(x, y + 1), (x + 5, y + 1)], c); a.line([(x, y + 7), (x + 5, y + 7)], c); a.line([(x + 2, y + 1), (x + 2, y + 7)], c); a.line([(x + 5, y + 1), (x + 5, y + 7)], c)
+    else:
+        a.line([(x + 3, y), (x + 3, y + 8)], c); a.line([(x, y + 3), (x + 5, y + 3)], c); a.line([(x + 1, y + 8), (x + 5, y + 6)], c)
+
+@paper('CITY WALL', 'CITY WALL')
+def _(a):
+    a.rect(0, 0, 24, 24, B)
+    for y in (0, 12): a.rect(0, y + 11, 24, 1, S)
+    for x in (0, 12): a.rect(x, 0, 1, 24, S)
+    for (x, y, c) in ((3, 3, NX_CYAN), (16, 16, NX_AMBER)): a.rect(x, y, 2, 2, c)
+    a.px(15, 5, NX_PINK)
+@trim('GRID TRIM', 'GRID TRIM')
+def _(a):
+    a.rect(0, 0, 24, 1, O); a.rect(0, 1, 24, 18, B); a.rect(0, 1, 24, 2, L)
+    for x in (0, 8, 16): a.rect(x, 3, 1, 16, S)
+    a.rect(0, 14, 24, 1, S)
+    a.rect(0, 16, 24, 1, NX_PINK); a.rect(0, 15, 24, 1, NX_PINK_L)
+    a.rect(0, 19, 24, 4, O); a.rect(0, 19, 24, 1, S)
+@ground('WET STREET', 'WET STREET')
+def _(a):
+    a.rect(0, 0, 48, 48, B)
+    for (x, y) in ((5, 7), (33, 9), (12, 38), (40, 40)): a.rect(x, y, 3, 1, S)
+    a.ellipse((20, 20, 42, 33), S); a.ellipse((22, 22, 40, 31), NX_DARK2)       # a puddle with neon in it
+    a.rect(25, 25, 5, 1, NX_PINK); a.rect(31, 27, 4, 1, NX_CYAN)
+    a.rect(0, 0, 48, 1, S); a.rect(0, 47, 48, 1, S); a.rect(0, 24, 48, 1, S) if False else None
+@shape('SKYLINE WINDOW', 'SKYLINE WINDOW', 'WINDOW', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    a.rect(1, 6, 22, 33, O); a.rect(2, 7, 20, 31, B)
+    a.rect(3, 8, 18, 28, NX_DARK)
+    for (x, w, h) in ((3, 4, 18), (8, 5, 24), (14, 4, 14), (18, 3, 20)):   # towers
+        a.rect(x, 36 - h, w, h, NX_DARK2)
+        for k in range(h // 5):
+            a.px(x + 1, 36 - h + 2 + k * 5, NX_CYAN if (x + k) % 2 else NX_AMBER); a.px(x + w - 2, 36 - h + 4 + k * 5, NX_PINK)
+    a.rect(3, 8, 18, 1, NX_VIO)
+    for (x, y) in ((6, 12), (13, 16), (17, 10), (10, 20)): a.line([(x, y), (x - 1, y + 3)], NX_RAIN)
+    a.rect(11, 8, 2, 28, B); a.rect(3, 21, 18, 2, B)
+    a.rect(0, 38, 24, 4, S); a.rect(0, 38, 24, 1, L)
+@shape('NEON SIGN', 'NEON SIGN', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    a.rect(2, 8, 20, 22, O); a.rect(3, 9, 18, 20, NX_DARK)
+    a.rect(2, 8, 20, 1, NX_PINK); a.rect(2, 29, 20, 1, NX_PINK); a.rect(2, 8, 1, 22, NX_PINK); a.rect(21, 8, 1, 22, NX_PINK)
+    glyph(a, 5, 11, 0, NX_CYAN_L); glyph(a, 13, 11, 3, NX_CYAN_L)
+    glyph(a, 5, 21, 2, NX_PINK_L); glyph(a, 13, 21, 4, NX_PINK_L)
+    a.line([(12, 4), (12, 8)], O); a.line([(5, 4), (5, 8)], O); a.line([(18, 4), (18, 8)], O)
+@shape('PAPER LANTERN', 'PAPER LANTERN', 'ORNAMENT', 1, 1, 'FURN', up=24, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2
+    a.rect(11, 6, 2, yb - 9, O); a.rect(11, 6, 1, yb - 9, S)
+    a.rect(5, 4, 14, 2, O); a.rect(8, 2, 8, 2, O)
+    a.ellipse((3, 7, 20, 29), O); a.ellipse((4, 8, 19, 28), B)
+    a.ellipse((6, 10, 17, 26), L); a.rect(11, 9, 1, 18, S); a.rect(5, 18, 14, 1, S)
+    a.rect(8, 29, 8, 2, O); a.line([(12, 31), (12, 33)], NX_AMBER)
+    a.px(9, 14, NX_AMBER_L); a.px(14, 22, NX_AMBER_L)
+    a.ellipse((5, yb - 3, 18, yb + 1), O); a.ellipse((6, yb - 2, 17, yb), S)
+@shape('VENDING MACHINE', 'VENDING MACHINE', 'ORNAMENT', 1, 1, 'FURN', up=16, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; y = yb - 37
+    a.box(2, y, 20, 38); a.rect(3, y + 1, 18, 2, L)
+    a.rect(4, y + 5, 12, 22, NX_DARK); a.rect(4, y + 5, 12, 1, NX_CYAN)
+    for r in range(3):
+        for c in range(3):
+            col = (NX_PINK, NX_CYAN, NX_AMBER, NX_VIO)[(r + c * 2) % 4]
+            a.rect(5 + c * 4, y + 8 + r * 6, 3, 4, col); a.rect(5 + c * 4, y + 8 + r * 6, 3, 1, NX_CYAN_L)
+    a.rect(17, y + 6, 3, 8, S); a.rect(18, y + 8, 1, 2, NX_PINK); a.rect(18, y + 11, 1, 2, NX_CYAN)
+    a.rect(17, y + 17, 3, 8, S); a.rect(18, y + 19, 1, 3, NX_AMBER)
+    a.rect(4, y + 30, 16, 5, O); a.rect(5, y + 31, 14, 3, NX_DARK2)
+    a.rect(3, yb - 1, 3, 2, O); a.rect(18, yb - 1, 3, 2, O)
+@shape('NOODLE STOOL', 'NOODLE STOOL', 'CHAIR', 1, 1, 'FURN', up=6, flags=FLAG_SHADOW, seat=(SEAT_SIT, 17, 12))
+def _(a):
+    yb = a.h - 1
+    a.ellipse((3, yb - 17, 20, yb - 9), O); a.ellipse((4, yb - 16, 19, yb - 10), B); a.ellipse((6, yb - 15, 13, yb - 12), L)
+    a.rect(11, yb - 10, 2, 8, O); a.rect(11, yb - 10, 1, 8, S)
+    a.line([(11, yb - 3), (5, yb)], O); a.line([(12, yb - 3), (18, yb)], O)
+    a.rect(6, yb - 6, 12, 1, S)
+@shape('NOODLE COUNTER', 'NOODLE COUNTER', 'DESK', 2, 1, 'FURN', up=8, lift=19, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 1; w = a.w - 2; x = 1; t = yb - 24
+    a.box(x, t, w, 10, L); a.rect(x + 1, t + 1, w - 2, 1, H)
+    a.box(x, t + 9, w, 6, B)
+    for lx in (x, x + w - 4): a.box(lx, t + 14, 4, yb - t - 13, S)
+    a.rect(x + 5, t + 11, w - 10, 2, NX_PINK); a.rect(x + 5, t + 10, w - 10, 1, NX_PINK_L)    # a neon strip under the lip
+    a.rect(x + 4, t + 14, w - 8, 1, S)
+@shape('NOODLE BOWL', 'NOODLE BOWL', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3; wh = (250, 246, 236)
+    a.poly([(3, yb - 9), (20, yb - 9), (17, yb), (6, yb)], O); a.poly([(4, yb - 8), (19, yb - 8), (16, yb - 1), (7, yb - 1)], B)
+    a.rect(5, yb - 6, 14, 1, NX_PINK)
+    a.ellipse((4, yb - 12, 19, yb - 7), O); a.ellipse((5, yb - 11, 18, yb - 8), (240, 190, 90))
+    a.line([(7, yb - 10), (16, yb - 9)], (250, 226, 150)); a.px(10, yb - 10, (120, 200, 90)); a.px(14, yb - 10, (210, 70, 70))
+    a.line([(15, yb - 17), (19, yb - 10)], wh); a.line([(17, yb - 17), (21, yb - 10)], wh)   # chopsticks
+    for (x, y) in ((8, yb - 15), (11, yb - 18)): a.px(x, y, NX_CYAN_L)
+@shape('HOLO PROJECTOR', 'HOLO PROJECTOR', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3
+    a.ellipse((5, yb - 3, 18, yb), O); a.ellipse((6, yb - 2, 17, yb - 1), B); a.rect(8, yb - 3, 8, 1, NX_CYAN)
+    a.poly([(8, yb - 4), (15, yb - 4), (19, yb - 18), (4, yb - 18)], None, NX_CYAN)
+    a.ellipse((8, yb - 17, 15, yb - 11), NX_CYAN); a.poly([(8, yb - 15), (9, yb - 19), (11, yb - 16)], NX_CYAN)
+    a.poly([(15, yb - 15), (14, yb - 19), (12, yb - 16)], NX_CYAN)   # a cat's ears
+    a.rect(9, yb - 15, 1, 1, NX_CYAN_L); a.rect(13, yb - 15, 1, 1, NX_CYAN_L)
+    for y in range(yb - 17, yb - 4, 3): a.px(6, y, NX_CYAN_L); a.px(17, y, NX_CYAN_L)
+@shape('SERVER RACK', 'SERVER RACK', 'ORNAMENT', 1, 1, 'FURN', up=14, flags=FLAG_SHADOW)
+def _(a):
+    yb = a.h - 2; y = yb - 33
+    a.box(3, y, 18, 34); a.rect(4, y + 1, 16, 1, L)
+    for k in range(5):
+        yy = y + 4 + k * 6
+        a.rect(5, yy, 14, 4, NX_DARK); a.rect(5, yy, 14, 1, NX_DARK2)
+        for j in range(3): a.px(6 + j * 2, yy + 2, (NX_CYAN, NX_PINK, NX_AMBER, NX_CYAN, NX_VIO)[(k + j) % 5])
+        a.rect(14, yy + 2, 4, 1, S)
+    a.rect(4, yb - 1, 3, 2, O); a.rect(17, yb - 1, 3, 2, O)
+@shape('NEON RUG', 'NEON RUG', 'MAT', 2, 2, 'MAT')
+def _(a):
+    a.rrect((3, 6, a.w - 4, a.h - 5), 4, B, O)
+    a.rrect((6, 9, a.w - 7, a.h - 8), 2, None, NX_PINK)
+    a.rrect((9, 12, a.w - 10, a.h - 11), 1, None, NX_CYAN)
+    cx, cy = a.w // 2, a.h // 2
+    a.poly([(cx, cy - 7), (cx + 9, cy), (cx, cy + 7), (cx - 9, cy)], S, NX_VIO)
+    a.rect(cx - 1, cy - 1, 3, 3, NX_AMBER_L)
+@shape('AD SCREEN', 'AD SCREEN', 'WALLART', 1, 1, 'WALL', size=(24, WALL_H))
+def _(a):
+    a.rect(1, 9, 22, 26, O); a.rect(2, 10, 20, 24, S)
+    a.rect(3, 11, 18, 22, NX_DARK)
+    a.rect(3, 11, 18, 5, NX_PINK); a.rect(3, 16, 18, 1, NX_PINK_L)
+    for k in range(3): a.rect(5, 19 + k * 4, 6 + (k * 5) % 7, 2, NX_CYAN)
+    a.ellipse((14, 19, 20, 29), NX_VIO); a.px(16, 22, NX_CYAN_L)
+    a.rect(10, 35, 4, 3, S)
+@shape('SCOUT DRONE', 'SCOUT DRONE', 'ORNAMENT', 1, 1, 'SMALL')
+def _(a):
+    yb = a.h - 3
+    a.rect(3, yb - 9, 5, 1, O); a.rect(16, yb - 9, 5, 1, O); a.rect(5, yb - 10, 1, 1, O); a.rect(18, yb - 10, 1, 1, O)
+    a.line([(6, yb - 8), (9, yb - 6)], O); a.line([(18, yb - 8), (15, yb - 6)], O)
+    a.ellipse((7, yb - 8, 17, yb - 1), O); a.ellipse((8, yb - 7, 16, yb - 2), B); a.rect(9, yb - 6, 6, 1, L)
+    a.ellipse((10, yb - 5, 14, yb - 2), NX_CYAN); a.px(11, yb - 4, NX_CYAN_L)
+    a.px(9, yb, NX_PINK); a.px(15, yb, NX_PINK)
+
+LATE_GROUPS = {
+    # the wizard's den (fork, 2026-12-28)
+    'wizard': [('STARRY WALL', 'NAVY'), ('RUNE TRIM', 'WALNUT'), ('SPELL FLOOR', 'WALNUT'), ('STAR WINDOW', 'WALNUT'),
+               ('WITCH CAULDRON', 'IRON'), ('ALCHEMY SHELF', 'WALNUT'), ('WINGBACK CHAIR', 'PURPLE'), ('SPELLBOOK STAND', 'WALNUT'),
+               ('SCRYING ORB', 'WALNUT'), ('CANDLES', 'CREAM'), ('TELESCOPE', 'COPPER'), ('ASTRAL RUG', 'NAVY'),
+               ('ALCHEMY TABLE', 'WALNUT'), ('STAR MOBILE', 'GOLD'), ('BOOK STACK', 'MAROON')],
+    # the neon alley (fork, 2026-12-29)
+    'neon': [('CITY WALL', 'BASALT'), ('GRID TRIM', 'IRON'), ('WET STREET', 'BASALT'), ('SKYLINE WINDOW', 'IRON'),
+             ('NEON SIGN', 'IRON'), ('PAPER LANTERN', 'RED'), ('VENDING MACHINE', 'STEEL'), ('NOODLE STOOL', 'RED'),
+             ('NOODLE COUNTER', 'STEEL'), ('NOODLE BOWL', 'WHITE'), ('HOLO PROJECTOR', 'IRON'), ('SERVER RACK', 'IRON'),
+             ('NEON RUG', 'BASALT'), ('AD SCREEN', 'IRON'), ('SCOUT DRONE', 'STEEL')],
+}
+for g_, items_ in LATE_GROUPS.items():
+    GROUP_IDX[g_] = [add(sk, c) for sk, c in items_]
+
+# ---------------------------------------------------------------- composed backdrops (fork, 2026-12-29)
+# The themed sets' wallpaper and floor were one small tile repeated on a grid, and it showed:
+# a polka-dot room. The renderer tiles any size (room.cpp / tileShape wraps at the picture's own
+# width and height), so these are drawn as WHOLE walls and floors, the full width of the room
+# (233 px) and the wall's (47) or the floor's (163) height: a design with a middle and a
+# rhythm, not a pattern. They are drawn in canvas coordinates and rolled by ROOM_X0, because the
+# tile's column 0 sits at canvas x = ROOM_X0. This fork's own art; the layout ideas (courses of
+# boards and blocks, a framed centre, a recessed colonnade) are the ordinary ones of the genre.
+import random
+from PIL import ImageChops
+
+CANVAS_W, WALL_ROWS, FLOOR_ROWS, ROOM_X0_ART = 233, 47, 163, 8
+BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+
+class RGBArt:
+    """a canvas in true colour with Art's drawing calls; reduce() turns it into an Art: ten fixed
+    colours (the shape's limit) plus the entry colour's own ramp, which costs nothing"""
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+        self.im = Image.new('RGB', (w, h), (255, 0, 255))
+        self.d = ImageDraw.Draw(self.im)
+    def col(self, v): return tuple(v)
+    def rect(self, x, y, w, h, v):
+        if w > 0 and h > 0: self.d.rectangle((x, y, x + w - 1, y + h - 1), fill=tuple(v))
+    def px(self, x, y, v):
+        if 0 <= x < self.w and 0 <= y < self.h: self.d.point((x, y), fill=tuple(v))
+    def ellipse(self, box, v, outline=None):
+        self.d.ellipse(box, fill=None if v is None else tuple(v), outline=None if outline is None else tuple(outline))
+    def poly(self, pts, v, outline=None):
+        self.d.polygon(pts, fill=None if v is None else tuple(v), outline=None if outline is None else tuple(outline))
+    def line(self, pts, v): self.d.line(pts, fill=tuple(v))
+
+def reduce_palette(im, ramp_cols, limit=10, near=26):
+    """(palette of fixed colours, ramp slots used) from an RGB image: colours close to one of the
+    ramp's five are the ramp's; the rest are merged, least-seen and closest first, down to `limit`"""
+    from collections import Counter
+    cnt = Counter(im.getdata())
+    def d2(p, q): return sum((p[i] - q[i]) ** 2 for i in range(3))
+    free = {}
+    for c in list(cnt):
+        k = min(range(5), key=lambda i: d2(c, ramp_cols[i]))
+        if d2(c, ramp_cols[k]) <= near * near: free[c] = k
+    groups = {c: [c, n] for c, n in cnt.items() if c not in free}   # colour -> [centroid, count]
+    cents = [[tuple(float(v) for v in c), n, [c]] for c, (_, n) in groups.items()]
+    while len(cents) > limit:
+        best = None
+        for i in range(len(cents)):
+            for j in range(i + 1, len(cents)):
+                (ci, ni, _), (cj, nj, _) = cents[i], cents[j]
+                cost = ni * nj / (ni + nj) * d2(ci, cj)
+                if best is None or cost < best[0]: best = (cost, i, j)
+        _, i, j = best
+        (ci, ni, mi), (cj, nj, mj) = cents[i], cents[j]
+        n = ni + nj
+        cents[i] = [tuple((ci[k] * ni + cj[k] * nj) / n for k in range(3)), n, mi + mj]
+        del cents[j]
+    return cents, free
+
+def redraw(key, size, fn):
+    """replace a shape's picture with a composed one (the piece, its colour and its number stay)"""
+    sh = SHAPES[SK[key]]
+    c = RGBArt(*size)
+    fn(c)
+    c.im = ImageChops.offset(c.im, -ROOM_X0_ART, 0)
+    ci = next(ci for (si, ci) in CATALOGUE if si == SK[key])
+    ramp_cols = ramp(COLOURS[ci][1])
+    cents, free = reduce_palette(c.im, ramp_cols)
+    a = Art(*size)
+    where = {}
+    for slot, (cen, n, members) in enumerate(cents):
+        rgb = tuple(int(round(v)) for v in cen)
+        idx = a.c(rgb)
+        for m in members: where[m] = idx
+    for m, k in free.items(): where[m] = 1 + k
+    px = c.im.load(); out = a.im.load()
+    for y in range(size[1]):
+        for x in range(size[0]): out[x, y] = where[px[x, y]]
+    sh['art'] = a
+
+def gradient(a, y0, y1, cols, x0=0, x1=None):
+    """a vertical blend through cols, ordered-dithered (so it stays pixel art)"""
+    x1 = a.w if x1 is None else x1
+    n = len(cols) - 1
+    for y in range(y0, y1):
+        t = (y - y0) / max(1, y1 - y0 - 1) * n
+        i = min(int(t), n - 1); f = t - i
+        for x in range(x0, x1):
+            a.px(x, y, cols[i + 1] if BAYER[y % 4][x % 4] / 16.0 < f else cols[i])
+
+def shade(c, k):
+    return tuple(max(0, min(255, int(v * k))) for v in c)
+
+def courses(a, y0, y1, hmin, hmax, wmin, wmax, tones, seam, hi, rnd, stagger=True, grain=None, x0=0, x1=None):
+    """rows (courses) of boards or blocks of uneven length: each a tone of its own, a seam below and
+    at its end, a light edge on top. Returns the rects drawn."""
+    x1 = a.w if x1 is None else x1
+    rects = []
+    y = y0
+    while y < y1:
+        h = min(rnd.randint(hmin, hmax), y1 - y)
+        x = x0 - (rnd.randint(0, wmax) if stagger else 0)
+        while x < x1:
+            w = rnd.randint(wmin, wmax)
+            c = rnd.choice(tones)
+            xa, xb = max(x, x0), min(x + w, x1)
+            if xb > xa:
+                a.rect(xa, y, xb - xa, h, c)
+                a.rect(xa, y, xb - xa, 1, hi)
+                if h > 3: a.rect(xa, y + h - 1, xb - xa, 1, seam)
+                if x >= x0: a.rect(x, y, 1, h, seam)
+                if grain:
+                    for _ in range(max(1, (xb - xa) // 14)):
+                        gx = rnd.randint(xa + 1, max(xa + 1, xb - 5)); gy = rnd.randint(y + 2, max(y + 2, y + h - 3))
+                        a.rect(gx, gy, rnd.randint(2, 4), 1, grain)
+                rects.append((xa, y, xb - xa, h))
+            x += w
+        y += h
+    return rects
+
+def cells(w, h, sp, seed, jit=0.75):
+    """a cracked-paving map: ids[y][x] of the nearest of a jittered grid of seeds"""
+    r = random.Random(seed)
+    seeds = {}
+    for j in range(-1, h // sp + 2):
+        for i in range(-1, w // sp + 2):
+            seeds[(i, j)] = (i * sp + sp * (0.5 + (r.random() - 0.5) * jit), j * sp + sp * (0.5 + (r.random() - 0.5) * jit))
+    ids = [[None] * w for _ in range(h)]
+    for y in range(h):
+        for x in range(w):
+            gi, gj = x // sp, y // sp
+            best, bd = None, 1e9
+            for dj in (-1, 0, 1):
+                for di in (-1, 0, 1):
+                    k = (gi + di, gj + dj)
+                    sx, sy = seeds[k]
+                    d = (sx - x) ** 2 + (sy - y) ** 2
+                    if d < bd: best, bd = k, d
+            ids[y][x] = best
+    return ids
+
+def paving(a, y0, ids, tones, grout, hi, rnd, lo=None):
+    """fill a cells() map: a tone a cell, grout between, a light edge on the top and left of each"""
+    tone = {}
+    h, w = len(ids), len(ids[0])
+    for y in range(h):
+        for x in range(w):
+            k = ids[y][x]
+            if k not in tone: tone[k] = rnd.choice(tones)
+            e = x + 1 < w and ids[y][x + 1] != k
+            s = y + 1 < h and ids[y + 1][x] != k
+            if e or s: c = grout
+            elif (x > 0 and ids[y][x - 1] != k) or (y > 0 and ids[y - 1][x] != k): c = hi
+            else: c = tone[k]
+            a.px(x, y0 + y, c)
+
+def sparkle(a, n, y0, y1, cols, rnd, x0=0, x1=None):
+    x1 = a.w if x1 is None else x1
+    for _ in range(n):
+        a.px(rnd.randint(x0, x1 - 1), rnd.randint(y0, y1 - 1), rnd.choice(cols))
+
+def ring(a, cx, cy, rx, ry, col, width=1):
+    a.d.ellipse((cx - rx, cy - ry, cx + rx, cy + ry), outline=a.col(col), width=width)
+
+def ring_pts(cx, cy, rx, ry, n, off=0.0):
+    return [(cx + rx * math.cos(off + 2 * math.pi * k / n), cy + ry * math.sin(off + 2 * math.pi * k / n)) for k in range(n)]
+
+# ---- the wizard's den
+def wz_wall(a):
+    r = random.Random(11)
+    gradient(a, 0, 47, [(18, 20, 50), (32, 32, 76), (48, 44, 98)])
+    gold, pale, dim = (250, 226, 130), (214, 208, 255), (126, 128, 200)
+    for _ in range(40):
+        x, y = r.randint(0, 232), r.randint(2, 40)
+        a.px(x, y, r.choice((gold, pale, dim, dim)))
+    for (x, y) in ((24, 16), (95, 8), (204, 34), (150, 30)):    # a few bigger ones
+        a.px(x, y, gold); a.px(x - 1, y, dim); a.px(x + 1, y, dim); a.px(x, y - 1, dim); a.px(x, y + 1, dim)
+    for pts in (((30, 30), (44, 22), (58, 27), (70, 14), (84, 20)), ((150, 12), (164, 20), (172, 10), (188, 18), (198, 11))):   # two constellations
+        for p, q in zip(pts, pts[1:]): a.line([p, q], dim)
+        for p in pts:
+            a.px(p[0], p[1], gold); a.px(p[0] + 1, p[1], pale)
+    cx, cy = 118, 22   # the moon, over the middle of the room
+    for y in range(cy - 10, cy + 11):
+        for x in range(cx - 10, cx + 11):
+            if (x - cx) ** 2 + (y - cy) ** 2 <= 100 and (x - cx - 5) ** 2 + (y - cy + 2) ** 2 > 74:
+                a.px(x, y, (255, 240, 176) if (x + y) % 5 else (232, 214, 150))
+    a.rect(0, 43, 233, 4, (70, 46, 42)); a.rect(0, 43, 233, 1, (118, 82, 62)); a.rect(0, 46, 233, 1, (40, 26, 28))   # a dado rail
+
+def wz_floor(a):
+    """old oak boards: wide, worn, no design"""
+    r = random.Random(23)
+    tones = [(150, 112, 70), (140, 104, 64), (158, 120, 76), (132, 98, 60), (146, 108, 68)]
+    seam, hi, grain, dark = (56, 38, 28), (176, 140, 92), (112, 80, 50), (96, 68, 44)
+    rects = courses(a, 0, 163, 13, 13, 70, 130, tones, seam, hi, r, grain=grain)
+    for (x, y, w, h) in rects:
+        for _ in range(w // 9 if w > 12 else 0):                 # long grain lines
+            gx = r.randint(x + 2, max(x + 2, x + w - 8)); gy = r.randint(y + 2, y + h - 3)
+            a.rect(gx, gy, r.randint(5, 16), 1, grain if r.random() < 0.7 else (166, 128, 82))
+        if r.random() < 0.35:                                    # a knot
+            kx, ky = r.randint(x + 8, max(x + 9, x + w - 12)), y + r.randint(4, max(4, h - 5))
+            a.ellipse((kx - 3, ky - 2, kx + 3, ky + 2), dark); a.ellipse((kx - 1, ky - 1, kx + 1, ky + 1), seam)
+            a.line([(kx - 6, ky), (kx - 3, ky)], grain); a.line([(kx + 3, ky), (kx + 6, ky)], grain)
+        for nx_ in (x + 3, x + w - 4):                           # nail heads at the ends
+            if nx_ > 3 and r.random() < 0.8: a.px(nx_, y + 3, seam); a.px(nx_, y + h - 4, seam)
+    for _ in range(14):                                          # old stains and scuffs
+        sx, sy = r.randint(0, 220), r.randint(0, 155)
+        a.ellipse((sx, sy, sx + r.randint(8, 22), sy + r.randint(3, 6)), (122, 90, 56))
+    for _ in range(9):                                           # hairline cracks along the grain
+        cx, cy = r.randint(5, 215), r.randint(0, 158)
+        a.line([(cx, cy), (cx + r.randint(8, 22), cy + r.randint(-1, 1))], seam)
+    for y in range(40, 130):                                     # the middle of the room is worn paler
+        for x in range(60, 180):
+            if r.random() < max(0.0, 0.07 - abs(y - 85) / 900.0 - abs(x - 120) / 900.0): a.px(x, y, (170, 132, 86))
+
+# ---- the neon alley
+def nx_wall(a):
+    """riveted dark teal plating, conduits and wall screens"""
+    r = random.Random(31)
+    plate, plate2, seam, grime = (30, 46, 46), (36, 54, 54), (12, 20, 22), (22, 34, 36)
+    teal, teal_d, pink, amber = (60, 230, 170), (24, 110, 92), (255, 60, 150), (255, 150, 50)
+    gradient(a, 0, 47, [(24, 38, 40), plate, plate2])
+    for x in (-10, 52, 118, 176): a.rect(x, 0, 1, 47, seam); a.rect(x + 1, 0, 1, 47, (46, 70, 70))   # panel joints
+    a.rect(0, 22, 233, 1, seam); a.rect(0, 23, 233, 1, (46, 70, 70))
+    for x in (-10, 52, 118, 176):
+        for y in (3, 19, 26, 40): a.px(x + 4, y, (74, 100, 100)); a.px(x - 3, y, (74, 100, 100))
+    for _ in range(120): a.px(r.randint(0, 232), r.randint(0, 42), grime if r.random() < 0.7 else (70, 42, 34))   # grime and rust
+    for _ in range(9):
+        x, y = r.randint(0, 232), r.choice((0, 23)); n = r.randint(6, 18)
+        for k in range(n): a.px(x, y + k, grime)
+    def screen(x, y, w, h, c, lines):
+        a.rect(x - 1, y - 1, w + 2, h + 2, seam); a.rect(x, y, w, h, (10, 22, 24))
+        for k in range(lines):
+            lw = r.randint(w // 3, w - 4); a.rect(x + 2, y + 2 + k * 3, lw, 1, c if k % 3 else shade(c, 0.55))
+        a.rect(x, y, w, 1, shade(c, 0.6)); a.rect(x + w - 4, y + h - 4, 2, 2, pink if c == teal else teal)
+    screen(14, 8, 30, 20, teal, 5); screen(78, 12, 24, 16, (80, 190, 255), 4)
+    screen(138, 6, 34, 22, teal, 6); screen(196, 12, 26, 15, pink, 4)
+    pipe, pipe_l = (58, 82, 82), (110, 140, 140)
+    a.rect(0, 31, 233, 3, pipe); a.rect(0, 31, 233, 1, pipe_l); a.rect(0, 33, 233, 1, seam)       # a conduit
+    for x in (24, 68, 124, 188): a.rect(x, 30, 3, 5, seam); a.px(x + 1, 30, pipe_l)
+    a.rect(0, 34, 233, 1, teal_d)
+    for x in (56, 160): a.rect(x, 0, 4, 31, pipe); a.rect(x, 0, 1, 31, pipe_l); a.rect(x + 3, 0, 1, 31, seam)   # drops
+    for x in (104, 210): a.rect(x, 36, 14, 5, seam); [a.rect(x + 1 + k * 3, 37, 2, 3, (22, 34, 36)) for k in range(4)]   # vents
+    a.rect(84, 36, 14, 4, (60, 20, 40)); a.rect(85, 37, 12, 2, pink)                               # a pink strip sign
+    a.rect(38, 37, 3, 3, amber)
+    a.rect(0, 43, 233, 4, (16, 26, 28)); a.rect(0, 43, 233, 1, (52, 78, 78))
+
+def nx_floor(a):
+    """dark deck plates with glowing circuit traces"""
+    r = random.Random(37)
+    tones = [(28, 40, 42), (32, 46, 48), (25, 36, 38), (30, 43, 44)]
+    seam, hi = (10, 18, 20), (52, 76, 76)
+    courses(a, 0, 163, 40, 41, 58, 58, tones, seam, hi, r, stagger=False)
+    for y in range(0, 163, 41):                                  # bolts at every plate corner
+        for x in range(2, 233, 58):
+            for (dx, dy) in ((0, 3), (3, 3), (0, 36), (3, 36)): a.px(x + dx, y + dy, (70, 96, 96))
+    teal, teal_d, glow = (60, 230, 170), (22, 120, 96), (190, 255, 230)
+    dirs = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
+    nodes = []
+    for _ in range(9):                                           # traces: a few, not a web: straight runs, 45-degree turns, ending in pads
+        x, y, d = r.randint(4, 228), r.randint(4, 158), r.choice((0, 2, 4, 6))
+        for _ in range(r.randint(3, 5)):
+            n = r.randint(10, 26); dx, dy = dirs[d]
+            for k in range(n):
+                if 1 <= x < 232 and 1 <= y < 161:
+                    a.px(x, y + 1, teal_d); a.px(x, y, teal if (x + y) % 11 else teal_d)   # a few dim breaks
+                x += dx; y += dy
+            d = (d + r.choice((-1, 1))) % 8
+        nodes.append((x, y))
+    for (x, y) in nodes:
+        a.rect(x - 1, y - 1, 3, 3, teal); a.px(x, y, glow)
+    cx, cy = 116, 82                                             # a hatch in the middle
+    a.rect(cx - 30, cy - 17, 60, 34, seam); a.rect(cx - 28, cy - 15, 56, 30, (36, 52, 54))
+    a.rect(cx - 28, cy - 15, 56, 1, hi); a.rect(cx - 26, cy - 12, 52, 24, (30, 44, 46))
+    a.rect(cx - 8, cy - 3, 16, 6, seam); a.rect(cx - 7, cy - 2, 14, 4, (56, 80, 80))
+    a.rect(cx - 22, cy + 9, 44, 1, (255, 60, 150))
+    for (vx, vy) in ((24, 132), (190, 24)):                      # deck vents
+        a.rect(vx, vy, 30, 14, seam)
+        for k in range(6): a.rect(vx + 2 + k * 5, vy + 2, 3, 10, (20, 32, 34)); a.px(vx + 3 + k * 5, vy + 3, (46, 70, 70))
+
+# ---- the elven valley
+def ev_wall(a):
+    pearl, shade_, dim, silv = (228, 232, 240), (200, 208, 226), (172, 182, 208), (150, 158, 186)
+    leaf, leaf_d, glow = (150, 196, 150), (96, 140, 104), (255, 244, 190)
+    gradient(a, 0, 47, [(212, 218, 232), pearl])
+    for k in range(5):
+        px0 = 4 + k * 56                                   # a pier every 56 px, an arch between
+        a.rect(px0, 0, 8, 43, shade_); a.rect(px0, 0, 1, 43, dim); a.rect(px0 + 7, 0, 1, 43, dim); a.rect(px0 + 2, 0, 1, 43, (246, 248, 252))
+        a.rect(px0 - 1, 40, 10, 3, dim); a.rect(px0 - 1, 40, 10, 1, (246, 248, 252))
+        a.rect(px0 - 1, 0, 10, 3, dim)
+        x0, x1 = px0 + 9, px0 + 55
+        if x1 - x0 > 8:
+            a.poly(lancet(x0, x1, 4, 43), dim); a.poly(lancet(x0 + 1, x1 - 1, 5, 43), (190, 198, 220))
+            a.poly(lancet(x0 + 3, x1 - 3, 8, 43), (206, 214, 232))
+        for y in range(4, 40, 9):                           # a vine climbing each pier
+            a.px(px0 - 1 + (y // 9) % 2 * 9, y, leaf_d); a.px(px0 + (y // 9) % 2 * 7, y + 1, leaf); a.px(px0 + 3, y + 3, leaf_d)
+    for (x, y) in ((40, 20), (97, 12), (150, 24), (205, 16)): a.px(x, y, glow); a.px(x + 1, y, (250, 226, 150))
+    a.rect(0, 43, 233, 4, silv); a.rect(0, 43, 233, 1, (246, 248, 252)); a.rect(0, 46, 233, 1, dim)
+
+def ev_floor(a):
+    r = random.Random(43)
+    pearl = [(226, 230, 240), (218, 224, 236), (232, 236, 244), (222, 226, 238)]
+    seam, hi = (166, 174, 200), (246, 248, 252)
+    courses(a, 0, 163, 27, 27, 54, 54, pearl, seam, hi, r, stagger=False, x0=0)
+    cx, cy = 116, 80
+    silv, silv_d, glow = (190, 196, 214), (136, 146, 176), (250, 236, 180)
+    ring(a, cx, cy, 86, 54, silv_d, 2); ring(a, cx, cy, 82, 51, silv, 1)
+    ring(a, cx, cy, 66, 41, silv_d, 1); ring(a, cx, cy, 44, 27, silv, 1)
+    for (px, py) in ring_pts(cx, cy, 74, 46, 16, 0.2):       # little leaves between the rings
+        a.poly([(px, py - 3), (px + 3, py), (px, py + 3), (px - 3, py)], (150, 196, 150), (96, 140, 104))
+    spokes = ring_pts(cx, cy, 44, 27, 8, math.pi / 8)
+    for k in range(8): a.line([(round(spokes[k][0]), round(spokes[k][1])), (round(spokes[(k + 3) % 8][0]), round(spokes[(k + 3) % 8][1]))], silv_d)
+    a.poly([(cx, cy - 9), (cx + 14, cy), (cx, cy + 9), (cx - 14, cy)], silv, silv_d)
+    a.px(cx, cy, glow)
+
+# ---- the ashen fortress
+def as_wall(a):
+    r = random.Random(53)
+    tones = [(62, 56, 72), (70, 64, 82), (56, 50, 64), (66, 58, 70)]
+    mortar, hi = (26, 22, 32), (96, 88, 108)
+    courses(a, 0, 43, 10, 12, 22, 44, tones, mortar, hi, r, grain=(48, 42, 58))
+    glow, glow_d = (240, 110, 50), (150, 50, 30)
+    for _ in range(9):                                       # lava seeping through the mortar
+        x, y = r.randint(2, 228), r.choice((10, 21, 32)) + r.randint(-1, 1)
+        for k in range(r.randint(5, 13)): a.px(x + k, y, glow if k % 3 else (250, 180, 70)); a.px(x + k, y + 1, glow_d)
+    a.rect(0, 43, 233, 4, (30, 26, 38)); a.rect(0, 43, 233, 1, (98, 90, 112))
+    for _ in range(40):                                      # soot dimming the top
+        a.px(r.randint(0, 232), r.randint(0, 12), (22, 18, 28))
+
+def as_floor(a):
+    r = random.Random(59)
+    ids = cells(233, 163, 34, 61, 0.9)
+    tones = [(50, 46, 62), (58, 52, 70), (44, 40, 56), (54, 48, 64)]
+    paving(a, 0, ids, tones, (18, 14, 24), (84, 76, 98), r)
+    glow, glow_d, hot = (240, 110, 50), (150, 50, 30), (255, 214, 120)
+    x, y = 6, 30                                              # one deep crack of lava across the room
+    path = []
+    while x < 228:
+        path.append((x, y)); x += r.randint(5, 10); y = max(8, min(150, y + r.randint(-7, 11)))
+    for p, q in zip(path, path[1:]):
+        a.line([(p[0], p[1] + 1), (q[0], q[1] + 1)], glow_d); a.line([p, q], glow)
+        a.line([(p[0], p[1] - 1), (q[0], q[1] - 1)], hot if r.random() < 0.3 else glow)
+    for p in path[2::3]:                                      # and a branch off it
+        bx, by = p
+        for _ in range(5):
+            nx_, ny_ = bx + r.randint(2, 5), by + r.randint(2, 6); a.line([(bx, by), (nx_, ny_)], glow); bx, by = nx_, ny_
+    sparkle(a, 18, 0, 163, [(250, 150, 60), (255, 214, 120)], r)
+
+# ---- the burrow
+def bw_wall(a):
+    r = random.Random(67)
+    plaster, plaster_d, plaster_l = (226, 188, 128), (206, 164, 108), (240, 208, 150)
+    a.rect(0, 0, 233, 47, plaster)
+    for _ in range(150):                                      # trowel marks
+        x, y = r.randint(0, 229), r.randint(0, 44)
+        a.rect(x, y, r.randint(2, 5), 1, plaster_d if r.random() < 0.5 else plaster_l)
+    tim, tim_d, tim_l = (110, 72, 46), (72, 46, 32), (150, 102, 66)
+    for x in (30, 118, 202):                                  # posts, uneven, with a curved brace
+        a.rect(x, 0, 7, 43, tim); a.rect(x, 0, 1, 43, tim_l); a.rect(x + 6, 0, 1, 43, tim_d)
+        for k in range(10): a.rect(x + 7 + k, 12 + k // 2 - 0, 1, 3, tim) ; a.rect(x - 1 - k, 12 + k // 2, 1, 3, tim)
+    a.rect(0, 0, 233, 5, tim); a.rect(0, 0, 233, 1, tim_l); a.rect(0, 4, 233, 1, tim_d)   # a beam
+    a.rect(0, 43, 233, 4, tim_d); a.rect(0, 43, 233, 1, tim_l)
+    for (x, y) in ((70, 6), (160, 6)):                          # herbs hung from the beam
+        a.line([(x, y), (x, y + 8)], tim_d); a.ellipse((x - 3, y + 8, x + 3, y + 16), (90, 140, 70)); a.px(x, y + 12, (60, 100, 50))
+
+def bw_floor(a):
+    r = random.Random(71)
+    ids = cells(233, 163, 23, 73, 0.9)
+    tones = [(196, 112, 78), (176, 98, 70), (206, 126, 88), (166, 92, 66), (188, 130, 94), (150, 84, 62)]
+    paving(a, 0, ids, tones, (78, 44, 38), (228, 164, 122), r)
+    sparkle(a, 70, 0, 163, [(146, 80, 58), (216, 142, 102)], r)
+    for _ in range(26):                                       # moss creeping in along the grout
+        x, y = r.randint(2, 230), r.randint(2, 160)
+        if a.im.getpixel((x, y)) == (78, 44, 38):
+            a.px(x, y, (96, 140, 70)); a.px(x + 1, y, (72, 112, 56)); a.px(x, y - 1, (120, 168, 84))
+
+# ---- the seaside
+def sea_wall(a):
+    r = random.Random(79)
+    gradient(a, 0, 38, [(110, 190, 240), (160, 214, 246), (206, 236, 250)])
+    white, white_s = (252, 252, 255), (206, 224, 244)
+    for (cx, cy, w) in ((40, 20, 22), (120, 10, 28), (196, 24, 20), (84, 30, 14)):   # clouds: flat-bottomed puffs
+        for k, dx in enumerate(range(-w // 2, w // 2, 5)):
+            rr = 4 + (k * 7) % 3
+            a.ellipse((cx + dx - rr, cy - rr, cx + dx + rr, cy + 1), white)
+        a.rect(cx - w // 2, cy, w, 2, white_s)
+    sea0, sea1 = (70, 150, 214), (110, 180, 228)
+    gradient(a, 38, 47, [sea0, sea1])
+    a.rect(0, 38, 233, 1, (214, 238, 252))
+    a.poly([(150, 38), (170, 38), (164, 33), (156, 33)], (96, 140, 150))   # a far island
+    a.poly([(60, 36), (60, 28), (68, 36)], white); a.rect(59, 36, 10, 1, (160, 100, 70))   # a sail
+    sparkle(a, 36, 39, 47, [(220, 242, 255), (180, 220, 246)], r)
+
+def sea_floor(a):
+    r = random.Random(83)
+    sand, sand_d, sand_l, wet = (238, 216, 164), (224, 198, 142), (248, 232, 186), (210, 184, 132)
+    a.rect(0, 0, 233, 163, sand)
+    for y in range(0, 15):                                    # wet sand where the sea reaches, a foam line
+        for x in range(233):
+            edge = 12 + round(2 * math.sin(x / 11.0) + 1.5 * math.sin(x / 4.3))
+            if y < edge: a.px(x, y, wet)
+            elif y == edge: a.px(x, y, (252, 252, 255))
+    for k in range(9):                                        # long dune ripples, none the same
+        y0 = 24 + k * 16 + r.randint(-3, 3); ph = r.random() * 6; amp = r.uniform(1.0, 2.4); fr = r.uniform(18, 34)
+        x0, x1 = r.randint(0, 40), r.randint(150, 233)
+        for x in range(x0, x1):
+            y = y0 + round(amp * math.sin(x / fr * 6.283 + ph))
+            a.px(x, y, sand_d); a.px(x, y + 1, sand_l)
+    sparkle(a, 70, 16, 163, [sand_d, (206, 182, 132), sand_l], r)
+    for (x, y) in ((40, 60), (176, 52), (150, 128), (66, 134), (205, 98), (96, 96)):   # shells and starfish, scattered
+        if (x + y) % 2: a.ellipse((x - 3, y - 2, x + 3, y + 2), (252, 240, 232), (214, 160, 150)); a.px(x, y, (214, 160, 150))
+        else: a.poly(star(x, y, 4, 2), (236, 110, 80), (170, 70, 50))
+    for k in range(7):                                        # footprints wandering across
+        x, y = 30 + k * 26, 120 - k * 8 + (3 if k % 2 else 0)
+        a.ellipse((x - 2, y - 3, x + 2, y + 2), sand_d); a.px(x, y - 1, wet)
+
+# ---- the snow camp
+def sn_wall(a):
+    r = random.Random(89)
+    gradient(a, 0, 47, [(150, 190, 236), (192, 220, 246), (226, 238, 250)])
+    for x in range(233):                                       # a green and violet aurora, a ribbon across
+        yy = 12 + round(6 * math.sin(x / 26.0) + 3 * math.sin(x / 9.0))
+        for k in range(8):
+            c = (110, 226, 170) if k < 4 else ((150, 170, 240) if k < 7 else (190, 150, 240))
+            if (x + k) % 3 or k < 3: a.px(x, yy + k, c)
+    ridge, ridge_d = (206, 220, 240), (170, 190, 222)
+    for x in range(233):                                       # far mountains
+        h = 18 + round(10 * math.sin(x / 31.0) + 6 * math.sin(x / 13.0 + 1))
+        a.rect(x, 47 - h, 1, h, ridge)
+        if (x // 3) % 2: a.rect(x, 47 - h + 5, 1, 3, ridge_d)
+        a.px(x, 47 - h, (250, 252, 255))
+    sparkle(a, 26, 0, 24, [(250, 252, 255), (214, 226, 250)], r)
+    a.rect(0, 43, 233, 4, (232, 240, 250)); a.rect(0, 43, 233, 1, (250, 252, 255))
+
+def sn_floor(a):
+    r = random.Random(97)
+    snow, snow_d, snow_l, blue = (240, 246, 252), (218, 230, 246), (252, 254, 255), (196, 214, 238)
+    a.rect(0, 0, 233, 163, snow)
+    for k in range(11):                                        # wind-carved drifts: short, uneven, a shadow under a bright crest
+        y0 = 10 + k * 14 + r.randint(-5, 5); amp = r.uniform(2, 6); fr = r.uniform(18, 52); ph = r.random() * 6
+        xa = r.randint(0, 120); xb = min(233, xa + r.randint(60, 130))
+        for x in range(xa, xb):
+            fade = min(1.0, (x - xa) / 14.0, (xb - x) / 14.0)
+            y = y0 + round(fade * amp * math.sin(x / fr * 6.283 + ph) + (1 - fade) * 0)
+            a.px(x, y, snow_l); a.px(x, y + 1, snow_d)
+            if fade > 0.4: a.px(x, y + 2, snow_d if x % 2 else blue)
+    for (cx, cy, rx, ry) in ((54, 70, 24, 8), (176, 40, 20, 6), (150, 126, 26, 8)):   # patches of ice
+        a.ellipse((cx - rx, cy - ry, cx + rx, cy + ry), (176, 214, 240)); a.ellipse((cx - rx + 2, cy - ry + 1, cx + rx - 2, cy + ry - 1), (204, 230, 248))
+        a.line([(cx - rx // 2, cy + 1), (cx - 2, cy - ry + 3)], (250, 254, 255)); a.line([(cx + 2, cy + ry - 3), (cx + rx // 2, cy)], (250, 254, 255))
+    for k in range(9):                                         # a trail of boot prints
+        x, y = 20 + k * 22, 108 + round(8 * math.sin(k / 1.5))
+        a.ellipse((x - 3, y - 2, x + 3, y + 3), blue); a.ellipse((x + 6, y + 4, x + 12, y + 9), blue)
+    for (x, y) in ((100, 22), (208, 92), (28, 138)):          # half-buried rocks
+        a.ellipse((x - 6, y - 4, x + 6, y + 4), (110, 114, 134)); a.ellipse((x - 5, y - 4, x + 5, y), (150, 156, 176)); a.rect(x - 7, y + 2, 14, 2, snow_d)
+    sparkle(a, 60, 0, 163, [snow_l, (200, 224, 248), (255, 255, 255)], r)
+
+redraw('STARRY WALL', (233, 47), wz_wall); redraw('SPELL FLOOR', (233, 163), wz_floor)
+redraw('CITY WALL', (233, 47), nx_wall); redraw('WET STREET', (233, 163), nx_floor)
+redraw('ARCH WALL', (233, 47), ev_wall); redraw('MOONSTONE FLOOR', (233, 163), ev_floor)
+redraw('BLOCK WALL', (233, 47), as_wall); redraw('LAVA FLOOR', (233, 163), as_floor)
+redraw('BURROW WALL', (233, 47), bw_wall); redraw('FLAGSTONE FLOOR', (233, 163), bw_floor)
+redraw('SEA SKY', (233, 47), sea_wall); redraw('BEACH FLOOR', (233, 163), sea_floor)
+redraw('SNOW SKY', (233, 47), sn_wall); redraw('SNOW FLOOR', (233, 163), sn_floor)
+
 # ---------------------------------------------------------------- emit
 def rgb565(c):
     r, g, b = c
@@ -2265,8 +3037,9 @@ def entry_name(si, ci):
 # starter room and everything the milestones pay. Append-only: a pack's number
 # is its place here, kept forever (room.cpp, the web installer's paks.json).
 DECOR = [('CORE', 'furniture.bin'), ('SEASIDE', 'decor-seaside.bin'), ('BURROW', 'decor-burrow.bin'),
-         ('ASHEN', 'decor-ashen.bin'), ('ELVEN', 'decor-elven.bin'), ('SNOWCAMP', 'decor-snowcamp.bin')]
-DECOR_GROUP = {1: 'seaside', 2: 'burrow', 3: 'ashen', 4: 'elven', 5: 'snowcamp'}
+         ('ASHEN', 'decor-ashen.bin'), ('ELVEN', 'decor-elven.bin'), ('SNOWCAMP', 'decor-snowcamp.bin'),
+         ('WIZARD', 'decor-wizard.bin'), ('NEON', 'decor-neon.bin')]
+DECOR_GROUP = {1: 'seaside', 2: 'burrow', 3: 'ashen', 4: 'elven', 5: 'snowcamp', 6: 'wizard', 7: 'neon'}
 
 def decor_split():
     """(each entry's pack, each shape's pack). A piece belongs to the pack of the

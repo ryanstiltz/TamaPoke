@@ -242,7 +242,7 @@ bool Pet::savePlayerSnapshot() {
   ckptWr16(buf + 40, spdHi);
   ckptWr16(buf + 42, memoHi);                     // v2
   buf[44] = calmToday;                            // v3
-  buf[45] = 0;                                    // v3, reserved
+  buf[45] = bellOwed;                             // v3, was reserved (fork: COMFORT BELLs owed)
   ckptWr32(buf + 46, calmDay);                    // v3
   ckptWr16(buf + 50, quizHi);                     // v4
   ckptWr16(buf + 52, tunes);                      // v5
@@ -369,6 +369,7 @@ bool Pet::loadPlayerSnapshot() {
   if (fixed >= PLAYER_FIXED_V3) {
     calmDay = ckptRd32(buf + 46);
     calmToday = calmDay ? buf[44] : 0;
+    bellOwed = buf[45];   // fork: 0 in every record written before the bell existed
   }
   if (fixed >= PLAYER_FIXED_V4) quizHi = ckptRd16(buf + 50);
   if (fixed >= PLAYER_FIXED_V5) {
@@ -715,7 +716,11 @@ void Pet::syncClock(uint32_t nowEpoch) {
     }
     const bool onTrip = advActive(from + i * 60UL);
     if (!frozen) {
-      if (!sleeping || onTrip) growMinute();   // fork: no growing asleep, as live
+      // fork (2026-12-28): time with the board off is time away, not time lived: it does not grow
+      // the creature, the way it does not grow asleep. The one exception is a trip, which the
+      // player sent it on and which pays its own growth (tripMinute below). Needs still fall
+      // (with their floors), so the care streak and the mood still show the absence.
+      if (onTrip) growMinute();
       realAgeMin++;
     }
     if (onTrip) {   // fork: that minute it was out on a trip
@@ -994,6 +999,8 @@ void Pet::tick() {
   // NO se va sola, la dispara el usuario con el boton (final triste, lo presencia)
   if (inTotalNeglect()) {
     if (neglectTicks < RUNAWAY_TICKS) neglectTicks++;
+    // fork (2026-12-28): the moment it could leave, a held COMFORT BELL is spent and it stays
+    if (neglectTicks >= RUNAWAY_TICKS && held == IT_COMFORTBELL && !frozen && !isEgg()) ringBell();
   } else {
     neglectTicks = 0;  // un solo cuidado la salva
   }
@@ -1004,6 +1011,15 @@ void Pet::tick() {
   // autoguardado periodico: NO escribir a flash aqui (corre dentro del loop,
   // mientras se anima); solo marcar y dejar que el loop lo vuelque al atenuar
   if (++ticksSinceSave >= 5) pendingSave = true;
+}
+
+void Pet::ringBell() {
+  held = ITEM_NONE;
+  fullness = joy = energy = hygiene = BELL_RESTORE;
+  neglectTicks = 0;
+  bellSavedUntil = deadlineIn(4500);
+  pendingSave = true;   // tick() runs inside the loop: the autosave writes it when the screen dims
+  Serial.println("bell: rang, the creature stays");
 }
 
 // Copies the creature into endedMon so it can be offered a party slot, since
@@ -1535,9 +1551,13 @@ void Pet::registerCare() {
   lastCareDay = d;
   if (streak > bestStreak) bestStreak = streak;
   bond = clamp100(bond + 4);
-  uint16_t ms = (streak >= 100) ? 100 : (streak >= 30) ? 30
+  uint16_t ms = (streak >= 100) ? 100 : (streak >= 60) ? 60 : (streak >= 30) ? 30
               : (streak >= 7)   ? 7   : (streak >= 3)  ? 3 : 0;
   if (ms > lastMilestone) {
+    // fork (2026-12-28): a 60-day run earns a COMFORT BELL, once for each run (a broken streak starts
+    // the count again, and the milestone with it). Paid when the milestone is first passed, whether
+    // it lands on 60 or a later one covers it.
+    if (lastMilestone < BELL_STREAK && ms >= BELL_STREAK && bellOwed < 9) bellOwed++;
     lastMilestone = ms;
     milestoneUntil = deadlineIn(4500);
   }

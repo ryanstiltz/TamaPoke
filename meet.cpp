@@ -193,6 +193,8 @@ static void sendProfileAnd32(Meet &m, const uint8_t *mac, uint8_t type, uint32_t
   put32(b + MEET_PROFILE_WIRE, v);
   tx(m, mac, type, b, sizeof(b));
 }
+// A visit sends the profile and the whole room in one packet: a bigger ROOM_MAX has to fit it.
+static_assert(MEET_PROFILE_WIRE + ROOM_WIRE_MAX <= MEET_MAX_PAYLOAD, "a full room no longer fits one visit packet");
 static void sendRoom(Meet &m, const uint8_t *mac) {
   uint8_t b[MEET_PROFILE_WIRE + ROOM_WIRE_MAX];
   meetProfileToWire(m.me, b);

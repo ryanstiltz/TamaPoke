@@ -51,7 +51,7 @@ while IFS=$'\t' read -r backend name; do
     native_selected+=("$name")
   else
     host_selected+=("$HERE/$name.cpp")
-    if [ "$name" = sprite_test ] && [ ! -d "$SPRITE_DIR" ]; then
+    if { [ "$name" = sprite_test ] || [ "$name" = pmdscale_test ]; } && [ ! -d "$SPRITE_DIR" ]; then
       echo "Mandatory sprite coverage unavailable: run python3 tools/unpack_bundle.py" >&2
       exit 1
     fi
@@ -115,7 +115,7 @@ standalone() { case "$1" in audio_test|synth_test|palette_test|cry_test|crc32_te
 
 # sprite_test drives PmdMon straight off the sprite directory, so it needs the
 # host's SD stubs but none of the sketch
-needs_host() { case "$1" in sprite_test) return 0;; *) return 1;; esac; }
+needs_host() { case "$1" in sprite_test|pmdscale_test) return 0;; *) return 1;; esac; }
 
 # pmu_test compiles the REAL rtcbat.cpp against stand-ins for XPowersLib and
 # SensorLib that reproduce failed I2C register reads (tools/emu/pmu/)

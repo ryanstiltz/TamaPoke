@@ -77,6 +77,10 @@ decorations: furniture, wallpapers, trims and floors. Nothing in it is
 traced, ripped or copied from a game. The dolls are the creature thumbnails
 the gallery already uses, at their own size.
 
+The **WIZARD** (cosy wizard's den) and **NEON** (a rainy neon back-street) themed sets are this fork's
+own pixel art too, drawn by `tools/gen_room_art.py`. Nothing in them is traced or copied from a film, game,
+book or comic; the glyphs on the neon signs are made-up strokes, not real writing.
+
 **Pack pictures (optional, not in this repo).** `tools/gen_room_pack.py` can
 build a card file, `/room/packart.bin`, that redraws some pieces with pictures
 from furniture packs the player has bought. It holds no art itself and reads the

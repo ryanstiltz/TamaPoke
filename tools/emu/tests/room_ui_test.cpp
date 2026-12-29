@@ -39,7 +39,7 @@ extern bool roomFriends;
 extern Pet pet;
 extern bool roomOpen, roomEdit, roomPick;
 extern int8_t roomSel;
-extern uint8_t roomPickCat;
+extern uint8_t roomPickCat; extern bool roomPickStack; extern int8_t roomPickTx, roomPickTy; uint8_t roomPickStep(uint8_t cat, int dir); int roomPieceAt(int16_t sx, int16_t sy);
 extern const char *const SCREEN_NAME[];
 uint8_t uiCurrentScreen();
 // A real finger through loop(): down at (x, y) for ms, then up.
@@ -70,11 +70,11 @@ int main() {
   roomClearAll();
   roomCheckRewards();   // the starter room, furnished
 
-  uiTileGo(3);
+  uiTileGo(4);
   onSwipe(-1);   // from the pet, the next stop right
   render();
   ck(!strcmp(SCREEN_NAME[uiCurrentScreen()], "room"), "the room is a screen of its own");
-  ck(uiTileIndex() == 4 && uiGroupSections() == 3 && uiGroupSection() == 0,
+  ck(uiTileIndex() == 5 && uiGroupSections() == 3 && uiGroupSection() == 0,
      "its own stop, right of the pet, shared with the Mart and the friends (fork)");
   {
     uint16_t *fb = gfx->getFramebuffer();
@@ -140,7 +140,45 @@ int main() {
   onTap(tileX(5), tileY(1) + 8);
   ck(roomSel == desk, "a tap on a piece it cannot go onto selects that piece instead");
   onTap(tileX(5), tileY(1) + 8);
-  ck(roomSel < 0, "tapping the selected piece lets go");
+  // fork (2026-12-28): a free spot on the selected desk is a "+": it asks what to stand on it, not to let go
+  ck(roomPick && roomPickStack && roomSel < 0 && roomPickTx == 5 && roomPickTy == 1,
+     "tapping a free spot on the selected desk opens the picker for what can stand on it");
+  render();
+  onTap(233, BOT_Y + 22);
+  ck(!roomPick && roomEdit, "CLOSE: still decorating");
+
+  // fork (2026-12-28): the desk's free spots are "+" chips; a chip is the spot it marks, and the picker it opens
+  // lists only what can stand on a desk
+  {
+    furnGive(FURN_STONE_BONSAI);
+    const int deskI = find(FURN_OAK_DESK);
+    ck(deskI >= 0 && roomSpotFree(5, 1) && roomFreeSpots(deskI) == 2, "(the desk has two free spots)");
+    render();
+    const int cx = (roomTileX(5) + FURN_TILE / 2) * 2, cy = (roomTileY(1) + FURN_TILE - furnLift(FURN_OAK_DESK) - 5) * 2;
+    onTap(cx, cy - 20);   // the upper half of the chip, above the tile
+    ck(roomSel == deskI && !roomPick, "a tap on the chip selects the desk (the chip is the spot, whichever tile its edge is on)");
+    onTap(cx, cy);
+    ck(roomPick && roomPickStack && roomPickTx == 5 && roomPickTy == 1, "a second tap on the chip opens the picker for that spot");
+    render();
+    const uint8_t cat = roomPickCat;
+    ck(cat != FC_DESK && cat != FC_CHAIR, "it opens on a category with something that can stand on it, not the desk's own");
+    onTap(233 + 115, ROW_Y + 22);
+    ck(roomPickCat != cat && roomPickCat != FC_DESK && roomPickCat != FC_CHAIR && roomPickCat != FC_MAT,
+       "> steps over the categories with nothing that stacks");
+    onTap(233 - 115, ROW_Y + 22);
+    ck(roomPickCat == cat, "and < comes back");
+    render();
+    onTap(cellX(0), cellY(0));
+    const int b = room().n - 1;
+    ck(!roomPick && furnStackable(room().item[b].kind) && room().item[b].x == 5 && room().item[b].y == 1 &&
+       roomSurfaceAt(5, 1) == deskI && !roomSpotFree(5, 1) && roomFreeSpots(deskI) == 1,
+       "a pick stands on that spot of the desk, and it is a stackable piece");
+    ck(roomSel == b, "and is selected");
+    ck(roomPickStack, "(the stack mode stays set until the next ordinary opening)");
+    roomStore(b);
+    roomSel = -1;
+    render();
+  }
   {
     // a tall plant's leaves reach up over the tile behind it: tapping them is the plant
     furnGive(FURN_WHITE_TALL_PLANT);
@@ -192,7 +230,7 @@ int main() {
   onSwipeV(1);
   ck(!roomEdit && roomOpen, "then stops decorating");
   onSwipeV(1);
-  ck(!roomOpen && uiTileIndex() == 3, "then goes home");
+  ck(!roomOpen && uiTileIndex() == 4, "then goes home");
   onSwipe(-1);
   ck(roomOpen, "and the room is one swipe away again");
 

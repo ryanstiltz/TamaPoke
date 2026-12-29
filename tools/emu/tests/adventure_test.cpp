@@ -317,6 +317,8 @@ int main(){
     roomClearAll();
     {   // a place with a set: mostly the set while it is not complete
       const uint16_t *fp, *ft;
+      roomSetTripDay(0);
+      const uint8_t firstIdx = roomTripThemeIdx(ADV_SITE_FOREST);
       const uint8_t fn = roomTripPool(ADV_SITE_FOREST, &fp), tn = roomTripTheme(ADV_SITE_FOREST, &ft);
       auto inSet = [&](uint16_t k) { for (uint8_t i = 0; i < tn; i++) if (ft[i] == k) return true; return false; };
       auto inPool = [&](uint16_t k) { for (uint8_t i = 0; i < fn; i++) if (fp[i] == k) return true; return false; };
@@ -344,12 +346,50 @@ int main(){
       for (uint32_t r = 0; r < 60; r++) if (roomTripPiece(ADV_SITE_FOREST, r * 7919u) != ft[tn - 1]) last = false;
       ck(last, "and the set's last piece, while it is missing");
       furnGive(ft[tn - 1]);
+      {   // fork (2026-12-28): the forest has a second set; one whole, the day brings the other
+        const uint8_t second = roomTripThemeIdx(ADV_SITE_FOREST);
+        ck(second != firstIdx && second < roomThemeCount() && roomThemeSite(second) == ADV_SITE_FOREST,
+           "the first set whole: the place's other set is the one it brings");
+        const uint16_t *st;
+        const uint8_t sn2 = roomThemePieces(second, &st);
+        for (uint8_t i = 0; i < sn2; i++) furnGive(st[i]);
+        roomSetTripDay(0);
+      }
       bool setSeen = false, poolSeen = false;
       for (uint32_t r = 0; r < 300; r++) {
         const uint16_t k = roomTripPiece(ADV_SITE_FOREST, r * 2654435761u);
         setSeen |= inSet(k); poolSeen |= inPool(k);
       }
       ck(setSeen && poolSeen, "everything owned: a copy of anything the place has, the set's pieces too");
+      roomClearAll();
+    }
+    {   // fork (2026-12-28): a place with several sets brings one a day
+      auto day = [&](uint32_t d) { roomSetTripDay(d); return roomTripThemeIdx(ADV_SITE_FOREST); };
+      const uint8_t d0 = day(0), d1 = day(1);
+      ck(d0 != d1 && roomThemeSite(d0) == ADV_SITE_FOREST && roomThemeSite(d1) == ADV_SITE_FOREST,
+         "two sets at the forest: one day brings one, the next the other");
+      ck(day(2) == d0 && day(3) == d1 && day(20000) == d0 && day(20001) == d1, "and they keep taking turns, by the day number");
+      ck(day(7) == day(7), "the same day, the same set");
+      for (uint32_t d = 0; d < 6; d++) {
+        roomSetTripDay(d);
+        const uint16_t *t;
+        const uint8_t tn2 = roomTripTheme(ADV_SITE_FOREST, &t);
+        bool all = tn2 > 0;
+        for (uint32_t r = 0; r < 200; r++) {
+          const uint16_t k = roomTripPiece(ADV_SITE_FOREST, r * 2654435761u);
+          bool in = false;
+          for (uint8_t i = 0; i < tn2; i++) in |= t[i] == k;
+          // the day's set while it is not whole (back before pieces, as ever); never the other one's
+          if (r < 3 && !in) all = false;
+        }
+        ck(all, "the day's set is the one a trip brings first (its backdrop)");
+      }
+      // a set whole is skipped: its day brings the other
+      const uint16_t *w;
+      const uint8_t wn = roomThemePieces(d0, &w);
+      for (uint8_t i = 0; i < wn; i++) furnGive(w[i]);
+      ck(day(0) == d1 && day(1) == d1 && day(2) == d1, "a set you have whole is not offered again while the other is open");
+      roomSetTripDay(0);
       roomClearAll();
     }
   }

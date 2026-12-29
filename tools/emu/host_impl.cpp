@@ -96,16 +96,7 @@ bool PmdMon::load(int16_t dexNum, bool shiny) {
     for (uint8_t k = 0; k < nf; k++) { a.ms[k] = q[0] | (q[1] << 8); q += 2; }
     a.data = q;
     q += (uint32_t)w * h * nf;
-    uint8_t base = 1;
-    for (uint8_t f = 0; f < nf; f++) {
-      const uint8_t *fr = a.data + (uint32_t)f * w * h;
-      for (int r = h - 1; r >= 0; r--) {
-        bool any = false;
-        for (int c = 0; c < w && !any; c++) if (fr[r * w + c] != 0xFF) any = true;
-        if (any) { if (r + 1 > base) base = r + 1; break; }
-      }
-    }
-    a.base = base;
+    pmdMeasure(a);
   }
   dex = dexNum;
   loaded = true;
@@ -114,7 +105,7 @@ bool PmdMon::load(int16_t dexNum, bool shiny) {
 
 void PmdMon::unload() {
   if (blob) { free(blob); blob = nullptr; }
-  for (auto &a : acts) { a.w = a.h = a.frames = a.base = 0; a.data = nullptr; }
+  for (auto &a : acts) { a.w = a.h = a.frames = a.base = a.top = a.left = a.right = 0; a.data = nullptr; }
   loaded = false;
 }
 

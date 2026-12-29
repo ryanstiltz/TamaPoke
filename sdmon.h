@@ -26,9 +26,38 @@ enum : uint8_t {
 struct PmdAct {
   uint8_t w = 0, h = 0, frames = 0;
   uint8_t base = 0;  // fila+1 del pixel mas bajo (anclar por los pies, no el lienzo)
+  uint8_t top = 0, left = 0, right = 0;   // fork: the body's first row and its columns, over every frame (pmdscale.h)
   uint16_t ms[24];
   const uint8_t *data = nullptr;  // frames * w * h en el blob
 };
+
+// Where the creature is in its frames (fork): the lowest row it ever reaches (base: it is anchored by
+// the feet), its highest row and its leftmost and rightmost columns, over every frame. Shared by the
+// board's loader and the emulator's, so the size it is drawn at is the same in both (pmdscale.h).
+inline void pmdMeasure(PmdAct &a) {
+  uint8_t base = 1, top = a.h, left = a.w, right = 0;
+  for (uint8_t f = 0; f < a.frames; f++) {
+    const uint8_t *fr = a.data + (uint32_t)f * a.w * a.h;
+    for (int r = a.h - 1; r >= 0; r--) {
+      bool any = false;
+      for (int c = 0; c < a.w && !any; c++) if (fr[r * a.w + c] != 0xFF) any = true;
+      if (any) { if (r + 1 > base) base = (uint8_t)(r + 1); break; }
+    }
+    for (int r = 0; r < a.h; r++) {
+      int c0 = -1, c1 = -1;
+      for (int c = 0; c < a.w; c++) if (fr[r * a.w + c] != 0xFF) { if (c0 < 0) c0 = c; c1 = c; }
+      if (c0 < 0) continue;
+      if (r < top) top = (uint8_t)r;
+      if (c0 < left) left = (uint8_t)c0;
+      if (c1 > right) right = (uint8_t)c1;
+    }
+  }
+  a.base = base;
+  a.top = top < base ? top : 0;
+  a.left = left;
+  a.right = right >= left ? right : (uint8_t)(a.w ? a.w - 1 : 0);
+}
+
 
 // sprite PMD multi-accion cargado de la SD a PSRAM
 struct PmdMon {

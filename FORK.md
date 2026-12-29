@@ -595,7 +595,12 @@ changes, send the new file**: the board checks it byte for byte.
 theme so a person can curate what is on the card, the way region packs work for
 creatures. `tools/gen_room_art.py` writes `furniture.bin` (CORE: the starter room and
 everything the milestones pay, always wanted) and one `decor-<name>.bin` for each
-themed set (SEASIDE, BURROW, ASHEN, ELVEN, SNOWCAMP: found on Adventure trips).
+themed set (SEASIDE, BURROW, ASHEN, ELVEN, SNOWCAMP, WIZARD, NEON: found on Adventure trips).
+A place with two sets (the forest: BURROW and WIZARD; the volcano: ASHEN and NEON) brings one a day,
+by the clock's day number (`roomSetTripDay`); a set you have whole is skipped while the other is open.
+New themed sets go in `LATE_GROUPS` in the generator, after the twins, so every number shipped before
+stays put. The board reads eight packs at most (`ROOM_DECOR_MAX`, and `gDecorHave` is one byte): the
+next one needs both widened.
 Which piece is in which pack is `FURN_ENTRY_DECOR` in `room_art.h`, and a pack is
 a pack's number there for good (append-only, like the catalogue). A shape's
 picture sits in the pack its pieces are in; one shared with another pack sits
@@ -647,3 +652,13 @@ git fetch upstream
 git checkout main && git merge --ff-only upstream/main && git push origin main
 git checkout <feature-branch> && git merge main
 ```
+
+**Pet size follows real height (2026-12-29).** The pet used to be drawn at a whole-number zoom of
+`170 / idle frame height`, which says how the sprite is boxed, not how big the creature is (drawn
+height vs real height correlated at 0.11 across the dex; Mewtwo was smaller than Pikachu). Now the
+body (the non-clear rows and columns of the idle frames, `pmdMeasure` in `sdmon.h`) is measured at
+load and the zoom (in percent, not whole: whole steps drew Mewtwo no taller than Pikachu) is the one that brings it to `110 * (height / 0.4 m) ^ 0.216` px,
+between 95 and 180 (`pmdscale.h`; heights from PokeAPI in `dex_height.h`, made by
+`tools/gen_dex_height.py`; correlation 0.99). Every context uses it at its own share of the home size (`maxS`: home 5 = 1.0,
+gallery 6 = 1.2, battle 4 = 0.8, games 3 = 0.6, the room 2 = 0.5), so relative size holds everywhere; the decorative
+wildlife (maxS 1) and callers passing their own zoom (the standby clock, scenery) keep theirs. `pmdscale_test` reads the real card.

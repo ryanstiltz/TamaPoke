@@ -30,6 +30,7 @@
     "release_test": "Synthetic long-press gestures, UI state and framebuffer",
     "reset_test": "Partial/refused reset-intent writes and direct host namespace inspection",
     "sprite_test": "Host filesystem sprite streaming; board SD/MMC path not validated",
+    "pmdscale_test": "Host filesystem sprite streaming; reads the real card if there is one",
     "starter_test": "Synthetic chooser gestures and real UI state",
     "stepreward_test": "Step milestone rewards, daily cap, IV ceiling, and in-game toggle",
     "steps_test": "Synthetic StepDetector gait filtering and Pet daily step counter",

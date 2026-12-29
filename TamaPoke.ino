@@ -49,6 +49,7 @@
 #include "roomart.h"     // fork: its pictures, from the SD card
 #include "room_draw.h"   // fork: its drawing types
 #include "sdmon.h"
+#include "pmdscale.h"   // fork: the pet is drawn at a size that follows its real height
 #include "cmdr.h"        // fork: the COMMANDER life tracker
 #include "netupdate.h"   // fork: over-the-air updates, on request (Settings > UPDATES)
 #include "rtcbat.h"
@@ -64,7 +65,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "5.4.0"
+#define FW_VERSION "5.5.0"
 
 // Display flip (Settings -> clock page, button right of OK): rotates the whole
 // picture 180 deg for a case where the screen is mounted upside down. Drawing
@@ -608,6 +609,7 @@ void roomTap(int16_t x, int16_t y);
 bool roomHold(int16_t x, int16_t y);
 void faceStep(int dir);   // fork: the standby clock's face picker
 void roomRewardTick();
+void bellTick();                    // fork: hands a COMFORT BELL a 60-day streak earned to the bag
 bool roomBannerUp();
 void roomBannerText(char *out, size_t n);
 int roomPieceAt(int16_t x, int16_t y);
@@ -615,6 +617,8 @@ int sceneHour();
 void drawGamePet(int x, int ground, uint8_t act, uint8_t maxS);
 extern bool roomEdit, roomPick, roomFriends;
 extern uint8_t roomPickCat, roomPickPage;
+extern bool roomPickStack;
+uint8_t roomPickStep(uint8_t cat, int dir);   // fork: the next category along, skipping empty ones from a spot on a desk
 extern int8_t roomSel;
 void drawStone(uint8_t i, int cx, int cy, int r, bool earned);
 ItemKey holderHeld(uint8_t n);      // fork: held items (defined with the bag)
@@ -1387,8 +1391,8 @@ void uiArc(int cx, int cy, int r, int a0, int a1, int w, uint16_t col) {
 // Fork: TRAINER holds the trainer card and the medals screen, OUTING holds
 // Explore, Adventure and its journal, BATTLE holds the gyms and the weekly
 // challenge; the rim pages across each (TILE_GROUP below).
-#define TILE_COUNT 8   // TRAINER . BAG . PARTY . [PET] . ROOM . OUTING . BATTLE . DEX
-#define TILE_PET 3
+#define TILE_COUNT 8   // TRAINER . BAG . PARTY . OUTING . [PET] . ROOM . BATTLE . DEX
+#define TILE_PET 4
 #define RIM_R0 186     // a drag starting outside this radius pages, not swipes
 #define RIM_STEP 20    // degrees of arc per page
 #define RIM_BAR_R 222  // where the arc scrollbar is drawn
@@ -1941,7 +1945,7 @@ void loop() {
   // fork: furniture for what has been done since (and, the first time, the
   // starter kit and everything an old save has already earned)
   static uint32_t roomChk = 0;
-  if (now - roomChk > 2000 && !battleOpen && !pickOpen) { roomChk = now; roomRewardTick(); }
+  if (now - roomChk > 2000 && !battleOpen && !pickOpen) { roomChk = now; roomRewardTick(); bellTick(); }
 
   // The link is pumped here rather than from the LAN screen, because it has to
   // keep running through the battle too: linkNowPoll() drains what the radio
@@ -3341,7 +3345,7 @@ void onSwipe(int dir) {
     if (avatarPickOpen) { avatarPickOpen = false; return; }   // fork
     if (roomOpen && roomFriends) return;   // fork: the friends sheet has no sideways
     if (roomOpen && roomPick) {   // fork: the picker's sideways is its categories
-      roomPickCat = (uint8_t)((roomPickCat + (dir < 0 ? 1 : FC_COUNT - 1)) % FC_COUNT);
+      roomPickCat = roomPickStep(roomPickCat, dir < 0 ? 1 : -1);
       roomPickPage = 0;
       sfxPlay(SFX_TAP);
       return;
@@ -5532,19 +5536,21 @@ uint8_t uiCurrentScreen() {
 // and Pokedex tiles until a region is picked. One table, so uiTileIndex() and
 // uiTileGo() cannot end up with different ideas of what is on the axis.
 //
-// PLAYER . BAG . PARTY . [PET] . ROOM . EXPLORE . GYM . DEX -- yours on the left, the world
-// on the right. Exploration is a primary loop, not a gym action, so it gets the
-// first world-facing stop and the main screen can name it directly.
+// PLAYER . BAG . PARTY . EXPLORE . [PET] . ROOM . GYM . DEX -- yours on the left, the world
+// on the right. Exploration is a primary loop, not a gym action, so (fork, 2026-12-28) it is
+// the stop right beside the pet, one swipe away, and the main screen names it on the left.
 struct TileDef { uint8_t scr, alt; };
 static const TileDef TILE[TILE_COUNT] = {
   // fork: the bag one further out than the party (2026-12-09): the party
   // is the one checked most, so it sits next to the pet
   { SCR_PLAYER, SCR_MEDALS }, { SCR_BAGSCR, SCR_BAGSCR },
   { SCR_PARTY, SCR_PARTY },   // fork: also the held items, the stop's second section (TILE_GROUP)
+  // fork (2026-12-28): Explore beside the pet on its left, so it is one swipe from the main screen
+  { SCR_EXPLORE, SCR_ADVENTURE },   // fork (2026-12-20): OUTING opens on Explore again
   { SCR_MAIN, SCR_MAIN },
   // fork (2026-12-09): the room right beside the pet, its home
   { SCR_ROOM, SCR_ROOM },
-  { SCR_EXPLORE, SCR_ADVENTURE }, { SCR_GYM, SCR_GYMPICK },   // fork (2026-12-20): OUTING opens on Explore again
+  { SCR_GYM, SCR_GYMPICK },
   { SCR_GALLERY, SCR_DEXPICK },
 };
 
@@ -5854,7 +5860,7 @@ void uiDrawTileDots() {
   uint16_t ink = uiChromeInk();
   if (t == TILE_PET) {
     char left[28], right[24];
-    snprintf(left, sizeof(left), "< %s", T(S_PARTY));   // TILE[TILE_PET - 1]
+    snprintf(left, sizeof(left), "< %s", T(S_EXPLORE));   // TILE[TILE_PET - 1]
     snprintf(right, sizeof(right), "%s >", T(S_ROOM));   // TILE[TILE_PET + 1]
     const int lW = uiTextWidth(UIT_SMALL, left);
     const int rW = uiTextWidth(UIT_SMALL, right);
@@ -6300,6 +6306,7 @@ static void renderAdvPlan(uint32_t now) {
     }
     // fork: the place's themed set, its sign piece, and how much of it you have
     const uint16_t *set;
+    roomSetTripDay((uint32_t)(pet.lastSeenEpoch / 86400));   // fork: a place with several sets brings one a day
     const uint8_t setN = roomTripTheme(advPickSite, &set);
     if (setN && roomArtReady()) {
       const int sx = 340, sy = ADV_FIND_Y + 5;
@@ -6497,6 +6504,7 @@ void advTap(int x, int y) {
       // fork: now and then, a piece for the room from a long trip
       advGotFurn = FURN_NONE;
       if (advGotN && (uint32_t)random(0, 100) < advFurnPct(minutes, walked)) {
+        roomSetTripDay((uint32_t)(pet.lastSeenEpoch / 86400));
         advGotFurn = roomTripPiece(site, (uint32_t)random(0, 0x7fffffff));
         if (advGotFurn != FURN_NONE) furnGive(advGotFurn);
       }
@@ -7269,6 +7277,7 @@ bool roomFriends = false;               // the friends sheet, over the room whil
 int8_t roomSel = -1;                    // the selected piece, while decorating
 uint8_t roomPickCat = FC_DESK, roomPickPage = 0;
 int8_t roomPickTx = 4, roomPickTy = 3;  // the tile the picker was opened from
+bool roomPickStack = false;             // fork (2026-12-28): opened from a free spot on a desk or table: only what can stand on it
 char roomMsg[56];            // not static: the emulator's presets set it
 uint64_t roomMsgUntil = 0;
 static bool roomGrey = false;           // draw greyed: a piece not won yet
@@ -7291,7 +7300,14 @@ static void roomSay(const char *s, uint32_t ms = 1800) {
 static void roomSelect(int i) {
   char name[32];
   roomSel = (int8_t)i;
-  if (i >= 0 && i < room().n) roomSay(furnName(room().item[i].kind, name, sizeof(name)));
+  if (i >= 0 && i < room().n) {
+    furnName(room().item[i].kind, name, sizeof(name));
+    if (furnSurface(room().item[i].kind) && roomFreeSpots(i)) {   // fork: say there is room on top
+      char b[56];
+      snprintf(b, sizeof(b), T(S_ROOM_STACK_FMT), name);
+      roomSay(b, 2400);
+    } else roomSay(name);
+  }
 }
 
 // Called from loop(): pays what has been earned since, and raises the banner.
@@ -7311,6 +7327,18 @@ void roomRewardTick() {
   sfxPlay(SFX_MEDAL);
 }
 bool roomBannerUp() { return deadlinePending(roomNewUntil); }
+
+// fork (2026-12-28): a 60-day care streak pays a COMFORT BELL (pet.bellOwed). Into the bag when it
+// has room for one; if it has not, it stays owed and this tries again, so a full bag never loses it.
+// Saved at once after the hand-over: a second boot must not pay the same bell twice.
+void bellTick() {
+  if (!pet.bellOwed || pet.isEgg()) return;
+  if (!bag.add(IT_COMFORTBELL)) return;
+  pet.bellOwed--;
+  pet.bellGotUntil = deadlineIn(4500);
+  pet.saveNow();
+  sfxPlay(SFX_MEDAL);
+}
 
 // ---------- drawing ----------
 static RoomDst roomDst(uint16_t *p, int w, int h, int s, int ox = 0, int oy = 0) {
@@ -7413,15 +7441,17 @@ static void blitPic(const RoomDst &d, const FurnPic &p, const uint16_t *pal, int
 
 // A tile pattern (wallpaper, trim, floor) over [x0, x1) x [y0, y1), lined up
 // with the room's columns so it does not slide when the room scrolls.
-static void tileShape(const RoomDst &d, uint16_t entry, int x0, int y0, int x1, int y1) {
+// (ox, oy: where in the picture the first pixel is taken from; a thumbnail of a whole composed
+// wall or floor shows the middle of it, not its corner)
+static void tileShape(const RoomDst &d, uint16_t entry, int x0, int y0, int x1, int y1, int ox = 0, int oy = 0) {
   const FurnEntry &e = FURN_ENTRY[entry];
   const FurnPic p = furnPic(entry);
   uint16_t pal[16];
   picPalette(p, e.colour, pal);
   for (int y = y0; y < y1; y++) {
-    const int ty = ((y - y0) % p.h + p.h) % p.h;
+    const int ty = ((y - y0 + oy) % p.h + p.h) % p.h;
     for (int x = x0; x < x1; x++) {
-      const int tx = ((x - ROOM_X0) % p.w + p.w) % p.w;
+      const int tx = ((x - ROOM_X0 + ox) % p.w + p.w) % p.w;
       const uint8_t v = picPixel(p, tx, ty);
       if (v) dstPut(d, x, y, pal[v]);
     }
@@ -8042,6 +8072,19 @@ static StrId roomCatName(uint8_t c) {
   return c < FC_COUNT ? N[c] : S_ROOM;
 }
 
+static int roomPickList(uint8_t cat, int skip, uint16_t *out, int max);
+// The next category along (dir +1 or -1). From a spot on a desk, the ones with nothing that can stand
+// on it are passed over, so the arrows only stop where there is something to pick.
+uint8_t roomPickStep(uint8_t cat, int dir) {
+  for (int i = 0; i < FC_COUNT; i++) {
+    cat = (uint8_t)((cat + FC_COUNT + dir) % FC_COUNT);
+    if (!roomPickStack) return cat;
+    uint16_t k[1];
+    if (roomPickList(cat, 0, k, 0) > 0) return cat;
+  }
+  return cat;
+}
+
 // What the picker lists under a category: what you own of it, in catalogue
 // order, then what you can still win of it; dolls (in dex order) only as a
 // farewell earns them, and only those an installed pack can draw. `skip` entries are passed over, up to `max` out.
@@ -8058,12 +8101,50 @@ static int roomPickList(uint8_t cat, int skip, uint16_t *out, int max) {
   for (int pass = 0; pass < 2; pass++)
     for (uint16_t k = 0; k < FURN_COUNT; k++) {
       if (furnCat(k) != cat || !furnListed(k)) continue;
+      if (roomPickStack && !furnStackable(k)) continue;   // fork: a spot on a desk takes small pieces only
       if (roomPickTy == ROOM_TRIM_ROW && furnLayer(k) == FL_WALL && !furnTrimOk(k)) continue;   // fork: the trim
       const bool own = furnOwned(k) > 0;
       if (pass == 0 ? !own : (own || !roomHow(k, nullptr))) continue;
       if (seen++ >= skip && n < max) out[n++] = k;
     }
   return seen;
+}
+
+// fork (2026-12-28): the mark for "this stands on a desk or table": a block on a plank.
+static void roomStackIcon(int x, int y) {
+  gfx->fillRect(x, y + 10, 16, 5, UI_INK);
+  gfx->fillRect(x + 3, y, 10, 10, UI_ACCENT);
+  gfx->drawRect(x + 3, y, 10, 10, UI_INK);
+}
+// A "+" chip centred on screen point (cx, cy): a free spot on a desk or table.
+static void roomSpotChip(int cx, int cy, bool hot) {
+  const int r = hot ? 11 : 7;
+  gfx->fillCircle(cx, cy, r + 2, UI_INK);
+  gfx->fillCircle(cx, cy, r, hot ? C565(255, 214, 80) : UI_WHITE);
+  const int a = hot ? 6 : 4, t = hot ? 3 : 2;
+  gfx->fillRect(cx - a, cy - t / 2, a * 2 + 1, t, UI_INK);
+  gfx->fillRect(cx - t / 2, cy - a, t, a * 2 + 1, UI_INK);
+}
+
+// Where a free spot's chip is on the screen: the middle of the tile, on the surface's top.
+static void roomChipPos(int i, int x, int y, int *cx, int *cy) {
+  *cx = (roomTileX(x) + FURN_TILE / 2) * 2;
+  *cy = (roomTileY(y) + FURN_TILE - furnLift(room().item[i].kind) - 5) * 2;
+}
+// The surface whose free spot's chip is under a screen point (and the spot's tile), or -1.
+static int roomChipAt(int16_t sx, int16_t sy, int *tx, int *ty) {
+  for (int i = 0; i < room().n; i++) {
+    const RoomItem &d = room().item[i];
+    if (!furnSurface(d.kind)) continue;
+    for (int y = d.y; y < d.y + furnH(d.kind); y++)
+      for (int x = d.x; x < d.x + furnW(d.kind); x++) {
+        if (roomSurfaceAt(x, y) != i || !roomSpotFree(x, y)) continue;
+        int cx, cy;
+        roomChipPos(i, x, y, &cx, &cy);
+        if (abs(sx - cx) <= 24 && abs(sy - cy) <= 24) { *tx = x; *ty = y; return i; }
+      }
+  }
+  return -1;
 }
 
 // A piece's picture in a box (x, y, box x box), as the picker draws it: a
@@ -8076,7 +8157,10 @@ void roomThumb(uint16_t kind, int x, int y, int box) {
   if (furnApplied(kind)) {
     RoomDst d = roomDst(fb, LCD_WIDTH, LCD_HEIGHT, 2, x + 2, y + 2);
     d.cx0 = x + 2; d.cy0 = y + 2; d.cx1 = x + box - 2; d.cy1 = y + box - 2;
-    tileShape(d, kind, 0, 0, (box - 4) / 2, (box - 4) / 2);
+    const FurnPic bp = furnPic(kind);
+    const int cw = (box - 4) / 2;
+    const bool big = bp.w > 48 || bp.h > 48;   // fork: a composed wall or floor: its middle
+    tileShape(d, kind, 0, 0, cw, cw, big ? (bp.w - cw) / 2 + ROOM_X0 : 0, big ? (bp.h - cw) / 2 : 0);
     gfx->drawRoundRect(x + 1, y + 1, box - 2, box - 2, 6, UI_INK);
     return;
   }
@@ -8099,7 +8183,8 @@ static void renderRoomPicker() {
   advText(">", CX + 115, RP_ROW_Y + 14, 2, UI_INK);
   char pg[12];
   snprintf(pg, sizeof(pg), "%u/%u", (unsigned)roomPickCat + 1, (unsigned)FC_COUNT);
-  uiDrawTextCenter(CX, RP_ROW_Y, 44, 120, UIT_SMALL, UIT_MICRO, pg, UI_INK_SOFT);
+  uiDrawTextCenter(CX, RP_ROW_Y, 44, 120, UIT_SMALL, UIT_MICRO, roomPickStack ? T(S_ROOM_ON_TOP) : pg,
+                   roomPickStack ? UI_ACCENT : UI_INK_SOFT);   // fork: from a spot on a desk, say what is listed
   uint16_t k[RP_PER];
   const int total = roomPickList(roomPickCat, roomPickPage * RP_PER, k, RP_PER);
   const int n = total - roomPickPage * RP_PER < RP_PER ? total - roomPickPage * RP_PER : RP_PER;
@@ -8148,6 +8233,7 @@ static void renderRoomPicker() {
     char q[8];
     snprintf(q, sizeof(q), locked ? "?" : "x%u", (unsigned)left);
     uiDrawTextLeft(x + RP_CELL - 26, y + RP_CELL - 17, 14, 24, UIT_MICRO, UIT_MICRO, q, UI_INK);
+    if (!roomPickStack && roomPickCat != FC_DOLL && furnStackable(k[i])) roomStackIcon(x + 6, y + 6);   // fork: it can stand on a desk
   }
   const int pages = (total + RP_PER - 1) / RP_PER;
   if (pages > 1) {
@@ -8301,6 +8387,21 @@ void renderRoom() {
           gfx->fillRect(sx + FURN_TILE * 2 - 3, ty, 3, 3, UI_WHITE);
         }
       }
+    {   // fork (2026-12-28): a "+" on every free spot of a desk or table; bigger and gold while a small piece is
+        // held or that desk is selected, because that is when it is the next tap
+      const bool held = roomSel >= 0 && roomSel < room().n && furnStackable(room().item[roomSel].kind);
+      for (int i = 0; i < room().n; i++) {
+        const RoomItem &d = room().item[i];
+        if (!furnSurface(d.kind)) continue;
+        for (int y = d.y; y < d.y + furnH(d.kind); y++)
+          for (int x = d.x; x < d.x + furnW(d.kind); x++) {
+            if (roomSurfaceAt(x, y) != i || !roomSpotFree(x, y)) continue;
+            int cx, cy;
+            roomChipPos(i, x, y, &cx, &cy);
+            roomSpotChip(cx, cy, held || roomSel == i);
+          }
+      }
+    }
     if (roomSel >= 0 && roomSel < room().n) {   // gold brackets round the selected piece
       int x, y, w, h;
       roomBox(roomSel, &x, &y, &w, &h);
@@ -8419,8 +8520,8 @@ static uint8_t roomPlaceNear(uint16_t kind, int tx, int ty) {
 
 static void roomPickTap(int16_t x, int16_t y) {
   if (y >= RP_ROW_Y && y < RP_ROW_Y + 44) {
-    if (x < CX - 80) { roomPickCat = (uint8_t)((roomPickCat + FC_COUNT - 1) % FC_COUNT); roomPickPage = 0; sfxPlay(SFX_TAP); }
-    else if (x > CX + 80) { roomPickCat = (uint8_t)((roomPickCat + 1) % FC_COUNT); roomPickPage = 0; sfxPlay(SFX_TAP); }
+    if (x < CX - 80) { roomPickCat = roomPickStep(roomPickCat, -1); roomPickPage = 0; sfxPlay(SFX_TAP); }
+    else if (x > CX + 80) { roomPickCat = roomPickStep(roomPickCat, 1); roomPickPage = 0; sfxPlay(SFX_TAP); }
     return;
   }
   if (y >= RP_BOT_Y - 4) {
@@ -8521,11 +8622,30 @@ void roomTap(int16_t x, int16_t y) {
     return;
   }
   int tx, ty;
-  const bool onRoom = roomTileAt(x, y, &tx, &ty);
+  bool onRoom = roomTileAt(x, y, &tx, &ty);
   int at = roomPieceAt(x, y);   // what is drawn there, or failing that, what stands on the tile
   if (at < 0 && onRoom) at = roomItemAt(tx, ty);
+  {   // fork: a "+" chip is the spot it marks, wherever its edge falls
+    int cx2, cy2;
+    const int cs = roomChipAt(x, y, &cx2, &cy2);
+    if (cs >= 0) { tx = cx2; ty = cy2; at = cs; onRoom = true; }
+  }
   if (!onRoom) { if (at < 0) roomSel = -1; else roomSelect(at); return; }
   if (roomSel >= 0 && roomSel < room().n) {
+    // fork (2026-12-28): a free spot on the selected desk or table asks what to stand on it: the picker, with
+    // only what can
+    if (at == roomSel && furnSurface(room().item[roomSel].kind) && roomSurfaceAt(tx, ty) == roomSel && roomSpotFree(tx, ty)) {
+      if (room().n >= ROOM_MAX) { roomSay(T(S_ROOM_FULL)); sfxPlay(SFX_DENY); return; }
+      roomPickTx = (int8_t)tx; roomPickTy = (int8_t)ty;
+      roomPickStack = true;
+      uint16_t k1[1];
+      if (roomPickList(roomPickCat, 0, k1, 0) <= 0) roomPickCat = roomPickStep(roomPickCat, 1);
+      roomPickPage = 0;
+      roomSel = -1;
+      roomPick = true;
+      sfxPlay(SFX_TAP);
+      return;
+    }
     if (at == roomSel) { roomSel = -1; return; }   // tapped again: let go
     int sx, sy;
     const uint16_t kind = room().item[roomSel].kind;
@@ -8538,6 +8658,7 @@ void roomTap(int16_t x, int16_t y) {
   if (at >= 0) { roomSelect(at); sfxPlay(SFX_TAP); return; }
   if (!roomSpotUsable(tx, ty)) return;   // the room's edge, behind the glass's curve
   roomPickTx = (int8_t)tx; roomPickTy = (int8_t)ty;
+  roomPickStack = false;
   if (ty == ROOM_TRIM_ROW) roomPickCat = FC_WALLART;   // fork: the trim takes wall art, no windows
   else if (ty == 0) { if (roomPickCat != FC_WINDOW) roomPickCat = FC_WALLART; }
   else if (roomPickCat == FC_WALLART || roomPickCat == FC_WINDOW) roomPickCat = FC_DESK;
@@ -12111,6 +12232,12 @@ void drawCelebration() {
     snprintf(buf, sizeof(buf), T(S_STREAK_DAYS_FMT), pet.streak);
     l1 = T(S_GREAT);
     l2 = buf;
+  } else if (pet.showBellSaved()) {   // fork: the COMFORT BELL rang
+    l1 = ITEM_TBL[IT_COMFORTBELL].name;
+    l2 = T(S_BELL_SAVED);
+  } else if (pet.showBellGot()) {   // fork: a 60-day streak's bell, in the bag
+    l1 = ITEM_TBL[IT_COMFORTBELL].name;
+    l2 = T(S_BELL_GOT);
   } else if (roomBannerUp()) {   // fork: furniture won
     l1 = T(S_ROOM_NEW);
     roomBannerText(buf, sizeof(buf));
@@ -18030,7 +18157,7 @@ static int bagInfoLines(ItemKey k, char out[3][56]) {
     }
     case IC_HOLD:
       snprintf(out[n++], 56, "%s", T(S_HOLD_INFO1));
-      snprintf(out[n++], 56, "%s", T(S_HOLD_INFO2));
+      snprintf(out[n++], 56, "%s", T(k == IT_COMFORTBELL ? S_HOLD_INFO_BELL : S_HOLD_INFO2));   // fork: the bell works out of battle
       break;
     case IC_JUDGE:
       snprintf(out[n++], 56, "Its BATTLE page will rate each IV");
@@ -19856,9 +19983,24 @@ void drawPmdActZ(PmdMon &m, uint8_t actId, int cx, int groundY, uint32_t t, bool
   uint8_t sBase = m.acts[PMD_IDLE].h ? 170 / m.acts[PMD_IDLE].h : 5;
   if (sBase < 2) sBase = 2;
   if (sBase > maxS) sBase = maxS;
+  uint16_t zPct = 0;
+  {   // fork (2026-12-29): the size follows the species' real height, not its frame (pmdscale.h)
+    const PmdAct &ia = m.acts[PMD_IDLE];
+    PmdBody pb; pb.frameH = ia.h; pb.top = ia.top; pb.base = ia.base; pb.left = ia.left; pb.right = ia.right;
+    if (zoom100 == 100) zPct = pmdZoomFor(m.dex, pb, maxS);   // (the standby clock and the scenery's wildlife pass their own zoom and keep it)
+  }
   uint8_t s = sBase;
-  while (s > 2 && a.h * s > 250) s--;  // acciones con frame grande (ataque)
-  uint32_t sc = (uint32_t)s * zoom100;
+  uint32_t sc;
+  if (zPct) {   // percent, not whole; the rows an action's body reaches must still fit (an attack frame is bigger)
+    uint32_t z = zPct;
+    const uint32_t bh = a.base > a.top ? a.base - a.top : a.h;
+    if (bh * z > 25000) z = 25000 / bh;
+    if (z < (maxS <= 2 ? 100u : 200u)) z = maxS <= 2 ? 100u : 200u;
+    sc = z * zoom100 / 100;
+  } else {
+    while (s > 2 && a.h * s > 250) s--;  // acciones con frame grande (ataque)
+    sc = (uint32_t)s * zoom100;
+  }
   if (zoom100 > 100 && a.h * sc > (uint32_t)maxPx * 100) sc = (uint32_t)maxPx * 100 / a.h;
   uint8_t fi = pmdFrameAt(a, t, loop);
   const uint8_t *fr = a.data + (uint32_t)fi * a.w * a.h;

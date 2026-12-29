@@ -181,12 +181,12 @@ int main() {
   {
     extern bool roomOpen, roomEdit, martOpen, bagOpen, trainOpen; extern int8_t martSlot;
     bool standbyGoHome(uint32_t now); void uiTileGo(int i);
-    uiTileGo(4);   // the room
+    uiTileGo(5);   // the room
     idle(60000); render();
     ck(roomOpen && !gStandbyOn, "the room, a minute untouched: still the room");
     idle(95000); render();
     ck(!roomOpen && gStandbyOn && !strcmp(SCREEN_NAME[uiCurrentScreen()], "main"), "past 90 s on USB: back to the pet, the clock up");
-    uiTileGo(4); roomEdit = true;
+    uiTileGo(5); roomEdit = true;
     idle(120000); render();
     ck(roomOpen && roomEdit && !gStandbyOn, "decorating: left as it is");
     roomEdit = false;
@@ -201,7 +201,7 @@ int main() {
     trainOpen = true; idle(120000); render();
     ck(trainOpen && !gStandbyOn, "training (off the row): left open");
     trainOpen = false;
-    uiTileGo(3);   // the pet
+    uiTileGo(4);   // the pet
   }
   pet.sleeping = true;
   render();

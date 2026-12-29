@@ -250,10 +250,11 @@ int main(int argc, char **argv) {
   extern bool galleryOpen, menuOpen;
   galleryOpen = menuOpen = false;
   extern bool partyOpen;
-  onSwipe(1);   // fork: the party is the stop just left of the pet,
-  onSwipe(1);   // and the bag the one past it
-  if (!bagOpen || partyOpen) { printf("FAIL: two swipes right from the pet did not open the bag\n"); return 1; }
-  printf("PASS: the bag is two stops left of the pet, past the party\n");
+  onSwipe(1);   // fork (2026-12-28): Explore is the stop just left of the pet,
+  onSwipe(1);   // the party the one past it,
+  onSwipe(1);   // and the bag the one past that
+  if (!bagOpen || partyOpen) { printf("FAIL: three swipes right from the pet did not open the bag\n"); return 1; }
+  printf("PASS: the bag is three stops left of the pet, past Explore and the party\n");
 
   pet.trAtk = 0;
   pet.saveNow();
