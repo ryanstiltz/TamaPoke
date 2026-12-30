@@ -22,13 +22,41 @@
 #define NU_JOIN_MS 20000
 #define NU_STALL_MS 20000
 
-static NuStatus gSt = {NU_IDLE, NUE_NONE, 0, 0, "", 0};
+static NuStatus gSt = {NU_IDLE, NUE_NONE, 0, 0, "", 0, 0};
 static char gRunning[16] = "0";
 static int (*gBatt)() = nullptr;
 static bool (*gChg)() = nullptr;
 static volatile bool gCancel = false;
 static volatile bool gBusy = false;
-enum NuOp : uint8_t { OP_CHECK = 1, OP_INSTALL };
+enum NuOp : uint8_t { OP_CHECK = 1, OP_INSTALL, OP_PACKS };
+
+// fork (2026-12-29): furniture packs (see netupdate.h)
+static bool (*gPackWanted)(const char *) = nullptr;
+static bool (*gPackFits)(const char *, const uint8_t *, size_t) = nullptr;
+struct PackDone { char file[NU_PACK_NAME]; uint8_t *blob; size_t n; };
+static PackDone gPackQ[NU_PACKS_MAX];
+static volatile uint8_t gPackQn = 0;
+static portMUX_TYPE gPackMux = portMUX_INITIALIZER_UNLOCKED;
+void nuPackHooks(bool (*wanted)(const char *), bool (*fits)(const char *, const uint8_t *, size_t)) { gPackWanted = wanted; gPackFits = fits; }
+bool nuPackTake(char *file, size_t cap, uint8_t **blob, size_t *n) {
+  bool got = false;
+  portENTER_CRITICAL(&gPackMux);
+  if (gPackQn) {
+    PackDone &p = gPackQ[0];
+    strncpy(file, p.file, cap - 1); file[cap - 1] = 0;
+    *blob = p.blob; *n = p.n;
+    for (uint8_t i = 1; i < gPackQn; i++) gPackQ[i - 1] = gPackQ[i];
+    gPackQn--;
+    got = true;
+  }
+  portEXIT_CRITICAL(&gPackMux);
+  return got;
+}
+static uint8_t packsWanted(const NuManifest *m) {
+  uint8_t k = 0;
+  for (uint8_t i = 0; i < m->nPacks; i++) if (gPackWanted && gPackWanted(m->packs[i].file)) k++;
+  return k;
+}
 
 void nuInit(const char *fwVersion, int (*batteryPct)(), bool (*charging)()) {
   strncpy(gRunning, fwVersion, sizeof(gRunning) - 1);
@@ -288,7 +316,11 @@ static void doCheck(NuManifest *m) {
   setState(NU_CHECKING);
   const NuError e = loadManifest(baseUrl(), m);
   if (e) { fail(e); return; }
-  if (nuVersionCmp(m->fw, gRunning) <= 0) { setState(NU_UP_TO_DATE); return; }
+  if (nuVersionCmp(m->fw, gRunning) <= 0) {   // the firmware is current: are the furniture packs?
+    gSt.packs = packsWanted(m);
+    setState(gSt.packs ? NU_PACKS_AVAILABLE : NU_UP_TO_DATE);
+    return;
+  }
   if (m->layout != NU_LAYOUT) { fail(NUE_LAYOUT); return; }
   strncpy(gSt.version, m->fw, sizeof(gSt.version) - 1);
   gSt.bytes = m->fwBytes;
@@ -364,6 +396,58 @@ static void doInstall(NuManifest *m) {
   setState(NU_DONE);
 }
 
+// Every pack this board wants and the release has: downloaded whole, its hash checked against the signed
+// manifest, then the room's own check that this is the art this build draws. Nothing is queued until all of
+// them pass, so a half-updated set is never written.
+static void doPacks(NuManifest *m) {
+  setState(NU_CHECKING);
+  const NuError e = loadManifest(baseUrl(), m);
+  if (e) { fail(e); return; }
+  const String base = baseUrl();
+  uint32_t total = 0;
+  for (uint8_t i = 0; i < m->nPacks; i++) if (gPackWanted && gPackWanted(m->packs[i].file)) total += m->packs[i].bytes;
+  if (!total) { setState(NU_UP_TO_DATE); return; }
+  gSt.done = 0; gSt.total = total;
+  setState(NU_DOWNLOADING);
+  PackDone got[NU_PACKS_MAX];
+  uint8_t ng = 0;
+  NuError err = NUE_NONE;
+  for (uint8_t i = 0; i < m->nPacks && !err; i++) {
+    const NuPack &pk = m->packs[i];
+    if (!gPackWanted || !gPackWanted(pk.file)) continue;
+    char url[NU_URL_MAX + 160];
+    if (!nuJoinUrl(base.c_str(), pk.file, url, sizeof(url))) { err = NUE_BAD_FORMAT; break; }
+    uint8_t *buf = (uint8_t *)ps_malloc(pk.bytes);
+    if (!buf) buf = (uint8_t *)malloc(pk.bytes);
+    if (!buf) { err = NUE_WRITE; break; }
+    Fetch f;
+    if (f.begin(String(url)) != 200) { free(buf); err = NUE_SERVER; break; }
+    MemSink sink(buf, pk.bytes);
+    const int n = f.http.writeToStream(&sink);
+    f.http.end();
+    if (gCancel) { free(buf); err = NUE_TIMEOUT; break; }
+    if (n <= 0 || sink.over || sink.n != pk.bytes) { free(buf); err = n <= 0 ? NUE_SERVER : NUE_BAD_HASH; break; }
+    uint8_t digest[32];
+    mbedtls_sha256(buf, pk.bytes, digest, 0);
+    if (memcmp(digest, pk.sha, 32) != 0 || !gPackFits || !gPackFits(pk.file, buf, pk.bytes)) { free(buf); err = NUE_BAD_HASH; break; }
+    strncpy(got[ng].file, pk.file, NU_PACK_NAME - 1); got[ng].file[NU_PACK_NAME - 1] = 0;
+    got[ng].blob = buf; got[ng].n = pk.bytes;
+    ng++;
+    gSt.done += pk.bytes;
+  }
+  if (err || gCancel) {
+    for (uint8_t i = 0; i < ng; i++) free(got[i].blob);
+    if (err) fail(err);
+    return;
+  }
+  portENTER_CRITICAL(&gPackMux);
+  for (uint8_t i = 0; i < ng && gPackQn < NU_PACKS_MAX; i++) gPackQ[gPackQn++] = got[i];
+  portEXIT_CRITICAL(&gPackMux);
+  gSt.packs = 0;
+  Serial.printf("net: %u furniture pack(s) downloaded and checked\n", (unsigned)ng);
+  setState(NU_PACKS_DONE);
+}
+
 static void nuTask(void *arg) {
   const NuOp op = (NuOp)(uintptr_t)arg;
   NuManifest *m = (NuManifest *)malloc(sizeof(NuManifest));
@@ -374,7 +458,7 @@ static void nuTask(void *arg) {
   if (cancelled) { netDown(); setState(NU_IDLE); }
   else if (e) { netDown(); fail(e); }
   else {
-    if (op == OP_CHECK) doCheck(m); else doInstall(m);
+    if (op == OP_CHECK) doCheck(m); else if (op == OP_PACKS) doPacks(m); else doInstall(m);
     netDown();
     if (gCancel && gSt.state != NU_DONE) setState(NU_IDLE);
   }
@@ -398,6 +482,7 @@ static void start(NuOp op) {
 
 void nuCheck() { start(OP_CHECK); }
 void nuInstall() { start(OP_INSTALL); }
+void nuPacksGet() { start(OP_PACKS); }
 void nuCancel() {
   if (!gBusy) return;
   gCancel = true;             // the task notices within a moment, aborts the write and drops the radio

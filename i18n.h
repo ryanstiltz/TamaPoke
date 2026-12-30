@@ -294,6 +294,8 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_CMDR_RESET, S_CMDR_LEAVE, S_CMDR_LEAVE_Q, S_CMDR_LEAVE_NOTE, S_CMDR_RESET_Q, S_CMDR_RESET_NOTE, S_CMDR_STAY, S_CMDR_RESET_GO, S_CMDR_HOLD, S_CMDR_CANCEL,
   S_ROOM_ON_TOP, S_ROOM_STACK_FMT,   // fork: the room: what stands on a desk or table (picker caption; hint)
   S_BELL_SAVED, S_BELL_GOT, S_HOLD_INFO_BELL,   // fork: the COMFORT BELL: it rang and the creature stays; one earned; its card
+  S_ROOM_PACKS_OLD,   // fork: the room: a furniture pack on the card is out of date
+  S_UPD_PACKS_FMT, S_UPD_PACKS_GO, S_UPD_PACKS_DONE,   // fork: Settings > UPDATES: furniture packs over the air
   STR_COUNT
 };
 

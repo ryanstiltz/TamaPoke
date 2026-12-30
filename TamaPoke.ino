@@ -65,7 +65,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "5.5.0"
+#define FW_VERSION "5.5.1"
 
 // Display flip (Settings -> clock page, button right of OK): rotates the whole
 // picture 180 deg for a case where the screen is mounted upside down. Drawing
@@ -1863,7 +1863,8 @@ void setup() {
   // long-press flush in loop() is for.
   esp_register_shutdown_handler([]() { flushBeforePowerLoss("shutdown"); });
 
-  nuInit(FW_VERSION, batPercent, batCharging);   // fork: the radio stays off until the player asks
+  nuInit(FW_VERSION, batPercent, batCharging);
+  nuPackHooks(roomPackWanted, roomPackFits);   // fork (2026-12-29): furniture packs over the air   // fork: the radio stays off until the player asks
   nameAskLoad();
   meetStoreLoad();   // fork: the friends list and this board's id
   lastInteract = millis();
@@ -1939,7 +1940,7 @@ void loop() {
     if (updPick && !onUpdates) { updPick = false; nuScanEnd(); }   // left the page: the scan's radio goes off
     if (updPick) nuScanCount();                                     // finishes a scan (and the radio's power-down) promptly
     if (nuBusy()) { if (onUpdates) lastInteract = now; else nuCancel(); }
-    else if (!onUpdates && nuStatus().state != NU_IDLE && nuStatus().state != NU_DONE) nuReset();
+    else if (!onUpdates && nuStatus().state != NU_IDLE && nuStatus().state != NU_DONE && nuStatus().state != NU_PACKS_DONE) nuReset();
   }
 
   // fork: furniture for what has been done since (and, the first time, the
@@ -1993,6 +1994,10 @@ void loop() {
   if (sdRoomArtDirty && !transferMode()) {
     sdRoomArtDirty = false;
     roomArtLoad();
+  }
+  {   // fork (2026-12-29): a furniture pack the updater downloaded and checked: onto the card, here, never on the network task
+    char fn[40]; uint8_t *blob; size_t bn;
+    while (nuPackTake(fn, sizeof(fn), &blob, &bn)) { roomPackFileWrite(fn, blob, bn); free(blob); }
   }
 
   // A farewell or release just finished: the creature is waiting for a slot.
@@ -8353,6 +8358,12 @@ void renderRoom() {
     gfx->flush();
     return;
   }
+  {   // fork (2026-12-29): a furniture pack from an older build is on the card; its pieces cannot be drawn, so say so on arriving
+    static uint32_t lastDraw = 0;
+    const uint32_t now = millis();
+    if ((!lastDraw || now - lastDraw > 3000) && !roomVisiting() && roomPacksStale()) roomSay(T(S_ROOM_PACKS_OLD), 5000);
+    lastDraw = now ? now : 1;
+  }
   gNight = (!roomVisiting() && pet.sleeping) || sceneHour() < 6 || sceneHour() >= 20;
   const int8_t ckey = (int8_t)((gNight ? 1 : 0) | (roomEdit ? 2 : 0) | (roomVisiting() ? 4 : 0));   // fork: decorating also shows a missing theme's gaps
   if (!roomCanvas || roomCanvasRev != roomRevision() || roomCanvasKey != ckey) {
@@ -10827,6 +10838,8 @@ void renderUpdates() {
       snprintf(l1, sizeof(l1), T(S_UPD_DOWNLOADING_FMT), st.total ? (unsigned)((uint64_t)st.done * 100 / st.total) : 0u);
       break;
     case NU_VERIFYING:  snprintf(l1, sizeof(l1), "%s", T(S_UPD_VERIFYING)); break;
+    case NU_PACKS_AVAILABLE: snprintf(l1, sizeof(l1), T(S_UPD_PACKS_FMT), (unsigned)st.packs); snprintf(l2, sizeof(l2), "v%s", FW_VERSION); break;
+    case NU_PACKS_DONE: snprintf(l1, sizeof(l1), "%s", T(S_UPD_PACKS_DONE)); break;
     case NU_DONE:
       snprintf(l1, sizeof(l1), T(S_UPD_DONE_FMT), st.version);
       snprintf(l2, sizeof(l2), "%s", T(S_UPD_DONE_HINT));
@@ -10853,6 +10866,8 @@ void renderUpdates() {
   if (state == NU_AVAILABLE && !busy) {
     snprintf(b, sizeof(b), T(S_UPD_INSTALL_FMT), st.version);
     updButton(UPD_Y_ACT, b, UI_ACCENT, UI_CREAM);
+  } else if (state == NU_PACKS_AVAILABLE && !busy) {
+    updButton(UPD_Y_ACT, T(S_UPD_PACKS_GO), UI_ACCENT, UI_CREAM);
   } else if (state == NU_DONE) {
     updButton(UPD_Y_ACT, T(S_UPD_RESTART), UI_ACCENT, UI_CREAM);
   } else if (!busy && have) {
@@ -10918,6 +10933,7 @@ void updatesTap(int16_t x, int16_t y) {
     else { nuReset(); nuCheck(); }
   } else if (updHit(UPD_Y_ACT, x, y)) {
     if (st.state == NU_AVAILABLE && !busy) { sfxPlay(SFX_TAP); nuInstall(); }
+    else if (st.state == NU_PACKS_AVAILABLE && !busy) { sfxPlay(SFX_TAP); nuPacksGet(); }
     else if (st.state == NU_DONE) { sfxPlay(SFX_TAP); delay(150); ESP.restart(); }   // the shutdown hook saves first
     else if (!busy && have) { sfxPlay(SFX_TAP); nuClearCreds(); nuReset(); }
   }
