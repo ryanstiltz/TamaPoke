@@ -21,6 +21,7 @@
 #define NU_MIN_BATTERY 30
 #define NU_JOIN_MS 20000
 #define NU_STALL_MS 20000
+#define CLOCK_EPOCH_FLOOR_NU 1767225600UL   // 1 Jan 2026, the same floor as pet.h CLOCK_EPOCH_FLOOR (a server cannot hand over an earlier time)
 
 static NuStatus gSt = {NU_IDLE, NUE_NONE, 0, 0, "", 0, 0};
 static char gRunning[16] = "0";
@@ -28,7 +29,17 @@ static int (*gBatt)() = nullptr;
 static bool (*gChg)() = nullptr;
 static volatile bool gCancel = false;
 static volatile bool gBusy = false;
-enum NuOp : uint8_t { OP_CHECK = 1, OP_INSTALL, OP_PACKS };
+enum NuOp : uint8_t { OP_CHECK = 1, OP_INSTALL, OP_PACKS, OP_TIME };
+
+// fork (2026-12-29): the server's clock, from the Date header of whatever was asked last (see nuTimeTake)
+static volatile uint32_t gTimeUtc = 0, gTimeAtMs = 0;
+static volatile bool gTimeFresh = false;
+uint32_t nuTimeTake() {
+  if (!gTimeFresh) return 0;
+  gTimeFresh = false;
+  const uint32_t age = (millis() - gTimeAtMs) / 1000UL;
+  return age > 600 ? 0 : gTimeUtc + age;
+}
 
 // fork (2026-12-29): furniture packs (see netupdate.h)
 static bool (*gPackWanted)(const char *) = nullptr;
@@ -250,12 +261,16 @@ struct Fetch {
       else http.begin(plain, url);
       http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
       http.setReuse(false);
-      static const char *keys[] = { "Location" };
-      http.collectHeaders(keys, 1);
+      static const char *keys[] = { "Location", "Date" };
+      http.collectHeaders(keys, 2);
       http.setTimeout(NU_STALL_MS);
       http.setUserAgent("TamaPoke-updater");
       const int code = http.GET();
       gLastHttp = code;
+      if (code > 0) {   // the server's time, from this hop (the last one counts)
+        const uint32_t t = nuParseHttpDate(http.header("Date").c_str());
+        if (t >= CLOCK_EPOCH_FLOOR_NU) { gTimeUtc = t; gTimeAtMs = millis(); gTimeFresh = true; }
+      }
       Serial.printf("net: GET %.60s%s -> %d%s%s (heap %u)\n", url.c_str(), url.length() > 60 ? "..." : "", code,
                     code < 0 ? " " : "", code < 0 ? HTTPClient::errorToString(code).c_str() : "", (unsigned)ESP.getFreeHeap());
       if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308) return code;
@@ -325,6 +340,15 @@ static void doCheck(NuManifest *m) {
   strncpy(gSt.version, m->fw, sizeof(gSt.version) - 1);
   gSt.bytes = m->fwBytes;
   setState(NU_AVAILABLE);
+}
+
+// A request made for its Date header alone: the manifest is fetched and thrown away.
+static void doTime() {
+  setState(NU_CHECKING);
+  gTimeFresh = false;
+  size_t n = 0;
+  fetchSmall(baseUrl() + "update.txt", gManifestBuf, sizeof(gManifestBuf), &n);
+  if (gTimeFresh) setState(NU_TIME_DONE); else fail(NUE_SERVER);
 }
 
 static void doInstall(NuManifest *m) {
@@ -458,7 +482,7 @@ static void nuTask(void *arg) {
   if (cancelled) { netDown(); setState(NU_IDLE); }
   else if (e) { netDown(); fail(e); }
   else {
-    if (op == OP_CHECK) doCheck(m); else if (op == OP_PACKS) doPacks(m); else doInstall(m);
+    if (op == OP_CHECK) doCheck(m); else if (op == OP_PACKS) doPacks(m); else if (op == OP_TIME) doTime(); else doInstall(m);
     netDown();
     if (gCancel && gSt.state != NU_DONE) setState(NU_IDLE);
   }
@@ -483,6 +507,7 @@ static void start(NuOp op) {
 void nuCheck() { start(OP_CHECK); }
 void nuInstall() { start(OP_INSTALL); }
 void nuPacksGet() { start(OP_PACKS); }
+void nuTimeSync() { start(OP_TIME); }
 void nuCancel() {
   if (!gBusy) return;
   gCancel = true;             // the task notices within a moment, aborts the write and drops the radio

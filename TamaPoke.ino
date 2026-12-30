@@ -52,6 +52,7 @@
 #include "pmdscale.h"   // fork: the pet is drawn at a size that follows its real height
 #include "cmdr.h"        // fork: the COMMANDER life tracker
 #include "netupdate.h"   // fork: over-the-air updates, on request (Settings > UPDATES)
+#include "datemath.h"     // fork: calendar arithmetic for Settings > DATE
 #include "rtcbat.h"
 #include "imu.h"
 #include "steps.h"
@@ -65,7 +66,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "5.5.2"
+#define FW_VERSION "5.5.3"
 
 // Display flip (Settings -> clock page, button right of OK): rotates the whole
 // picture 180 deg for a case where the screen is mounted upside down. Drawing
@@ -382,13 +383,14 @@ uint8_t cardPage = 0;         // 0 perfil, 1 stats+medallas
 bool menuOpen = false;
 #define MENU_W 280
 #define MENU_X (CX - MENU_W / 2)
-#define MENU_Y 54      // fork: seven rows now (COMMANDER): the panel grew up and down, still inside the glass
-#define MENU_H 354
+#define MENU_Y 78      // fork: six rows (STATS is gone: the stat card is a swipe up from the pet): the panel is centred on the glass
+#define MENU_H 306
 #define MENU_ROW_H 44
 #define MENU_ROW_GAP 4
-// 7 rows by name: STATS / POKEDEX / JUKEBOX / COMMANDER / SETTINGS / RETIRE / CLOSE. (The
-// bag is a stop on the swipe row now.) Panel spans (93..373) x (54..408).
-enum : uint8_t { MENU_STATS = 0, MENU_DEX, MENU_JUKE, MENU_CMDR, MENU_SETTINGS, MENU_RETIRE, MENU_CLOSE, MENU_ROWS };   // fork: COMMANDER sits beside SETTINGS
+// 6 rows by name: POKEDEX / JUKEBOX / COMMANDER / SETTINGS / RETIRE / CLOSE. (The bag is a stop on
+// the swipe row now, and the stats card is a swipe up from the pet: there is no STATS row.) Panel spans
+// (93..373) x (78..384).
+enum : uint8_t { MENU_DEX = 0, MENU_JUKE, MENU_CMDR, MENU_SETTINGS, MENU_RETIRE, MENU_CLOSE, MENU_ROWS };   // fork: COMMANDER sits beside SETTINGS
 #define MENU_ROW_Y(i) (MENU_Y + 11 + (i) * (MENU_ROW_H + MENU_ROW_GAP))
 
 // Jukebox modal, reached from MENU_JUKE. Active track comes from
@@ -453,11 +455,15 @@ char partyBannerName[14] = "";
 
 bool clockOpen = false;       // pantalla de ajuste de hora (deslizar abajo)
 int clockH = 12, clockM = 0;  // hora en edicion
+int clockYear = 2026, clockMon = 1, clockDay = 1;   // fork: the date being edited (Settings > DATE)
+bool gDateSynced = false;                           // fork: the last SYNC worked (shown on its button until the page closes)
+void dateNetTick();
+void dateFieldsFrom(uint32_t e);
 // Settings is paged: 0 is the clock, 1 is sound/volume/brightness/language and
 // the reset. Declared up here with the other screen state because openClock()
 // resets both, and uiRimTarget() pages it -- both of which sit above the
 // settings screen's own section.
-#define CLOCK_PAGES 6   // the clock, the options, GAME (speed, farewell, eggs), THEME, CLOCK and UPDATES (fork)
+#define CLOCK_PAGES 7   // the clock, the options, GAME (speed, farewell, eggs), THEME, CLOCK, UPDATES and DATE (fork)
 uint8_t clockPage = 0;
 // The reset confirm, on the settings screen. Its own flag rather than another
 // choiceKind: that dialog is drawn over the MAIN screen, and this one is modal
@@ -1674,6 +1680,8 @@ bool gClock24 = true;
 bool gStandbyClock = true;
 uint8_t gStandbyFace = SB_FACE_DOTS;   // fork: Settings > CLOCK > STYLE (standby.h)
 uint8_t gStandbyInk = SB_INK_WHITE;
+int16_t gTzMin = 0;      // fork (2026-12-29): minutes east of UTC, for the internet clock (Settings > DATE)
+bool gTzSet = false;     // false until it is chosen, or guessed on the first sync: an unset zone never changes the clock by itself
 bool faceEdit = false;   // fork: the face picker, full screen over Settings > CLOCK
 void clockPrefsLoad() {
   Preferences p;
@@ -1684,6 +1692,16 @@ void clockPrefsLoad() {
   if (gStandbyFace >= SB_FACE_COUNT) gStandbyFace = SB_FACE_DOTS;
   gStandbyInk = p.getUChar("sbink", SB_INK_WHITE);
   if (gStandbyInk >= SB_INK_COUNT) gStandbyInk = SB_INK_WHITE;
+  gTzSet = p.isKey("tzmin");
+  gTzMin = gTzSet ? p.getShort("tzmin", 0) : 0;
+  if (gTzMin < -720 || gTzMin > 840) { gTzMin = 0; gTzSet = false; }
+  p.end();
+}
+static void tzPut(int16_t m) {
+  gTzMin = m; gTzSet = true;
+  Preferences p;
+  if (!p.begin("tamapoke", false)) return;
+  p.putShort("tzmin", m);
   p.end();
 }
 static void clockPrefPut(const char *key, bool on) {
@@ -1936,7 +1954,8 @@ void loop() {
   }
   friendsTick(now);   // fork: the radio of the friends page, only while it is open
   {
-    const bool onUpdates = clockOpen && clockPage == 5;
+    dateNetTick();   // fork: a time the server gave (Settings > DATE > SYNC, or any update check)
+    const bool onUpdates = clockOpen && (clockPage == 5 || clockPage == 6);   // both pages may have the radio on
     if (updPick && !onUpdates) { updPick = false; nuScanEnd(); }   // left the page: the scan's radio goes off
     if (updPick) nuScanCount();                                     // finishes a scan (and the radio's power-down) promptly
     if (nuBusy()) { if (onUpdates) lastInteract = now; else nuCancel(); }
@@ -3610,8 +3629,7 @@ void onTap(int16_t x, int16_t y) {
       if (y < ry || y > ry + MENU_ROW_H) continue;
       sfxPlay(SFX_TAP);
       menuOpen = false;
-      if (i == MENU_STATS) { cardOpen = true; cardPage = 1; }   // straight to the stats page
-      else if (i == MENU_DEX) { galleryOpen = true; galleryPick = true; galleryPage = 0; rpickPage = 0; galleryDetail = 0; galleryDirty = true; }
+      if (i == MENU_DEX) { galleryOpen = true; galleryPick = true; galleryPage = 0; rpickPage = 0; galleryDetail = 0; galleryDirty = true; }
       else if (i == MENU_JUKE) { openJukebox(); }
       else if (i == MENU_CMDR) { cmdrSetupEnter(); }   // fork: the table tracker's setup
       else if (i == MENU_SETTINGS) { openClock(); }
@@ -8864,7 +8882,7 @@ void friendsTick(uint32_t now) {
   }
   gFriendsWasOpen = friendsOpen;
   if (gFriendsWin && !friendsWindowOn(now)) gFriendsWin = false;
-  const bool onUpdates = clockOpen && clockPage == 5;    // a Wi-Fi update check has the radio
+  const bool onUpdates = clockOpen && (clockPage == 5 || clockPage == 6);    // a Wi-Fi update check (or a clock sync) has the radio
   const bool want = (friendsOpen || gFriendsWin) && !lanOpen && !pickOpen && !battleOpen && !onUpdates;
   if (want && !gMeetRadio && (!gMeetFail || (int32_t)(now - gMeetRetryAt) >= 0)) friendsRadioOn();
   if (!want && gMeetRadio) friendsRadioOff();
@@ -10181,6 +10199,8 @@ void openClock() {
   uint32_t e = pet.lastSeenEpoch ? pet.lastSeenEpoch : rtcEpoch();
   clockH = (e / 3600) % 24;
   clockM = (e / 60) % 60;
+  dateFieldsFrom(e);
+  gDateSynced = false;
   clockOpen = true;
   clockPage = 0;         // always opens on the clock, never on wherever it was
   resetConfirm = false;  // and never with a wipe half-asked
@@ -10936,6 +10956,146 @@ void updatesTap(int16_t x, int16_t y) {
     else if (st.state == NU_PACKS_AVAILABLE && !busy) { sfxPlay(SFX_TAP); nuPacksGet(); }
     else if (st.state == NU_DONE) { sfxPlay(SFX_TAP); delay(150); ESP.restart(); }   // the shutdown hook saves first
     else if (!busy && have) { sfxPlay(SFX_TAP); nuClearCreds(); nuReset(); }
+  }
+}
+
+// ---------- page 7: DATE (fork, 2026-12-29) ----------
+// The clock page sets the hour and the minute and keeps the day it had, so a board whose battery-backed
+// clock started on the wrong day (a blank one begins on 1 January 2026) showed the wrong date for good.
+// This page sets the date by hand (DAY, MONTH, YEAR, then SET DATE), or reads it from the internet:
+// SYNC FROM WI-FI asks the update server what time it is (the Date header of its answer), adds the
+// UTC offset set on the row above, and sets the clock to that. The offset steps by half hours (UTC-08:00
+// ... UTC+14:00) and is guessed on the first sync from the hour the board was showing; daylight saving is
+// one step of the offset. After the first offset is known, every successful update check also corrects a
+// clock that has drifted by more than a minute and a half. The radio is on only while a sync runs.
+#define DATE_Y0 80
+#define DATE_PITCH 48
+enum : uint8_t { DR_DAY = 0, DR_MON, DR_YEAR, DR_SET, DR_TZ, DR_SYNC, DR_ROWS };
+static int dateRowY(int i) { return DATE_Y0 + i * DATE_PITCH; }
+int uiDateRowCenterY(int i) { return dateRowY(i) + UI_TAP_MIN / 2; }
+int uiDateRows() { return DR_ROWS; }
+int uiDateStepX(int i, int dir) { int rx, rw; gameToggleRect(dateRowY(i), UI_TAP_MIN, &rx, &rw); return dir < 0 ? rx + SET_STEP_W / 2 : rx + rw - SET_STEP_W / 2; }   // the middle of a stepper's - or +
+static uint32_t gDateUtc = 0, gDateUtcMs = 0;   // the last UTC time the server gave, and when (to re-apply it after the zone changes)
+
+void dateFieldsFrom(uint32_t e) {
+  int32_t y; uint32_t m, d;
+  dmCivilFromDays((int32_t)(e / 86400UL), &y, &m, &d);
+  clockYear = y < 2026 ? 2026 : (y > 2099 ? 2099 : y);
+  clockMon = (int)m; clockDay = (int)d;
+}
+static void dateSetLocal(uint32_t local) {   // the clock, to this local time: no aging (pet.setClock does not judge it)
+  if (local < CLOCK_EPOCH_FLOOR) return;
+  rtcSetEpoch(local);
+  pet.setClock(local);
+  dateFieldsFrom(local);
+}
+static uint32_t dateNowLocal() { return pet.lastSeenEpoch ? pet.lastSeenEpoch : rtcEpoch(); }
+void dateNetTick() {
+  const bool asked = nuStatus().state == NU_TIME_DONE;   // the SYNC button, as opposed to a time seen in passing
+  const uint32_t utc = nuTimeTake();
+  if (!utc) { if (asked) nuReset(); return; }
+  if (!asked && !gTzSet) return;                          // no zone chosen yet: a check on its own never moves the clock
+  const uint32_t cur = dateNowLocal();
+  if (!gTzSet) {   // the first sync: the zone is whatever makes the hour the board shows agree with the server's
+    int d = (int)((cur / 60) % 1440) - (int)((utc / 60) % 1440);   // minutes east, modulo a day
+    while (d > 720) d -= 1440;
+    while (d < -720) d += 1440;
+    d = (d >= 0 ? d + 15 : d - 15) / 30 * 30;
+    tzPut((int16_t)(d < -720 ? -720 : (d > 840 ? 840 : d)));
+  }
+  const uint32_t local = (uint32_t)((int64_t)utc + (int64_t)gTzMin * 60);
+  const uint32_t diff = local > cur ? local - cur : cur - local;
+  if (asked || diff >= 90) dateSetLocal(local);
+  if (asked) { gDateUtc = utc; gDateUtcMs = millis(); gDateSynced = true; nuReset(); }
+}
+static void dateZoneText(char *out, size_t n) {
+  const int a = gTzMin < 0 ? -gTzMin : gTzMin;
+  snprintf(out, n, "UTC%c%02d:%02d", gTzMin < 0 ? '-' : '+', a / 60, a % 60);
+}
+static void dateStepper(int y, const char *text) {
+  int rx, rw;
+  updRect(y, &rx, &rw);
+  gfx->fillRoundRect(rx, y, rw, UI_TAP_MIN, 10, UI_BG_DAY);
+  gfx->drawRoundRect(rx, y, rw, UI_TAP_MIN, 10, UI_INK);
+  for (int b = 0; b < 2; b++) {
+    const int bx = b ? rx + rw - SET_STEP_W : rx;
+    gfx->fillRoundRect(bx, y, SET_STEP_W, UI_TAP_MIN, 10, UI_WHITE);
+    gfx->drawRoundRect(bx, y, SET_STEP_W, UI_TAP_MIN, 10, UI_INK);
+    gfx->setTextColor(UI_INK);
+    gfx->setTextSize(3);
+    gfx->setCursor(bx + SET_STEP_W / 2 - 8, y + UI_TAP_MIN / 2 - 11);
+    gfx->print(b ? "+" : "-");
+  }
+  uiDrawTextCenter(CX, y, UI_TAP_MIN, rw - 2 * SET_STEP_W - 8, UIT_SMALL, UIT_TINY, text, UI_INK);
+}
+static int dateStepHit(int y, int16_t x, int16_t ty) {   // -1 / +1 on the ends of a stepper, 0 elsewhere
+  int rx, rw;
+  updRect(y, &rx, &rw);
+  if (!updHit(y, x, ty)) return 0;
+  return x < rx + SET_STEP_W ? -1 : (x > rx + rw - SET_STEP_W ? 1 : 0);
+}
+void renderClockDate() {
+  gfx->setTextColor(UI_INK);
+  gfx->setTextSize(3);
+  gfx->setCursor(CX - (int)strlen(T(S_DATE_TITLE)) * 9, 30);
+  gfx->print(T(S_DATE_TITLE));
+  char b[40];
+  snprintf(b, sizeof(b), T(S_DAY_FMT), (unsigned)clockDay);
+  dateStepper(dateRowY(DR_DAY), b);
+  snprintf(b, sizeof(b), T(S_MONTH_FMT), T((StrId)(S_MO_JAN + clockMon - 1)));
+  dateStepper(dateRowY(DR_MON), b);
+  snprintf(b, sizeof(b), T(S_YEAR_FMT), (unsigned)clockYear);
+  dateStepper(dateRowY(DR_YEAR), b);
+  updButton(dateRowY(DR_SET), T(S_DATE_SET), UI_ACCENT, UI_CREAM);
+  dateZoneText(b, sizeof(b));
+  dateStepper(dateRowY(DR_TZ), b);
+  const NuStatus &st = nuStatus();
+  char ssid[33];
+  nuSsid(ssid, sizeof(ssid));
+  const bool have = ssid[0] != 0;
+  if (nuBusy()) updButton(dateRowY(DR_SYNC), T(S_UPD_CONNECTING), UI_BAR_BAD, UI_WHITE);
+  else if (st.state == NU_ERROR) updButton(dateRowY(DR_SYNC), updErrText(st.error), UI_TRACK, UI_INK);
+  else if (gDateSynced) updButton(dateRowY(DR_SYNC), T(S_DATE_SYNCED), UI_WHITE, UI_INK);
+  else updButton(dateRowY(DR_SYNC), T(S_DATE_SYNC), have ? UI_ACCENT : UI_TRACK, have ? UI_CREAM : UI_INK_SOFT);
+}
+void clockDateTap(int16_t x, int16_t y) {
+  int dir;
+  if ((dir = dateStepHit(dateRowY(DR_DAY), x, y))) {
+    const int n = dmMonthDays(clockYear, (uint32_t)clockMon);
+    clockDay = (clockDay - 1 + dir + n) % n + 1;
+    sfxPlay(SFX_TAP);
+  } else if ((dir = dateStepHit(dateRowY(DR_MON), x, y))) {
+    clockMon = (clockMon - 1 + dir + 12) % 12 + 1;
+    const int n = dmMonthDays(clockYear, (uint32_t)clockMon);
+    if (clockDay > n) clockDay = n;
+    sfxPlay(SFX_TAP);
+  } else if ((dir = dateStepHit(dateRowY(DR_YEAR), x, y))) {
+    const int ny = clockYear + dir;
+    if (ny < 2026 || ny > 2099) { sfxPlay(SFX_DENY); return; }
+    clockYear = ny;
+    const int n = dmMonthDays(clockYear, (uint32_t)clockMon);
+    if (clockDay > n) clockDay = n;
+    sfxPlay(SFX_TAP);
+  } else if (updHit(dateRowY(DR_SET), x, y)) {
+    const uint32_t e = dmEpoch(clockYear, (uint32_t)clockMon, (uint32_t)clockDay, dateNowLocal() % 86400UL);   // the hour and minute stay
+    dateSetLocal(e);
+    gDateSynced = false;
+    clockOpen = false;
+    sfxPlay(SFX_TAP);
+  } else if ((dir = dateStepHit(dateRowY(DR_TZ), x, y))) {
+    int m = gTzMin + dir * 30;
+    if (m < -720 || m > 840) { sfxPlay(SFX_DENY); return; }
+    tzPut((int16_t)m);
+    if (gDateUtc && millis() - gDateUtcMs < 3600000UL)   // a time the server gave this hour: the new zone is applied to it at once
+      dateSetLocal((uint32_t)((int64_t)gDateUtc + (millis() - gDateUtcMs) / 1000 + (int64_t)gTzMin * 60));
+    sfxPlay(SFX_TAP);
+  } else if (updHit(dateRowY(DR_SYNC), x, y)) {
+    char ssid[33];
+    nuSsid(ssid, sizeof(ssid));
+    sfxPlay(SFX_TAP);
+    if (nuBusy()) nuCancel();
+    else if (!ssid[0]) { clockPage = 5; openWifiPicker(); }   // no Wi-Fi yet: pick one on the UPDATES page
+    else { nuReset(); gDateSynced = false; nuTimeSync(); }
   }
 }
 
@@ -11950,6 +12110,7 @@ void renderClock() {
   else if (clockPage == 2) renderGameOptions();
   else if (clockPage == 3) renderThemePage();
   else if (clockPage == 4) renderClockFormat();
+  else if (clockPage == 6) renderClockDate();
   else renderUpdates();
 
   // page indicator (and battery readout on Audio & Display) under the title
@@ -12062,6 +12223,7 @@ void clockTap(int16_t x, int16_t y) {
   if (clockPage == 3) { themeTap(x, y); return; }
   if (clockPage == 4) { clockFormatTap(x, y); return; }
   if (clockPage == 5) { updatesTap(x, y); return; }
+  if (clockPage == 6) { clockDateTap(x, y); return; }
   if (clockPage == 0) {
     for (int i = 0; i < SET_ROWS; i++) {
       int rx, ry, rw, rh;
@@ -13874,7 +14036,7 @@ void renderBattle() {
 
   // x=82 not 58: at y=60 the round bezel starts around x=77, and a longer
   // name like BLASTOISE was losing its first characters off the edge
-  btlSide(82, 82, 300, 40, btlFoe, 1);    // foe reads top-left, sprite top-right
+  btlSide(82, 82, 300, 54, btlFoe, 1);    // foe reads top-left, sprite top-right (fork: 14 px lower, so a tall one clears the rim)
   btlSide(250, 190, 76, 168, btlYou, 0);  // you read bottom-right, sprite bottom-left
 
   // Waiting on the other device. Without this the screen is identical to the
@@ -17683,7 +17845,6 @@ void renderCard() {
 // Row labels are built fresh each frame because two of them carry live counts.
 static void menuRowLabel(int i, char *out, size_t n) {
   switch (i) {
-    case MENU_STATS: snprintf(out, n, "%s", T(S_STATS)); break;
     case MENU_DEX:   snprintf(out, n, T(S_POKEDEX_FMT),
                               pet.dexCountIn(DEXV_COMPLETE, false, 1, DEX_COUNT), DEX_COUNT); break;
     case MENU_JUKE:     snprintf(out, n, "%s", T(S_JUKEBOX)); break;
@@ -20007,11 +20168,10 @@ void drawPmdActZ(PmdMon &m, uint8_t actId, int cx, int groundY, uint32_t t, bool
   }
   uint8_t s = sBase;
   uint32_t sc;
-  if (zPct) {   // percent, not whole; the rows an action's body reaches must still fit (an attack frame is bigger)
+  if (zPct) {   // percent, not whole. Every action keeps the idle body's zoom (no size pop when it attacks); only a frame taller than the glass shrinks it
     uint32_t z = zPct;
-    const uint32_t bh = a.base > a.top ? a.base - a.top : a.h;
-    if (bh * z > 25000) z = 25000 / bh;
-    if (z < (maxS <= 2 ? 100u : 200u)) z = maxS <= 2 ? 100u : 200u;
+    if (a.h * z > 25000) z = 25000 / a.h;
+    if (z < pmdMinZoom(maxS)) z = pmdMinZoom(maxS);
     sc = z * zoom100 / 100;
   } else {
     while (s > 2 && a.h * s > 250) s--;  // acciones con frame grande (ataque)

@@ -44,7 +44,7 @@ void uiTrainTileRect(int i, int *x, int *y, int *w, int *h);
 void uiTrainNavRect(int dir, int *x, int *y, int *w, int *h);
 int uiTrainPageOf(int i);
 extern uint8_t trainPage;
-void onSwipe(int dir);
+void onSwipe(int dir); void onSwipeV(int dir);
 extern bool tiltOpen, rhyOpen, seqOpen, braceOpen, sumoOpen, strikeOpen, catchOpen, balOpen;
 int uiBagRowCenterY(int i);
 int uiBagUseCenterY();
@@ -228,12 +228,19 @@ int main(int argc, char **argv) {
   click(233, 60);                        // name/status band opens the menu
   if (!menuOpen) { printf("FAIL: name band did not open the menu\n"); return 1; }
   click(233, uiMenuRowCenterY(0));       // asked, not hardcoded: see the note there
-  if (!cardOpen || cardPage != 1) {
-    printf("FAIL: STATS row -> cardOpen=%d cardPage=%d (want 1,1)\n",
-           (int)cardOpen, (int)cardPage);
-    return 1;
+  {   // fork (2026-12-29): there is no STATS row any more; the first row is the Pokedex
+    extern bool galleryOpen, galleryPick;
+    if (cardOpen || !galleryOpen || !galleryPick) {
+      printf("FAIL: first menu row -> cardOpen=%d galleryOpen=%d (want the Pokedex, not the stats card)\n", (int)cardOpen, (int)galleryOpen);
+      return 1;
+    }
+    galleryOpen = galleryPick = false;
   }
-  printf("PASS: menu STATS row opens the stats card page\n");
+  printf("PASS: the menu's first row is the Pokedex (the stats card is a swipe up, not a menu row)\n");
+  onSwipeV(-1);
+  if (menuOpen || !cardOpen) { printf("FAIL: swipe up from the pet did not open the stats card\n"); return 1; }
+  printf("PASS: and the stats card is one swipe up from the pet\n");
+  cardOpen = false;
 
   // The row BELOW it is its own row rather than more of row 0's hit area --
   // which is how the tap above used to land. Fork: the bag left the menu for
@@ -247,8 +254,8 @@ int main(int argc, char **argv) {
     return 1;
   }
   printf("PASS: menu row 1 is its own row, and the bag is no longer in the menu\n");
-  extern bool galleryOpen, menuOpen;
-  galleryOpen = menuOpen = false;
+  extern bool galleryOpen, menuOpen, jukeOpen;
+  galleryOpen = menuOpen = jukeOpen = false;   // (row 1 is the Jukebox now)
   extern bool partyOpen;
   onSwipe(1);   // fork (2026-12-28): Explore is the stop just left of the pet,
   onSwipe(1);   // the party the one past it,

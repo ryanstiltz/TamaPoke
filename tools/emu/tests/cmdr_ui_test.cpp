@@ -85,7 +85,7 @@ static void seatPt(int n, int k, int lx, int ly, int *gx, int *gy) {
 static void openSetup() {
   render();
   tap(233, 60);                       // the name/status band opens the menu
-  tap(233, uiMenuRowCenterY(3));      // COMMANDER, the row beside SETTINGS
+  tap(233, uiMenuRowCenterY(2));      // COMMANDER, the row beside SETTINGS
 }
 static void startGame(int n, int life) {
   extern uint8_t cmdrSetN; extern int16_t cmdrSetLife;
@@ -109,21 +109,21 @@ int main() {
   gCmdr = CmdrGame();
   render(); tap(233, 60);
   ck(menuOpen, "tapping the name band opens the menu");
-  { // seven rows: every corner of the panel must still sit on the round glass (radius 233 about 232.5)
-    const int top = uiMenuRowCenterY(0) - 22 - 11, bot = uiMenuRowCenterY(6) + 22 + 11;
+  { // six rows: every corner of the panel must still sit on the round glass (radius 233 about 232.5)
+    const int top = uiMenuRowCenterY(0) - 22 - 11, bot = uiMenuRowCenterY(5) + 22 + 11;
     bool onGlass = true;
     for (int cy : { top, bot }) for (int cx : { 93, 373 }) {
       const float dx = cx - 232.5f, dy = cy - 232.5f;
       if (sqrtf(dx * dx + dy * dy) > 231.0f) { onGlass = false; printf("   corner (%d,%d) is %.1f from the centre\n", cx, cy, sqrtf(dx * dx + dy * dy)); }
     }
-    ck(onGlass, "the seven-row menu panel stays on the glass"); }
-  tap(233, uiMenuRowCenterY(3));
+    ck(onGlass, "the six-row menu panel stays on the glass"); }
+  tap(233, uiMenuRowCenterY(2));
   ck(cmdrSetupOpen && !menuOpen && !strcmp(scr(), "cmdrsetup") && !clockOpen, "the COMMANDER row opens the setup, and it is not a Settings page");
   { render(); tap(233, 356 + 22);
     ck(!cmdrSetupOpen && !strcmp(scr(), "main"), "BACK on the setup returns to the pet");
     openSetup(); onSwipeV(1);
     ck(!cmdrSetupOpen, "and so does swiping down");
-    render(); tap(233, 60); tap(233, uiMenuRowCenterY(4));
+    render(); tap(233, 60); tap(233, uiMenuRowCenterY(3));
     ck(clockOpen && !cmdrSetupOpen && !menuOpen, "the SETTINGS row is still there, still opens Settings");
     clockOpen = false; }
   startGame(4, 40);

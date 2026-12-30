@@ -695,6 +695,15 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     extern uint8_t clockPage;
     clockOpen = true; clockPage = 2; levelSpeedSet(20); farewellLevelSet(60);
   }
+  // fork (2026-12-29): Settings > DATE (a blank board's clock: 12 January 2026), and after a sync
+  else if (!strcmp(screen, "dateset") || !strcmp(screen, "datesync") || !strcmp(screen, "datenowifi")) {
+    extern uint8_t clockPage; extern bool gDateSynced; extern int16_t gTzMin; extern bool gTzSet;
+    void nuHostTime(uint32_t); void dateNetTick(); void openClock(); void nuTimeSync();
+    pet.setClock(1768240502UL);   // Mon 12 Jan 2026 17:55 UTC
+    openClock(); clockPage = 6;
+    if (strcmp(screen, "datenowifi")) nuSetCreds("HomeNet", "x");
+    if (!strcmp(screen, "datesync")) { gTzMin = -480; gTzSet = true; nuHostTime(1798574901UL + 8 * 3600UL); nuTimeSync(); dateNetTick(); openClock(); clockPage = 6; gDateSynced = true; }
+  }
   else if (!strcmp(screen, "settheme")) { extern uint8_t clockPage; clockOpen = true; clockPage = 3; }
   // fork: Settings > CLOCK, and the time page in 12 h
   else if (!strcmp(screen, "clockset") || !strcmp(screen, "clockset12")) {
@@ -797,6 +806,11 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     evoPickOpen = true;
   }
   else if (!strcmp(screen, "battle2")) { startBattle(9, 50); }
+  else if (!strncmp(screen, "battlesz", 8)) {   // fork (2026-12-29): the battle with --dex as you and <N> as the foe; a: both mid-lunge (attack frames)
+    const bool atk = screen[8] == 'a';
+    startBattle((int16_t)atoi(screen + (atk ? 9 : 8)), 50);
+    if (atk) { btlLungeUntil[0] = deadlineIn(130); btlLungeUntil[1] = deadlineIn(130); }
+  }
   else if (!strcmp(screen, "wild")) { startWildBattle(currentExploreRegion(), false); }
   else if (!strcmp(screen, "wildshiny")) {               // both name-plate marks: a shiny you already own
     startWildBattle(currentExploreRegion(), false);

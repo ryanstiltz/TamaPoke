@@ -307,6 +307,16 @@ void nuBootHealthy(uint32_t) {}
 void nuPackHooks(bool (*)(const char *), bool (*)(const char *, const uint8_t *, size_t)) {}
 bool nuPackTake(char *, size_t, uint8_t **, size_t *) { return false; }
 void nuPacksGet() { if (gNu.state == NU_PACKS_AVAILABLE) { gNu.packs = 0; gNu.done = gNu.total = 1; gNu.state = NU_PACKS_DONE; } }
+// the server's clock: what the next sync "reads" (TP_NET_TIME=<utc epoch>, or a test sets it); handed over once
+static uint32_t gNuTime = 0;
+void nuHostTime(uint32_t utc) { gNuTime = utc; }
+void nuTimeSync() {
+  if (!gNuSsid[0]) { gNu.error = NUE_NO_CREDS; gNu.state = NU_ERROR; return; }
+  if (!gNuTime) { if (const char *e = getenv("TP_NET_TIME")) gNuTime = (uint32_t)strtoul(e, nullptr, 10); }
+  if (!gNuTime) { gNu.error = NUE_SERVER; gNu.state = NU_ERROR; return; }
+  gNu.state = NU_TIME_DONE;
+}
+uint32_t nuTimeTake() { const uint32_t t = gNuTime; gNuTime = 0; return t; }
 bool nuConsole(const String &) { return false; }
 // the networks "in range" for the emulator and the tests: strongest first
 static const struct { const char *n; int8_t r; bool s; } kNuNets[] = {

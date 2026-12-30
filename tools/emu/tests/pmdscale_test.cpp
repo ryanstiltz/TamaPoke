@@ -71,8 +71,8 @@ int main() {
   {
     const PmdBody b = body(48, 4, 40, 30);
     ck(pmdZoomFor(150, b, 1) == 0, "the decorative wildlife (maxS 1, a fixed zoom) keeps its own size");
-    ck(pmdZoomFor(150, b, 2) > 0 && pmdZoomFor(150, b, 2) < pmdZoomFor(150, b, 3) && pmdZoomFor(150, b, 3) < pmdZoomFor(150, b, 4) && pmdZoomFor(150, b, 4) < pmdZoomFor(150, b, 5),
-       "the room, the games, battle and home each draw it a step bigger than the last");
+    ck(pmdZoomFor(150, b, 2) > 0 && pmdZoomFor(150, b, 2) < pmdZoomFor(150, b, 3) && pmdZoomFor(150, b, 3) < pmdZoomFor(150, b, 5),
+       "the room, the games and home each draw it a step bigger than the last");
     ck(pmdZoomFor(150, b, 6) > pmdZoomFor(150, b, 5), "and the gallery bigger than home");
     ck(pmdZoomFor(150, b, 5) > 0, "the home screen uses it");
     ck(pmdZoomFor(0, b, 5) == 0 && pmdZoomFor(DEX_COUNT + 1, b, 5) == 0, "an unknown species falls back");
@@ -85,12 +85,19 @@ int main() {
   {
     emuSetSpriteDir(SPRITE_DIR);
     std::vector<double> xs, ys, oldy;
+    int battleOver = 0, battleTiny = 0;
     PmdMon m;
     int n = 0;
     for (int d = 1; d <= DEX_COUNT; d += 3) {
       if (!m.load(d, false)) continue;
       const PmdAct &a = m.acts[PMD_IDLE];
       PmdBody pb; pb.frameH = a.h; pb.top = a.top; pb.base = a.base; pb.left = a.left; pb.right = a.right;
+      {   // battle: every creature in its slot (the foe's is about 104 px tall and 160 wide; the glass's rim is above it)
+        const uint16_t z = pmdZoomFor(d, pb, 4);
+        const double bh = (pb.base - pb.top) * z / 100.0, bw = (pb.right - pb.left + 1) * z / 100.0;
+        if (z && (bh > 106.5 || bw > 160.5)) { battleOver++; if (battleOver <= 3) printf("  dex %d is %.0f x %.0f in battle\n", d, bw, bh); }
+        if (z && bh < 60 && bh > 0) battleTiny++;
+      }
       xs.push_back(log((double)DEX_HEIGHT_DM[d]));
       ys.push_back(drawnH(d, pb));
       uint8_t s = a.h ? 170 / a.h : 5; if (s < 2) s = 2; if (s > 5) s = 5;
@@ -109,6 +116,8 @@ int main() {
       const double cOld = corr(xs, oldy), cNew = corr(xs, ys);
       printf("(%d species: drawn height vs real height, correlation old %.2f, new %.2f)\n", n, cOld, cNew);
       ck(cNew > 0.9 && cNew > cOld + 0.6, "across the dex, bigger creatures are drawn bigger (it was not so)");
+      ck(battleOver == 0, "in battle, no creature is drawn past its slot (104 px tall, 160 wide)");
+      ck(battleTiny == 0, "and none is drawn smaller than 60 px");
       PmdMon a, b;
       if (a.load(150, false) && b.load(25, false)) {
         auto h = [](PmdMon &x, int d) { const PmdAct &i = x.acts[PMD_IDLE]; PmdBody pb; pb.frameH = i.h; pb.top = i.top; pb.base = i.base; pb.left = i.left; pb.right = i.right; return drawnH(d, pb); };
