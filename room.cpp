@@ -119,7 +119,7 @@ static int packByFile(const char *file) {
 }
 bool roomPackWanted(const char *file) {
   const int p = packByFile(file);
-  return p >= 0 && (gDecorState[p] == RA_OLD || gDecorState[p] == RA_BAD);
+  return p >= 0 && gDecorState[p] != RA_READY;   // out of date, damaged, or a set the card does not have yet
 }
 bool roomPackFits(const char *file, const uint8_t *blob, size_t n) {
   const int p = packByFile(file);

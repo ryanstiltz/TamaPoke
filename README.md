@@ -3,7 +3,7 @@
 [![Flash in browser](https://img.shields.io/badge/flash-in%20browser-FF6B00?logo=googlechrome&logoColor=white)](https://eperdeme.github.io/TamaPoke/web/)
 [![MakerWorld](https://img.shields.io/badge/MakerWorld-3D%20case-00AE42?logo=bambulab&logoColor=white)](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi)
 ![Board](https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif&logoColor=white)
-![Firmware](https://img.shields.io/badge/firmware-v5.5.1-8A2BE2)
+![Firmware](https://img.shields.io/badge/firmware-v5.5.2-8A2BE2)
 ![Code](https://img.shields.io/badge/code-MIT-blue)
 ![Languages](https://img.shields.io/badge/languages-7-FFCB05)
 [![Stars](https://img.shields.io/github/stars/DylanPDao/TamaPoke?style=flat&logo=github&color=yellow)](https://github.com/DylanPDao/TamaPoke/stargazers)
@@ -117,8 +117,9 @@ Furniture comes from Adventure trips, in themed sets with their own wallpaper, t
 the other. All of the sets draw their walls and floors as one composed picture rather than a tiled swatch.
 
 The furniture art lives on the SD card in packs. When a pack on the card is out of date the room says so, and
-**Settings > UPDATES > CHECK FOR UPDATES** then offers **UPDATE FURNITURE**, which downloads the packs over Wi-Fi,
-checks them against the signed release and writes them to the card.
+**Settings > UPDATES > CHECK FOR UPDATES** then offers **GET FURNITURE**, which downloads the packs that are out of date
+*and any furniture set the card does not have yet* over Wi-Fi, checks them against the signed release and writes them
+to the card. (The big sprite and cry packs still come through the web installer.)
 
 | The room, stacked | WIZARD | NEON |
 |---|---|---|

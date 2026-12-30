@@ -668,10 +668,11 @@ wildlife (maxS 1) and callers passing their own zoom (the standby clock, scenery
 `tools/sdcard/room/`, and uploaded to the release beside the firmware). Old boards ignore the lines (unknown
 keys are skipped). A board that has a pack on its card in an older build (`roomPackWanted`: the file is there
 but fails the table's size/CRC) says so on entering the room, and Settings > UPDATES > CHECK then offers
-UPDATE FURNITURE (`NU_PACKS_AVAILABLE`, once the firmware itself is current). It downloads each wanted pack
+GET FURNITURE (`NU_PACKS_AVAILABLE`, once the firmware itself is current). It downloads each wanted pack
 whole, checks the manifest's SHA-256 and then `roomPackFits` (the art THIS build draws, for that pack), and
 only when all pass hands them to the main loop, which writes the card (`roomPackFileWrite`: a `.new` file,
-renamed over the old one) and re-reads it. The network task never touches the SD. A pack that is simply
-absent is never fetched (nobody is given themes they did not install). `NU_PACKS_MAX` is 8 = `ROOM_DECOR_MAX`.
+renamed over the old one) and re-reads it. The network task never touches the SD. A set the card does not have
+yet (WIZARD, NEON, a later one) is offered in the same step (`roomPackWanted`: any pack that is not ready, with a
+card to write to), so one tap brings the card fully up to date. The button reads GET FURNITURE. `NU_PACKS_MAX` is 8 = `ROOM_DECOR_MAX`.
 Whenever a release changes a pack's bytes, publish the packs with it, or boards on the old ones cannot be
 brought up to date without a card reader or the web installer.

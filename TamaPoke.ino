@@ -65,7 +65,7 @@
 
 // Version del firmware. Subir este numero en cada release (y manifest.json para
 // el instalador web). Se muestra en la pantalla de ajustes y por serie al arrancar.
-#define FW_VERSION "5.5.1"
+#define FW_VERSION "5.5.2"
 
 // Display flip (Settings -> clock page, button right of OK): rotates the whole
 // picture 180 deg for a case where the screen is mounted upside down. Drawing
@@ -1864,7 +1864,7 @@ void setup() {
   esp_register_shutdown_handler([]() { flushBeforePowerLoss("shutdown"); });
 
   nuInit(FW_VERSION, batPercent, batCharging);
-  nuPackHooks(roomPackWanted, roomPackFits);   // fork (2026-12-29): furniture packs over the air   // fork: the radio stays off until the player asks
+  nuPackHooks([](const char *f) { return sdReady && roomPackWanted(f); }, roomPackFits);   // (no card: nowhere to put it)   // fork (2026-12-29): furniture packs over the air   // fork: the radio stays off until the player asks
   nameAskLoad();
   meetStoreLoad();   // fork: the friends list and this board's id
   lastInteract = millis();
