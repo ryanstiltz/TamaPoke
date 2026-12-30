@@ -33,6 +33,7 @@ enum NuState : uint8_t {
   NU_ERROR,         // see nuStatus().error
   NU_PACKS_AVAILABLE,   // fork: the firmware is current but furniture packs on the card are out of date (nuStatus().packs)
   NU_PACKS_DONE,        // fork: the packs were downloaded and checked; the loop writes them to the card
+  NU_TIME_DONE,         // fork: the server's clock was read (nuTimeTake())
 };
 
 enum NuError : uint8_t {
@@ -96,6 +97,12 @@ bool nuMinBattery();               // enough charge to install
 // drawn is never written. The download is kept in memory; the main loop takes it with nuPackTake() and
 // writes the card, so the network task never touches the SD.
 void nuPackHooks(bool (*wanted)(const char *file), bool (*fits)(const char *file, const uint8_t *blob, size_t n));
+// fork (2026-12-29): the clock. Every answer from the update server carries its time in the Date header; the
+// radio reads it on any request. nuTimeSync() is a request made only for that (connect, one small GET, off
+// again); nuTimeTake() hands over the UTC time it saw, once (0 if there is none, or it is more than ten
+// minutes old), counted forward from when it was received.
+void nuTimeSync();
+uint32_t nuTimeTake();
 void nuPacksGet();                 // connect, fetch the manifest, download and check every wanted pack
 bool nuPackTake(char *file, size_t cap, uint8_t **blob, size_t *n);   // a checked pack waiting to be written; the caller frees blob
 

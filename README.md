@@ -3,7 +3,7 @@
 [![Flash in browser](https://img.shields.io/badge/flash-in%20browser-FF6B00?logo=googlechrome&logoColor=white)](https://eperdeme.github.io/TamaPoke/web/)
 [![MakerWorld](https://img.shields.io/badge/MakerWorld-3D%20case-00AE42?logo=bambulab&logoColor=white)](https://makerworld.com/es/models/2937822-tamapoke-a-pokemon-pokeball-tamagotchi)
 ![Board](https://img.shields.io/badge/board-ESP32--S3%20round%20AMOLED-E7352C?logo=espressif&logoColor=white)
-![Firmware](https://img.shields.io/badge/firmware-v5.5.2-8A2BE2)
+![Firmware](https://img.shields.io/badge/firmware-v5.5.3-8A2BE2)
 ![Code](https://img.shields.io/badge/code-MIT-blue)
 ![Languages](https://img.shields.io/badge/languages-7-FFCB05)
 [![Stars](https://img.shields.io/github/stars/DylanPDao/TamaPoke?style=flat&logo=github&color=yellow)](https://github.com/DylanPDao/TamaPoke/stargazers)
@@ -645,10 +645,18 @@ three early retires in a row still cost one day. The creature's card says
 price before you accept it.
 
 ### Settings, jukebox, step counter & starting over
-Settings is **three pages**, paged from the rim like every other paged screen:
+Settings is **seven pages**, paged from the rim like every other paged screen:
 - Page 1: Sound ON/OFF, volume (0–10), **brightness** (1–10), language (7 languages), and **Step counter** (`ON` / `OFF`).
-- Page 2 (**Clock**): Year / Month / Day / Hour / Minute setters.
+- Page 2 (**Set time**): Hour / Minute setters.
 - Page 3 (**Game**): Leveling speed, Farewell level gate, Egg preference (`NEW ONLY` / `ALL`), and **RESET GAME**.
+- Page 4 (**Theme**), page 5 (**Clock**: 24 h / 12 h and the standby clock), page 6 (**Updates**: firmware and furniture over Wi-Fi).
+- Page 7 (**Date**): Day / Month / Year setters with **SET DATE**, a **UTC offset** (half-hour steps), and **SYNC FROM WI-FI**, which asks the
+  update server what time it is and sets the clock (date and time) from it. Once a zone is known, every successful update check also corrects a
+  clock that has drifted more than a minute and a half. A blank board's clock starts on 1 January 2026, so set the date (or sync) once.
+
+| The Date page | After a sync | No Wi-Fi set up yet |
+|---|---|---|
+| <img src="docs/screens/dateset.png" width="240"> | <img src="docs/screens/datesync.png" width="240"> | <img src="docs/screens/datenowifi.png" width="240"> |
 
 - **Home long-press**: Holding on your awake companion on the Home screen plays its species cry, triggers a happy pose, and grants extra joy (`+10`) and bond (`+2`, within the daily cap).
 - **Jukebox** (**MENU → JUKEBOX**): 8 unlockable Game Boy chiptunes earned through badges, hatching, streaks, captures, and farewells. Playing a track makes your awake companion dance on screen and earns **+3 JOY** every 5 minutes (capped at 30 minutes/day). Stops automatically when the screen turns off or the pet sleeps.

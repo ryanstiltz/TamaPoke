@@ -676,3 +676,15 @@ yet (WIZARD, NEON, a later one) is offered in the same step (`roomPackWanted`: a
 card to write to), so one tap brings the card fully up to date. The button reads GET FURNITURE. `NU_PACKS_MAX` is 8 = `ROOM_DECOR_MAX`.
 Whenever a release changes a pack's bytes, publish the packs with it, or boards on the old ones cannot be
 brought up to date without a card reader or the web installer.
+
+**Battle sizes fit their slots (2026-12-29).** Battle (maxS 4) is no longer a share of the home size (tight screens need less relative size than the home screen and room): its two
+creatures stand in slots (the foe's top right under the glass's rim, 14 px lower than before; yours bottom left),
+so the same height curve is squeezed into 80..104 px (`pmdBattleFromHome`), at most 160 px wide, and may zoom
+below two screen pixels to a sprite pixel. (Fitting every creature to one size was tried and dropped: a JOLTIK came out as a
+wall of huge pixels.) Every action keeps the idle body's zoom (an attack no longer changes the size). `pmdscale_test` checks the whole card fits the slot. Emulator: `--shot battlesz<foe> --dex <you>`
+(`battlesza<foe>` mid-lunge).
+
+**The main menu has no STATS row (2026-12-29).** The stats card is a swipe up from the pet, so the menu is six rows (POKEDEX, JUKEBOX, COMMANDER, SETTINGS, RETIRE, CLOSE), `MENU_Y 78 / MENU_H 306`. `S_STATS` stays in `i18n.h` (append-only).
+
+**Date and internet clock (2026-12-29, Settings page 7).** The board's battery-backed clock (PCF85063) only ever had its hour and minute settable, and a blank one starts on 1 January 2026, so the date was wrong for good. Settings > DATE sets Day / Month / Year by hand and has SYNC FROM WI-FI: `nuTimeSync()` (`netupdate.cpp`, `OP_TIME`) connects, makes one small GET of the manifest URL and reads the **Date** header of the answer (`nuParseHttpDate`, `netupdate_core.h`; calendar maths in `datemath.h`, no mktime). `Fetch::begin` records the Date header of every hop it makes, so an ordinary update check also leaves a time for `nuTimeTake()`. The sketch applies it in `dateNetTick()`: local = UTC + `gTzMin` (minutes, saved as `tzmin` in the `tamapoke` namespace, -720..+840 by 30). With no zone chosen, the first explicit sync guesses it from the hour the board showed; an update check alone never moves a clock whose zone is unset, and otherwise corrects only an error of 90 s or more. Setting the clock uses `pet.setClock` like the hour page: nothing is aged. A date that jumps forward by months does restart the care streak (it counts consecutive days). The server's time is only as honest as the connection: TLS is not certificate-checked (see `netupdate.h`), so a hostile network could set the clock; nothing else trusts it. Emulator: `--shot dateset|datesync|datenowifi`, `TP_NET_TIME=<utc epoch>`.
+

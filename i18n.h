@@ -296,6 +296,7 @@ enum StrId : uint16_t {   // fork: past 255 strings (was uint8_t)
   S_BELL_SAVED, S_BELL_GOT, S_HOLD_INFO_BELL,   // fork: the COMFORT BELL: it rang and the creature stays; one earned; its card
   S_ROOM_PACKS_OLD,   // fork: the room: a furniture pack on the card is out of date
   S_UPD_PACKS_FMT, S_UPD_PACKS_GO, S_UPD_PACKS_DONE,   // fork: Settings > UPDATES: furniture packs over the air
+  S_DATE_TITLE, S_DAY_FMT, S_YEAR_FMT, S_MONTH_FMT, S_DATE_SET, S_DATE_SYNC, S_DATE_SYNCED,   // fork: Settings > DATE
   STR_COUNT
 };
 

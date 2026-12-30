@@ -14,6 +14,7 @@
 #include "i18n.h"
 #include "netupdate.h"
 #include "netupdate_core.h"
+#include "datemath.h"
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -36,6 +37,9 @@ void uiRowHeights(int *out, int max, int *n);
 void nuHostScan(int shown);
 extern bool updPick; extern uint8_t updPickPage; extern char wifiTmp[33];
 
+void nuHostTime(uint32_t utc); void dateNetTick(); void openClock(); void clockDateTap(int16_t x, int16_t y);
+int uiDateRowCenterY(int i); int uiDateStepX(int i, int dir); uint32_t rtcEpoch(); void rtcSetEpoch(uint32_t e);
+extern int clockYear, clockMon, clockDay; extern bool gDateSynced, gTzSet; extern int16_t gTzMin;
 static int bad = 0;
 static void ck(bool ok, const char *w) { printf("%s  %s\n", ok ? "PASS" : "FAIL", w); if (!ok) bad++; }
 
@@ -343,6 +347,98 @@ int main() {
   render();
   tapRow(Y_ACT);
   ck(!nuHaveCreds(), "FORGET WI-FI clears the name");
+
+
+  // ---------------------------------------------------------------- the date, and the internet clock
+  {
+    // the server's Date header
+    ck(nuParseHttpDate("Tue, 29 Dec 2026 20:08:21 GMT") == 1798574901UL, "a Date header is read to the second (29 Dec 2026 20:08:21 UTC)");
+    ck(nuParseHttpDate("Sun, 01 Feb 2026 00:00:00 GMT") == 1769904000UL && nuParseHttpDate("Thu, 31 Dec 2026 23:59:59 GMT") == 1798761599UL, "the ends of months and of the year");
+    ck(nuParseHttpDate("Mon, 29 Feb 2027 10:00:00 GMT") == 0 && nuParseHttpDate("Sat, 29 Feb 2028 10:00:00 GMT") != 0, "29 February exists only in a leap year");
+    ck(!nuParseHttpDate("") && !nuParseHttpDate(nullptr) && !nuParseHttpDate("Tue, 29 Dec 2026 20:08:21 PST") && !nuParseHttpDate("29 Dec 2026 20:08:21 GMT") &&
+       !nuParseHttpDate("Tue, 29 Dex 2026 20:08:21 GMT") && !nuParseHttpDate("Tue, 29 Dec 2026 25:08:21 GMT") && !nuParseHttpDate("Tue, 32 Dec 2026 20:08:21 GMT") &&
+       !nuParseHttpDate("Tue, 29 Dec 1999 20:08:21 GMT") && !nuParseHttpDate("Tue, 29 Dec 26 20:08:21 GMT"), "anything that does not read exactly right is not a time");
+    // the calendar
+    bool cal = true;
+    for (int32_t day = 20000; day < 24000; day += 7) { int32_t y; uint32_t m, d; dmCivilFromDays(day, &y, &m, &d); if (dmDaysFromCivil(y, m, d) != day || d > dmMonthDays(y, m)) cal = false; }
+    ck(cal && dmDaysFromCivil(1970, 1, 1) == 0 && dmEpoch(2026, 1, 1, 0) == CLOCK_EPOCH_FLOOR, "days and dates convert both ways, and 1 January 2026 is the clock's floor");
+    ck(dmEpoch(2027, 2, 31, 0) == dmEpoch(2027, 2, 28, 0), "a day past the end of a month is clamped");
+
+    // Settings > DATE, by taps
+    rtcSetEpoch(1768240502UL);             // Mon 12 Jan 2026 17:55:02 UTC: what a blank board shows
+    pet.setClock(1768240502UL);
+    nuHostSet(NU_IDLE, NUE_NONE, 0, 0, "", 0, false);
+    clockOpen = false; openClock(); clockPage = 6; render();
+    ck(clockYear == 2026 && clockMon == 1 && clockDay == 12, "the page opens on the date the board has");
+    {
+      bool ok = true;
+      for (int i = 0; i < 6; i++) { const int y0 = uiDateRowCenterY(i) - 22; if (y0 < 54 || y0 + 44 > 372) ok = false; if (i && uiDateRowCenterY(i) - uiDateRowCenterY(i - 1) < 46) ok = false; }
+      ck(ok, "its six rows are 44 px targets, clear of the title and of the footer");
+    }
+    clockDateTap(uiDateStepX(0, 1), uiDateRowCenterY(0)); clockDateTap(uiDateStepX(0, 1), uiDateRowCenterY(0));
+    ck(clockDay == 14, "DAY + steps the day");
+    for (int i = 0; i < 20; i++) clockDateTap(uiDateStepX(0, 1), uiDateRowCenterY(0));
+    ck(clockDay == 3, "the day wraps at the end of the month");
+    clockDateTap(uiDateStepX(1, 1), uiDateRowCenterY(1));
+    ck(clockMon == 2, "MONTH + steps the month");
+    clockDay = 31; clockMon = 1; clockDateTap(uiDateStepX(1, 1), uiDateRowCenterY(1));
+    ck(clockMon == 2 && clockDay == 28, "and the day is pulled back into the new month (31 Jan -> 28 Feb)");
+    clockDateTap(uiDateStepX(2, -1), uiDateRowCenterY(2));
+    ck(clockYear == 2026, "YEAR - stops at 2026 (the clock's earliest year)");
+    clockDateTap(uiDateStepX(2, 1), uiDateRowCenterY(2));
+    ck(clockYear == 2027, "YEAR + steps the year");
+    clockYear = 2026; clockMon = 12; clockDay = 29;
+    const uint32_t before = pet.lastSeenEpoch;
+    clockDateTap(233, uiDateRowCenterY(3));    // SET DATE
+    ck(!clockOpen && pet.lastSeenEpoch / 86400 == dmEpoch(2026, 12, 29, 0) / 86400, "SET DATE puts the clock on that day");
+    ck(pet.lastSeenEpoch % 86400 >= before % 86400 && pet.lastSeenEpoch % 86400 < before % 86400 + 5 && rtcEpoch() / 86400 == pet.lastSeenEpoch / 86400,
+       "the hour and the minute stay, and the clock chip is set too");
+
+    // the internet clock
+    rtcSetEpoch(dmEpoch(2026, 1, 12, 9 * 3600 + 55 * 60)); pet.setClock(rtcEpoch());   // a board showing 09:55 on the wrong day
+    clockOpen = false; openClock(); clockPage = 6; render();
+    clockDateTap(233, uiDateRowCenterY(5));
+    ck(clockPage == 5 && updPick, "SYNC with no Wi-Fi set sends the player to pick one");
+    updPick = false; nuScanEnd(); clockPage = 6;
+    nuSetCreds("HomeNet", "pw");
+    gTzSet = false; gTzMin = 0;
+    nuHostTime(0);
+    clockDateTap(233, uiDateRowCenterY(5));
+    ck(nuStatus().state == NU_ERROR, "a server that gave no time is an error, and nothing moves");
+    nuReset();
+    const uint32_t utc = nuParseHttpDate("Tue, 29 Dec 2026 17:56:30 GMT");   // 09:56:30 on the Pacific coast
+    nuHostTime(utc);
+    clockDateTap(233, uiDateRowCenterY(5));
+    ck(nuStatus().state == NU_TIME_DONE, "SYNC asks the radio for the time");
+    dateNetTick();
+    ck(gTzSet && gTzMin == -480, "the first sync guesses the zone from the hour the board showed (UTC-08:00)");
+    ck(rtcEpoch() == dmEpoch(2026, 12, 29, 9 * 3600 + 56 * 60 + 30) && pet.lastSeenEpoch == rtcEpoch(), "and sets the clock to the server's time in that zone");
+    ck(gDateSynced && clockYear == 2026 && clockMon == 12 && clockDay == 29 && nuStatus().state == NU_IDLE, "the page shows it, and the radio's answer is spent");
+    // a zone step re-applies the same server time
+    clockDateTap(uiDateStepX(4, 1), uiDateRowCenterY(4));
+    ck(gTzMin == -450 && rtcEpoch() == dmEpoch(2026, 12, 29, 10 * 3600 + 26 * 60 + 30), "a step of the zone (daylight saving: +1 h by two steps) moves the clock with it");
+    clockDateTap(uiDateStepX(4, 1), uiDateRowCenterY(4));
+    ck(gTzMin == -420 && rtcEpoch() == dmEpoch(2026, 12, 29, 10 * 3600 + 56 * 60 + 30), "...two half-hour steps make the hour");
+    for (int i = 0; i < 60; i++) clockDateTap(uiDateStepX(4, 1), uiDateRowCenterY(4));
+    ck(gTzMin == 840, "the zone stops at UTC+14:00");
+    for (int i = 0; i < 80; i++) clockDateTap(uiDateStepX(4, -1), uiDateRowCenterY(4));
+    ck(gTzMin == -720, "and at UTC-12:00");
+    // a time seen in passing (an update check)
+    gTzMin = -480; gTzSet = true; rtcSetEpoch(dmEpoch(2026, 12, 29, 9 * 3600 + 30 * 60)); pet.setClock(rtcEpoch());
+    nuHostSet(NU_UP_TO_DATE, NUE_NONE, 0, 0, "", 0, false);
+    nuHostTime(utc); dateNetTick();
+    ck(rtcEpoch() == dmEpoch(2026, 12, 29, 9 * 3600 + 56 * 60 + 30), "a clock 26 minutes slow is corrected by an update check");
+    nuHostSet(NU_UP_TO_DATE, NUE_NONE, 0, 0, "", 0, false);
+    rtcSetEpoch(dmEpoch(2026, 12, 29, 9 * 3600 + 56 * 60 + 30 + 20)); pet.setClock(rtcEpoch());
+    const uint32_t keep = rtcEpoch();
+    nuHostTime(utc); dateNetTick();
+    ck(rtcEpoch() == keep, "but not one that is only seconds out (no churn)");
+    gTzSet = false;
+    rtcSetEpoch(dmEpoch(2026, 1, 12, 9 * 3600)); pet.setClock(rtcEpoch());
+    const uint32_t wrong = rtcEpoch();
+    nuHostTime(utc); dateNetTick();
+    ck(rtcEpoch() == wrong && !gTzSet, "with no zone chosen, an update check alone never moves the clock");
+  }
 
   printf("%s\n", bad ? "FAILED" : "netupdate_test: all passed");
   return bad ? 1 : 0;

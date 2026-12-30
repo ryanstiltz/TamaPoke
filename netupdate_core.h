@@ -192,3 +192,40 @@ inline bool nuJoinUrl(const char *base, const char *url, char *out, size_t cap) 
   strcat(out, url);
   return true;
 }
+
+// fork (2026-12-29): the server's clock. Every answer carries a "Date: Tue, 29 Dec 2026 20:08:21 GMT"
+// header; the board reads it to set its own clock (Settings > DATE > SYNC). Returns seconds since 1970 (UTC),
+// or 0 if it is not a date in that form -- a wrong answer here must never become a time, so anything that
+// does not read exactly right (the day name is not checked, the rest is) is refused.
+#include "datemath.h"
+inline uint32_t nuParseHttpDate(const char *s) {
+  if (!s) return 0;
+  while (*s == ' ') s++;
+  if (strlen(s) < 25) return 0;
+  const char *p = strchr(s, ',');
+  if (!p || p - s != 3) return 0;
+  p++;
+  while (*p == ' ') p++;
+  char *e;
+  const unsigned long day = strtoul(p, &e, 10);
+  if (e == p || *e != ' ') return 0;
+  p = e + 1;
+  static const char *const MON = "JanFebMarAprMayJunJulAugSepOctNovDec";
+  int mon = 0;
+  for (int i = 0; i < 12; i++) if (!strncmp(p, MON + i * 3, 3)) { mon = i + 1; break; }
+  if (!mon || p[3] != ' ') return 0;
+  p += 4;
+  const unsigned long year = strtoul(p, &e, 10);
+  if (e - p != 4 || *e != ' ') return 0;
+  p = e + 1;
+  const unsigned long hh = strtoul(p, &e, 10);
+  if (e - p != 2 || *e != ':') return 0;
+  p = e + 1;
+  const unsigned long mm = strtoul(p, &e, 10);
+  if (e - p != 2 || *e != ':') return 0;
+  p = e + 1;
+  const unsigned long ss = strtoul(p, &e, 10);
+  if (e - p != 2 || strncmp(e, " GMT", 4)) return 0;
+  if (year < 2025 || year > 2105 || day < 1 || day > dmMonthDays((int32_t)year, (uint32_t)mon) || hh > 23 || mm > 59 || ss > 60) return 0;
+  return dmEpoch((int32_t)year, (uint32_t)mon, (uint32_t)day, hh * 3600UL + mm * 60UL + (ss > 59 ? 59 : ss));
+}
