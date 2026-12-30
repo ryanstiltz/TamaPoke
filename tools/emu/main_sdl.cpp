@@ -523,6 +523,14 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
       if (strchr(screen, 'p')) { roomEdit = true; roomPick = true; roomPickCat = FC_WALLPAPER; }   // roombd<N>p: its picker
       if (strchr(screen, 'f')) { roomEdit = true; roomPick = true; roomPickCat = FC_FLOOR; }
     }
+    if (!strncmp(screen, "roomdoor", 8)) {   // a wall piece on theme N's wall: roomdoor<N> (N past the last = the starter's)
+      const uint8_t t = (uint8_t)atoi(screen + 8);
+      const uint16_t *pc; const uint8_t nt = roomThemePieces(t, &pc);
+      for (uint16_t k = 0; k < FURN_COUNT; k++) if (furnDecor(k) && !furnOwned(k)) furnGive(k);
+      for (int i = room().n - 1; i >= 0; i--) roomStore(i);
+      if (nt) { roomApply(pc[0]); roomApply(pc[1]); roomApply(pc[2]); }
+      roomPlace(FURN_MOSS_ROUND_DOOR, 3, 0); roomPlace(FURN_MOSS_GARDEN_WINDOW, 6, 0);
+    }
     if (!strcmp(screen, "roomwizard")) {   // fork (2026-12-28): the wizard den, furnished
       for (uint16_t k = 0; k < FURN_COUNT; k++) if (furnDecor(k) && !furnOwned(k)) furnGive(k);
       for (int i = room().n - 1; i >= 0; i--) roomStore(i);
@@ -716,6 +724,8 @@ static int shotMode(const char *screen, const char *out, int lvl, int iv, int de
     else if (!strcmp(w, "_busy"))   nuHostSet(NU_CONNECTING, NUE_NONE, 0, 0, "", 0, true);
     else if (!strcmp(w, "_down"))   nuHostSet(NU_DOWNLOADING, NUE_NONE, 1400000, 2455536, "5.3.0", 2455536, true);
     else if (!strcmp(w, "_done"))   nuHostSet(NU_DONE, NUE_NONE, 2455536, 2455536, "5.3.0", 2455536, false);
+    else if (!strcmp(w, "_packs"))  nuHostSet(NU_PACKS_AVAILABLE, NUE_NONE, 0, 0, "", 0, false);
+    else if (!strcmp(w, "_packsdone")) nuHostSet(NU_PACKS_DONE, NUE_NONE, 0, 0, "", 0, false);
     else if (!strcmp(w, "_uptodate")) nuHostSet(NU_UP_TO_DATE, NUE_NONE, 0, 0, "", 0, false);
     else if (!strcmp(w, "_err"))    nuHostSet(NU_ERROR, NUE_BAD_SIG, 0, 0, "", 0, false);
     else if (!strcmp(w, "_pass"))   nuHostSet(NU_ERROR, NUE_BAD_PASS, 0, 0, "", 0, false);

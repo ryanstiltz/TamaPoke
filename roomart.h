@@ -75,6 +75,9 @@ void roomDecorForget(uint8_t pack, uint8_t state = RA_MISSING);
 // (Re)read the card's files, Core's and every theme's: sdmon.cpp on the board,
 // host_impl.cpp in the emulator. True when Core's is good.
 bool roomArtLoad();
+// Write one pack's file (a download that room.cpp's roomPackFits() accepted) to the card's room folder, then
+// have the loop re-read it: sdmon.cpp on the board, host_impl.cpp in the emulator.
+bool roomPackFileWrite(const char *file, const uint8_t *blob, size_t n);
 
 // ---- pack pictures (fork): /room/packart.bin, optional ----
 // Pictures from furniture packs the player owns, built on their own computer

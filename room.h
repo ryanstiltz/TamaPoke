@@ -78,6 +78,9 @@ uint8_t furnLift(uint16_t kind);          // a surface's height in art px; 0: no
 bool furnHidden(uint16_t kind);           // fork: out of the picker (FURN_HIDE); a room that has one keeps it
 bool furnListed(uint16_t kind);           // fork: the picker offers it (not hidden; a pack piece only with its picture; a theme only with its file)
 uint8_t furnDecor(uint16_t kind);         // fork: the decor pack it belongs to (roomart.h; 0 = Core, and every doll)
+bool roomPackWanted(const char *file);   // fork: OTA hook: that file is a furniture pack on the card in an older build (or damaged): replace it
+bool roomPackFits(const char *file, const uint8_t *blob, size_t n);   // fork: OTA hook: that is exactly the art this build draws for the pack
+bool roomPacksStale();                    // fork: a furniture pack on the card is a good file of an older build (not drawn: update it)
 bool furnDecorOn(uint16_t kind);          // fork: that pack's file is on the card (Core and dolls: always)
 bool furnTrimOk(uint16_t kind);           // fork: a wall piece that hangs on the trim (short enough, not a window)
 int furnTrimDy(uint16_t kind);            // fork: how far down its box goes to hang there

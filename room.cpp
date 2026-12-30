@@ -113,6 +113,22 @@ bool furnWallRows(uint16_t kind, int *top, int *bottom) {
 bool roomOnTrim(int i) { return i >= 0 && i < s_room.n && s_room.item[i].y == ROOM_TRIM_ROW; }
 uint8_t furnDecor(uint16_t kind) { return furnIsDoll(kind) || kind >= FURN_COUNT ? 0 : FURN_ENTRY_DECOR[kind]; }
 bool furnDecorOn(uint16_t kind) { return decorOn(furnDecor(kind)); }
+static int packByFile(const char *file) {
+  for (uint8_t p = 0; p < FURN_DECORS; p++) if (!strcmp(FURN_DECOR[p].file, file)) return p;
+  return -1;
+}
+bool roomPackWanted(const char *file) {
+  const int p = packByFile(file);
+  return p >= 0 && (gDecorState[p] == RA_OLD || gDecorState[p] == RA_BAD);
+}
+bool roomPackFits(const char *file, const uint8_t *blob, size_t n) {
+  const int p = packByFile(file);
+  return p >= 0 && roomArtCheck(blob, n, FURN_DECOR[p].bytes, FURN_DECOR[p].crc, (uint16_t)p) == RA_READY;
+}
+bool roomPacksStale() {
+  for (uint8_t p = 1; p < FURN_DECORS; p++) if (gDecorState[p] == RA_OLD) return true;
+  return false;
+}
 bool furnListed(uint16_t kind) {
   if (!furnValid(kind) || furnHidden(kind) || !furnDecorOn(kind)) return false;
   return !furnIsTwin(kind) || roomSkin(kind) != nullptr;

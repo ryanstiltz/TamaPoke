@@ -662,3 +662,16 @@ between 95 and 180 (`pmdscale.h`; heights from PokeAPI in `dex_height.h`, made b
 `tools/gen_dex_height.py`; correlation 0.99). Every context uses it at its own share of the home size (`maxS`: home 5 = 1.0,
 gallery 6 = 1.2, battle 4 = 0.8, games 3 = 0.6, the room 2 = 0.5), so relative size holds everywhere; the decorative
 wildlife (maxS 1) and callers passing their own zoom (the standby clock, scenery) keep theirs. `pmdscale_test` reads the real card.
+
+**Furniture packs over the air (2026-12-29).** A release's signed `update.txt` may list the room's art files
+(`pack decor-burrow.bin <bytes> <sha256>`, made by `release_sign.py publish --pack <file>` for each file in
+`tools/sdcard/room/`, and uploaded to the release beside the firmware). Old boards ignore the lines (unknown
+keys are skipped). A board that has a pack on its card in an older build (`roomPackWanted`: the file is there
+but fails the table's size/CRC) says so on entering the room, and Settings > UPDATES > CHECK then offers
+UPDATE FURNITURE (`NU_PACKS_AVAILABLE`, once the firmware itself is current). It downloads each wanted pack
+whole, checks the manifest's SHA-256 and then `roomPackFits` (the art THIS build draws, for that pack), and
+only when all pass hands them to the main loop, which writes the card (`roomPackFileWrite`: a `.new` file,
+renamed over the old one) and re-reads it. The network task never touches the SD. A pack that is simply
+absent is never fetched (nobody is given themes they did not install). `NU_PACKS_MAX` is 8 = `ROOM_DECOR_MAX`.
+Whenever a release changes a pack's bytes, publish the packs with it, or boards on the old ones cannot be
+brought up to date without a card reader or the web installer.

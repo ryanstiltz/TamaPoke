@@ -65,7 +65,7 @@ def sign(path, data):
     return openssl('dgst', '-sha256', '-sign', path, data=data)
 
 
-def publish(key, fw, version, out, layout):
+def publish(key, fw, version, out, layout, packs=()):
     if not re.fullmatch(r'\d+(\.\d+){1,3}', version):
         sys.exit('version must look like 5.3.0')
     blob = open(fw, 'rb').read()
@@ -75,7 +75,19 @@ def publish(key, fw, version, out, layout):
     name = 'TamaPoke-%s.bin' % version
     shutil.copyfile(fw, os.path.join(out, name))
     manifest = ('TPUPDATE 1\nfw %s\nfw_bytes %d\nfw_sha256 %s\nfw_url %s\nlayout %d\n'
-                % (version, len(blob), hashlib.sha256(blob).hexdigest(), name, layout)).encode()
+                % (version, len(blob), hashlib.sha256(blob).hexdigest(), name, layout))
+    # furniture packs (fork): each one is copied beside the firmware and named, with its hash, in the signed
+    # manifest, so a board that has an older copy on its SD card can fetch it (netupdate.h)
+    for pk in packs:
+        base = os.path.basename(pk)
+        if not re.fullmatch(r'[a-z0-9][a-z0-9.-]*\.bin', base) or '..' in base:
+            sys.exit('a pack file must be named like decor-burrow.bin: %s' % base)
+        data = open(pk, 'rb').read()
+        if data[:4] != b'TPRA':
+            sys.exit('%s is not a furniture art file (no TPRA header)' % pk)
+        shutil.copyfile(pk, os.path.join(out, base))
+        manifest += 'pack %s %d %s\n' % (base, len(data), hashlib.sha256(data).hexdigest())
+    manifest = manifest.encode()
     with open(os.path.join(out, 'update.txt'), 'wb') as f:
         f.write(manifest)
     sig = sign(key, manifest)
@@ -105,11 +117,12 @@ def main():
     p.add_argument('--version', required=True)
     p.add_argument('--out', required=True)
     p.add_argument('--layout', type=int, default=NU_LAYOUT)
+    p.add_argument('--pack', action='append', default=[], help='a furniture art file (tools/sdcard/room/*.bin) to offer over the air; repeat for each')
     a = ap.parse_args()
     if a.cmd == 'keygen':
         keygen(a.key)
     else:
-        publish(a.key, a.fw, a.version, a.out, a.layout)
+        publish(a.key, a.fw, a.version, a.out, a.layout, a.pack)
 
 
 if __name__ == '__main__':

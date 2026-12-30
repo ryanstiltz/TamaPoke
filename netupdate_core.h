@@ -14,6 +14,8 @@
 //   fw_sha256 <64 hex digits>
 //   fw_url TamaPoke-5.3.0.bin        (a path is taken relative to the manifest)
 //   layout 1
+//   pack decor-burrow.bin 31054 <64 hex digits>      (any number, up to NU_PACKS_MAX: furniture art
+//                                                      for the SD card, beside the manifest)
 //
 // Unknown lines are ignored, so a later release can add packs without breaking
 // a board that only knows the firmware lines. Nothing here is trusted until the
@@ -32,12 +34,24 @@
 #define NU_FW_MAX 0x300000UL
 #define NU_FW_MIN 200000UL
 
+// A file for the SD card that a release ships beside the firmware (the room's furniture packs).
+#define NU_PACKS_MAX 8
+#define NU_PACK_NAME 32
+#define NU_PACK_MAX_BYTES (1024UL * 1024UL)
+struct NuPack {
+  char file[NU_PACK_NAME];   // "decor-burrow.bin": no path, nothing but a-z 0-9 . -
+  uint32_t bytes;
+  uint8_t sha[32];
+};
+
 struct NuManifest {
   char fw[16];            // "5.3.0"
   uint32_t fwBytes;
   uint8_t fwSha[32];
   char fwUrl[NU_URL_MAX]; // as written; nuJoinUrl() makes it absolute
   uint16_t layout;
+  uint8_t nPacks;
+  NuPack packs[NU_PACKS_MAX];
 };
 
 inline int nuHexVal(char c) {
@@ -80,6 +94,17 @@ inline bool nuVersionOk(const char *v) {
     else digit = false;
   }
   return digit;                                      // and must not end on a dot
+}
+
+// A pack's file name: lower-case letters, digits, '.' and '-' only, ending .bin, and never a path.
+inline bool nuPackNameOk(const char *s) {
+  const size_t n = strlen(s);
+  if (n < 5 || n >= NU_PACK_NAME || strcmp(s + n - 4, ".bin") != 0 || s[0] == '.') return false;
+  for (size_t i = 0; i < n; i++) {
+    const char c = s[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-')) return false;
+  }
+  return !strstr(s, "..");
 }
 
 // Reads the manifest text. False unless every line this build needs is present
@@ -136,6 +161,22 @@ inline bool nuParseManifest(const char *text, size_t len, NuManifest *m) {
       if (*end || l > 0xFFFF) return false;
       m->layout = (uint16_t)l;
       gotLayout = true;
+    } else if (!strcmp(key, "pack")) {
+      // "pack <file> <bytes> <sha256>". One that does not read right is skipped, never a reason to refuse
+      // the firmware beside it: the packs are an extra.
+      char *a = (char *)val, *b = a ? strchr(a, ' ') : nullptr;
+      char *c = b ? strchr(b + 1, ' ') : nullptr;
+      if (b && c && m->nPacks < NU_PACKS_MAX) {
+        *b = 0; *c = 0;
+        char *end;
+        const unsigned long sz = strtoul(b + 1, &end, 10);
+        NuPack &pk = m->packs[m->nPacks];
+        if (nuPackNameOk(a) && !*end && b + 1 != end && sz > 0 && sz <= NU_PACK_MAX_BYTES && nuHexDecode(c + 1, 32, pk.sha)) {
+          strcpy(pk.file, a);
+          pk.bytes = (uint32_t)sz;
+          m->nPacks++;
+        }
+      }
     }
   }
   return head && gotFw && gotBytes && gotSha && gotUrl && gotLayout;

@@ -31,6 +31,8 @@ enum NuState : uint8_t {
   NU_VERIFYING,     // hash check and activation
   NU_DONE,          // installed; restart to run it
   NU_ERROR,         // see nuStatus().error
+  NU_PACKS_AVAILABLE,   // fork: the firmware is current but furniture packs on the card are out of date (nuStatus().packs)
+  NU_PACKS_DONE,        // fork: the packs were downloaded and checked; the loop writes them to the card
 };
 
 enum NuError : uint8_t {
@@ -56,6 +58,7 @@ struct NuStatus {
   volatile uint32_t done, total;   // bytes, while downloading
   char version[16];                // the newer version, once known
   uint32_t bytes;                  // its size
+  uint8_t packs;                   // fork: how many furniture packs want updating
 };
 
 // `fwVersion` is the running build's (FW_VERSION). battery: percent, or -1 if unknown.
@@ -85,6 +88,16 @@ void nuInstall();                  // connect, fetch, verify, download, write, a
 void nuCancel();                   // stop whatever is running and turn the radio off
 void nuReset();                    // forget a finished result (back to IDLE)
 bool nuMinBattery();               // enough charge to install
+
+// fork (2026-12-29): the room's furniture packs, over the air.
+// A release lists them in its signed manifest ("pack <file> <bytes> <sha256>"). The board only asks for a
+// pack it already has on the card in an older build (`wanted`), checks the hash the signature vouches for,
+// and then asks the room whether the file is the art THIS build wants (`fits`): a pack that would not be
+// drawn is never written. The download is kept in memory; the main loop takes it with nuPackTake() and
+// writes the card, so the network task never touches the SD.
+void nuPackHooks(bool (*wanted)(const char *file), bool (*fits)(const char *file, const uint8_t *blob, size_t n));
+void nuPacksGet();                 // connect, fetch the manifest, download and check every wanted pack
+bool nuPackTake(char *file, size_t cap, uint8_t **blob, size_t *n);   // a checked pack waiting to be written; the caller frees blob
 
 // Call from loop(): marks a freshly installed build as good once it has run for a
 // few seconds. If it never gets there (a crash, a hang) the bootloader returns to

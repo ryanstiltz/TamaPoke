@@ -287,7 +287,7 @@ const MeetNowStats &meetNowStats() { return gMeetNoStats; }
 // ---- fork: over-the-air updates (netupdate.cpp is firmware only: no radio here).
 // The stand-in keeps the state a screen or a test sets and answers CHECK / INSTALL
 // at once: TP_NET_NEWER=5.9.0 makes a newer build "exist"; otherwise it is up to date.
-static NuStatus gNu = {NU_IDLE, NUE_NONE, 0, 0, "", 0};
+static NuStatus gNu = {NU_IDLE, NUE_NONE, 0, 0, "", 0, 0};
 static bool gNuBusy = false;
 static char gNuSsid[33] = "";
 static char gNuRunning[16] = "0";
@@ -304,6 +304,9 @@ void nuReset() { if (!gNuBusy) { gNu.error = NUE_NONE; gNu.state = NU_IDLE; } }
 void nuCancel() { gNuBusy = false; gNu.state = NU_IDLE; }
 bool nuMinBattery() { return gNuPct >= 30; }
 void nuBootHealthy(uint32_t) {}
+void nuPackHooks(bool (*)(const char *), bool (*)(const char *, const uint8_t *, size_t)) {}
+bool nuPackTake(char *, size_t, uint8_t **, size_t *) { return false; }
+void nuPacksGet() { if (gNu.state == NU_PACKS_AVAILABLE) { gNu.packs = 0; gNu.done = gNu.total = 1; gNu.state = NU_PACKS_DONE; } }
 bool nuConsole(const String &) { return false; }
 // the networks "in range" for the emulator and the tests: strongest first
 static const struct { const char *n; int8_t r; bool s; } kNuNets[] = {
@@ -328,6 +331,7 @@ void nuCheck() {
   if (!gNuSsid[0]) { gNu.error = NUE_NO_CREDS; gNu.state = NU_ERROR; return; }
   const char *newer = getenv("TP_NET_NEWER");
   if (newer && *newer) { strncpy(gNu.version, newer, 15); gNu.bytes = 2455536; gNu.state = NU_AVAILABLE; }
+  else if (const char *pk = getenv("TP_NET_PACKS")) { gNu.packs = (uint8_t)atoi(pk); gNu.state = gNu.packs ? NU_PACKS_AVAILABLE : NU_UP_TO_DATE; }   // furniture packs out of date
   else gNu.state = NU_UP_TO_DATE;
 }
 void nuInstall() {
@@ -335,6 +339,7 @@ void nuInstall() {
 }
 // for the screens and tests: put the page in any state
 void nuHostSet(NuState st, NuError err, uint32_t done, uint32_t total, const char *ver, uint32_t bytes, bool busy) {
+  gNu.packs = st == NU_PACKS_AVAILABLE ? 3 : 0;
   gNu.state = st; gNu.error = err; gNu.done = done; gNu.total = total; gNu.bytes = bytes; gNuBusy = busy;
   strncpy(gNu.version, ver ? ver : "", 15);
 }
@@ -414,6 +419,14 @@ bool roomArtLoad() {
   }
   roomPackLoad();
   return core;
+}
+
+bool roomPackFileWrite(const char *file, const uint8_t *blob, size_t n) {
+  FILE *f = fopen((g_spriteDir + "/../room/" + file).c_str(), "wb");
+  if (!f) return false;
+  const bool ok = fwrite(blob, 1, n, f) == n;
+  fclose(f);
+  return ok;
 }
 
 // fork: the pack pictures: only from TP_ROOMPACK (a file outside the repo; the

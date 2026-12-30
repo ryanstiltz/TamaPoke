@@ -115,6 +115,22 @@ int main() {
         ck(roomDecorAdopt(d, mine, f.size()) == RA_READY && roomDecorReady(d) && decorOn(d), "adopted: that theme is on the card");
         roomDecorForget(d);
         ck(!roomDecorReady(d) && !decorOn(d) && gDecorState[d] == RA_MISSING, "forgotten: it is off the card");
+        ck(!roomPacksStale() && !roomPackWanted(FURN_DECOR[d].file), "a pack that is simply absent is not 'out of date', and is not fetched");
+        ck(roomPackFits(FURN_DECOR[d].file, f.data(), f.size()) && !roomPackFits(FURN_DECOR[d].file, f.data(), f.size() - 1) &&
+               !roomPackFits("decor-nope.bin", f.data(), f.size()) && !roomPackFits(FURN_DECOR[d == 1 ? 2 : 1].file, f.data(), f.size()),
+           "a download fits only as the pack it is, whole, for this build");
+        if (d == 1) {   // a good file, but of another build (what an older card still holds)
+          uint8_t *old = (uint8_t *)malloc(f.size());
+          memcpy(old, f.data(), f.size());
+          old[ROOM_ART_HDR + 3] ^= 0x01;
+          const uint32_t c2 = crc32Update(0, old + ROOM_ART_HDR, f.size() - ROOM_ART_HDR);
+          memcpy(old + 12, &c2, 4);   // well formed, but not this build's bytes
+          ck(roomDecorAdopt(d, old, f.size()) == RA_OLD && !decorOn(d) && roomPacksStale() && roomPackWanted(FURN_DECOR[d].file) &&
+                 !roomPackWanted(FURN_DECOR[2].file),
+             "an older build's pack: not drawn, and the room can say it is out of date");
+          roomDecorForget(d);
+          ck(!roomPacksStale(), "and the notice goes with it");
+        }
       }
     }
     // a theme off the card: nothing of it is offered, found or drawn, and nothing owned is lost

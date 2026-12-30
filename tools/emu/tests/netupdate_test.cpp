@@ -93,6 +93,28 @@ int main() {
          !strcmp(m.fwUrl, "TamaPoke-5.3.0.bin") && m.fwSha[0] == 0x01 && m.fwSha[31] == 0xef,
      "a well-formed manifest reads back whole");
   ck(parses(manifest("future_key some value\npack 101 x.pak 8701 381514ea\n")), "lines a later release adds are ignored");
+  {   // furniture packs: "pack <file> <bytes> <sha256>"
+    const std::string p1 = std::string("pack decor-burrow.bin 31054 ") + SHA + "\n";
+    NuManifest pm;
+    ck(parses(manifest(p1.c_str()), &pm) && pm.nPacks == 1 && !strcmp(pm.packs[0].file, "decor-burrow.bin") &&
+           pm.packs[0].bytes == 31054 && pm.packs[0].sha[0] == 0x01 && pm.packs[0].sha[31] == 0xef,
+       "a pack line reads back whole");
+    const std::string two = p1 + "pack furniture.bin 83056 " + SHA + "\n";
+    ck(parses(manifest(two.c_str()), &pm) && pm.nPacks == 2 && !strcmp(pm.packs[1].file, "furniture.bin"), "any number of them");
+    const char *bad[] = {"pack ../evil.bin 100 ", "pack /etc/passwd.bin 100 ", "pack Decor.bin 100 ", "pack a b.bin 100 ", "pack decor.exe 100 ",
+                         "pack .hidden.bin 100 ", "pack x..y.bin 100 ", "pack decor-x.bin 0 ", "pack decor-x.bin 99999999 ", "pack decor-x.bin 12x ",
+                         "pack decor-x.bin "};
+    bool skipped = true;
+    for (const char *b : bad) {
+      const std::string line = std::string(b) + SHA + "\n";
+      skipped = skipped && parses(manifest(line.c_str()), &pm) && pm.nPacks == 0;   // the firmware beside it is still read
+    }
+    ck(skipped, "a pack line that does not read right (a path, another type, a bad size or hash) is skipped, never trusted, and never blocks the firmware");
+    ck(parses(manifest("pack decor-x.bin 100 0123\n"), &pm) && pm.nPacks == 0, "a short hash is skipped");
+    std::string many;
+    for (int i = 0; i < 12; i++) many += std::string("pack decor-p") + std::to_string(i) + ".bin 100 " + SHA + "\n";
+    ck(parses(manifest(many.c_str()), &pm) && pm.nPacks == NU_PACKS_MAX, "no more than NU_PACKS_MAX are kept");
+  }
   {
     std::string crlf = manifest();
     std::string out;
@@ -285,7 +307,7 @@ int main() {
     struct { NuState s; NuError e; bool busy; } all[] = {
       {NU_IDLE, NUE_NONE, false}, {NU_CONNECTING, NUE_NONE, true}, {NU_CHECKING, NUE_NONE, true},
       {NU_UP_TO_DATE, NUE_NONE, false}, {NU_AVAILABLE, NUE_NONE, false}, {NU_DOWNLOADING, NUE_NONE, true},
-      {NU_VERIFYING, NUE_NONE, true}, {NU_DONE, NUE_NONE, false},
+      {NU_VERIFYING, NUE_NONE, true}, {NU_DONE, NUE_NONE, false}, {NU_PACKS_AVAILABLE, NUE_NONE, false}, {NU_PACKS_DONE, NUE_NONE, false},
       {NU_ERROR, NUE_NO_CREDS, false}, {NU_ERROR, NUE_NO_SSID, false}, {NU_ERROR, NUE_BAD_PASS, false},
       {NU_ERROR, NUE_NO_NET, false}, {NU_ERROR, NUE_SERVER, false}, {NU_ERROR, NUE_BAD_SIG, false},
       {NU_ERROR, NUE_BAD_FORMAT, false}, {NU_ERROR, NUE_BAD_HASH, false}, {NU_ERROR, NUE_WRITE, false},
@@ -301,6 +323,12 @@ int main() {
     setLang(LANG_EN);
     ck(true, "every state renders in all seven languages");
   }
+
+  // ---------------------------------------------------------------- furniture packs over the air (fork)
+  nuHostSet(NU_PACKS_AVAILABLE, NUE_NONE, 0, 0, "", 0, false);
+  render();
+  tapRow(Y_ACT);
+  ck(nuStatus().state == NU_PACKS_DONE, "UPDATE FURNITURE, with packs out of date, fetches them");
 
   // ---------------------------------------------------------------- the buttons depend on the state
   nuHostSet(NU_DOWNLOADING, NUE_NONE, 500000, 2455536, "5.9.0", 2455536, true);

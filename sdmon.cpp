@@ -587,6 +587,24 @@ static bool roomDecorFileLoad(uint8_t d) {
   return st == RA_READY;
 }
 
+bool roomPackFileWrite(const char *file, const uint8_t *blob, size_t n) {
+  if (!sdReady || !file || !blob || !n) return false;
+  SD_MMC.mkdir(ROOM_ART_DIR);
+  char path[56], tmp[64];
+  snprintf(path, sizeof(path), ROOM_ART_DIR "/%s", file);
+  snprintf(tmp, sizeof(tmp), "%s.new", path);
+  File f = SD_MMC.open(tmp, FILE_WRITE);
+  if (!f) return false;
+  const bool whole = f.write(blob, n) == n;
+  f.close();
+  bool ok = whole;
+  if (ok) { SD_MMC.remove(path); ok = SD_MMC.rename(tmp, path); }   // the old copy goes only once the new one is whole
+  if (!ok) SD_MMC.remove(tmp);
+  if (ok) sdRoomArtDirty = true;
+  Serial.printf("room art %s: %s\n", file, ok ? "updated over the air" : "could not be written");
+  return ok;
+}
+
 bool roomArtLoad() {
   if (!sdReady) { roomArtForget(RA_MISSING); return false; }
   const bool core = roomDecorFileLoad(0);
